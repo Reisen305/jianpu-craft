@@ -1,0 +1,5 @@
+# melody_check.py（CREPE 旋律听证工具）的额外依赖
+# 在转写环境里安装：pip install -r requirements-melody.txt
+# torch 已随转写环境存在；Windows 的 refined venv 同样适用
+torchcrepe>=0.0.20
+soundfile>=0.12

@@ -1,0 +1,123 @@
+jianpu-craft / 简谱工坊
+This project's source code is distributed under the Apache License, Version 2.0;
+see LICENSE.
+
+This NOTICE aggregates attribution for third-party components that are either
+bundled in this repository or fetched at install/runtime. Third-party components
+keep their own licenses; nothing here relicenses third-party model weights.
+
+================================================================================
+Bundled source / assets (tracked in this repository)
+================================================================================
+
+- jpfun / jpfun-core — Copyright (c) madderscientist,
+  https://github.com/madderscientist/jpFun , version 1.4.0+main-190c442.
+  License: Apache-2.0 (per package.json "license" and the upstream repository;
+  the Apache-2.0 text is also in jpfun-core/LICENSE). The engine is vendored as
+  sheet2jp/vendor/jpfun-1.4.0+main-190c442.tgz and compiled into
+  sheet2jp/dist/cli.mjs. Packaging note: the vendored npm archive does not
+  include the main Apache LICENSE file in this packaging (attribution for jpfun
+  is carried via package.json metadata and the upstream project); it does
+  include the separate font notice below.
+  Bravura font: Copyright (c) Steinberg Media Technologies GmbH, with Reserved
+  Font Name "Bravura"; SIL Open Font License 1.1 (OFL-1.1), full text in
+  Bravura-LICENSE.txt. OFL-1.1 permits the font to be bundled, embedded and
+  redistributed with software (including commercial use), provided the
+  copyright notice and OFL license text accompany the font, the font is not
+  sold by itself, and a Modified Version does not use the Reserved Font Name
+  without permission; the copyright holder's/author's names may not be used to
+  endorse derivatives. The vendored archive sheet2jp/vendor/jpfun-*.tgz
+  contains Bravura-LICENSE.txt; no Bravura font binary (.woff/.otf/.ttf) was
+  identified in the archive, the tracked bundle, or as embedded font data in
+  sheet2jp/dist/cli.mjs (only name/license strings), and no Bravura font file is
+  tracked in git. If Bravura font files are added to a future distribution,
+  keep Bravura-LICENSE.txt (copyright + OFL-1.1) alongside them; the OFL terms
+  above then apply to that font redistribution.
+
+- abcjs 6.6.3 — Copyright (c) 2009-2024 Paul Rosen and Gregory Dyke.
+  License: MIT. Full text: audio/SheetSage2/render_assets/LICENSE.abcjs .
+  Bundled build: audio/SheetSage2/render_assets/abcjs-basic-min.js .
+  Upstream: https://github.com/paulrosen/abcjs
+
+- DejaVu Sans / Bitstream Vera fonts — see
+  audio/SheetSage2/render_assets/LICENSE.font . Bitstream Vera Fonts Copyright
+  (c) 2003 Bitstream, Inc.; DejaVu changes are in the public domain; Arev glyphs
+  (c) Tavmjong Bah. Font file: audio/SheetSage2/render_assets/DejaVuSans.ttf .
+  Redistributed unmodified under the permissive Bitstream/DejaVu font terms;
+  the copyright and permission notice in LICENSE.font must accompany it.
+
+- FluidR3 GM soundfont samples (pre-rendered MP3: acoustic_grand_piano,
+  harmonica) — by Frank Wen, Creative Commons Attribution 3.0 US
+  (https://creativecommons.org/licenses/by/3.0/us/), via Paul Rosen's
+  midi-js-soundfonts fork of FluidR3_GM:
+  https://github.com/paulrosen/midi-js-soundfonts .
+  Attribution, source and processing details:
+  audio/SheetSage2/render_assets/soundfonts/ATTRIBUTION.md .
+  The samples remain licensed under CC BY 3.0 US and are NOT relicensed under
+  this project's Apache-2.0 terms.
+
+- SheetSage2 integration / render glue in audio/SheetSage2
+  (rendering_sheetsage2.py, render_assets/renderer.js, stem_attribution.py,
+  __init__.py) accompanies the install-time upstream SheetSage2-Refined project
+  (https://github.com/anime-song/SheetSage2-Refined), whose code is MIT per its
+  upstream LICENSE/README. Third-party summary:
+  audio/SheetSage2/THIRD_PARTY_NOTICES.md .
+  Note: the file audio/SheetSage2/LICENSE is the CC BY-NC 4.0 text for the
+  MERT2/MERT-v2 model weights (see "Model weights" below), not the SheetSage2
+  source-code license; SheetSage2-Refined code license is MIT upstream.
+
+================================================================================
+Model weights — NOT covered by Apache-2.0; NOT distributed in this git tree
+================================================================================
+
+The transcription / chord / genre / audio-referee features download model
+weights at install or first-run time into external locations (a separate Python
+venv and the Hugging Face cache; see install.sh / install.cmd), not as part of
+this source repository. The project's Apache-2.0 license does NOT grant any
+rights to these third-party weights:
+
+- SheetSage2-Refined weights, the base SheetSage2 model, and the MERT-v2 / MERT2
+  music encoder weights: Creative Commons Attribution-NonCommercial 4.0
+  International (CC BY-NC 4.0), non-commercial use only.
+  License text: audio/SheetSage2/LICENSE ; summary:
+  audio/SheetSage2/THIRD_PARTY_NOTICES.md ;
+  https://github.com/anime-song/SheetSage2-Refined ,
+  https://huggingface.co/anime-song/SheetSage2-Refined ,
+  https://huggingface.co/m-a-p/MERT-v2-FullSong .
+
+- Tsumugi-Chords and Tsumugi-Genres code is MIT
+  (https://github.com/anime-song/Tsumugi-Chords ,
+   https://github.com/anime-song/Tsumugi-Genres), but their model weights — and
+  the SheetSage2-Refined encoder they depend on — are CC BY-NC 4.0
+  (non-commercial). Installed at setup with pip --no-deps from the anime-song
+  GitHub tags; weights download on first use.
+
+- TIFA (Token-Imputing Forced Aligner, https://github.com/openvpi/TIFA) code is
+  MIT. Pretrained aligner / voice-event models are fetched from GitHub Releases
+  at setup (setup-tifa.cmd) into an external ~2GB environment and are not
+  distributed in this repository. The applicable license terms for these
+  pretrained models have not been independently established from the upstream
+  materials reviewed. Users should verify the applicable model terms with the
+  upstream project before commercial use or redistribution.
+
+Commercial use of the audio/model pipeline may require separate authorization
+for the CC BY-NC weights and any other non-permissive upstream model terms.
+
+================================================================================
+Install-time / external runtime dependencies (not bundled in this git tree)
+================================================================================
+
+Setup and start scripts fetch third-party tools and Python packages from their
+official or mirror endpoints; each retains its own license. See
+audio/SheetSage2/THIRD_PARTY_NOTICES.md and the upstream projects. This includes
+PyTorch / torchaudio (BSD-style), Hugging Face Transformers / safetensors /
+huggingface_hub / hf_xet (Apache-2.0 family), Playwright (Apache-2.0) with
+Chromium under its own notices, torchcrepe and soundfile / scipy / numba /
+mir_eval (their respective licenses; some soundfile wheels bundle libsndfile
+under LGPL), and ffmpeg (external executable/builds from
+ffmpeg.org / gyan.dev; LGPL/GPL terms depend on the chosen build; no ffmpeg binary
+is tracked in this repository). "Other installed dependencies retain their
+respective licenses." (audio/SheetSage2/THIRD_PARTY_NOTICES.md)
+
+This NOTICE is for attribution and does not modify the Apache License, Version
+2.0, under which this project's own source code is distributed.

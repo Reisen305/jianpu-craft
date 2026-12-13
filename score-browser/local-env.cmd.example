@@ -1,0 +1,24 @@
+rem ============================================================================
+rem  Local Windows launcher overrides (NOT committed). Copy this file to
+rem  local-env.cmd in this same directory (score-browser\) and fill in paths.
+rem  start-score-browser.cmd calls local-env.cmd automatically if it exists.
+rem  Windows-only: the Linux/macOS launcher reads local-env.sh only; no cross parsing.
+rem
+rem  Precedence: values already defined in the environment win. Write entries as
+rem    if not defined NAME set "NAME=..."
+rem  as below -- a variable set machine-wide (or in the current shell) is NOT
+rem  overwritten by this file; clear that global variable first if you want
+rem  the value below to take effect.
+rem ============================================================================
+rem if not defined SHEET2JP_AI_ROOT set "SHEET2JP_AI_ROOT=X:\path\to\AI-root"
+rem if not defined SHEETSAGE2_OUT_ROOT set "SHEETSAGE2_OUT_ROOT=X:\path\to\AI-root\outputs\audio\sheetsage2"
+rem Optional extra read roots for the file browser / audio picker (";" separated on Windows):
+rem set "JP_ALLOWED_ROOTS=D:\Music;E:\MoreMusic"
+rem
+rem New layout (E5): managed runtime dir / Refined interpreter. install.cmd --runtime installs to
+rem %LOCALAPPDATA%\JianpuCraft\runtime, so these are usually unnecessary:
+rem if not defined JIANPU_RUNTIME_HOME set "JIANPU_RUNTIME_HOME=%LOCALAPPDATA%\JianpuCraft\runtime"
+rem if not defined REFINED_PY set "REFINED_PY=%JIANPU_RUNTIME_HOME%\venv\Scripts\python.exe"
+rem An existing conda env works too:
+rem if not defined REFINED_PY set "REFINED_PY=%USERPROFILE%\miniconda3\envs\sheetsage2\python.exe"
+
