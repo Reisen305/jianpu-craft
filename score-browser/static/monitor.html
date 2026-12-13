@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>转写序列监测 · 开发者</title>
+<style>
+  :root { color-scheme: dark; --bg:#151515; --fg:#e6e1d8; --sub:#a9a197;
+          --line:#3b3833; --ok:#7fb77e; --warn:#d9a441; --bad:#d76b6b; --link:#8ab4f8; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg);
+         font:13px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
+  header { padding:12px 16px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); }
+  h1 { font-size:15px; margin:0 0 6px; font-weight:600; }
+  .meta { color:var(--sub); display:flex; gap:18px; flex-wrap:wrap; }
+  .meta b { color:var(--fg); font-weight:500; }
+  a { color:var(--link); }
+  main { padding:14px 16px 40px; }
+  .bar { display:flex; gap:12px; align-items:center; margin-bottom:12px; }
+  button { background:#292622; color:var(--fg); border:1px solid var(--line);
+           border-radius:4px; padding:4px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:var(--sub); }
+  table { width:100%; border-collapse:collapse; }
+  th,td { text-align:left; padding:5px 8px; border-bottom:1px solid var(--line);
+          vertical-align:top; white-space:nowrap; }
+  th { color:var(--sub); font-weight:500; position:sticky; top:78px; background:var(--bg); }
+  td.wrap { white-space:normal; word-break:break-all; max-width:420px; }
+  .running { color:var(--warn); } .queued { color:var(--sub); }
+  .done { color:var(--ok); } .failed,.cancelled { color:var(--bad); }
+  tr.stall { background:rgba(215,107,107,.12); }
+  .tag { border:1px solid var(--line); border-radius:3px; padding:0 4px; margin-left:6px; color:var(--bad); }
+  section { margin-top:24px; }
+  h2 { font-size:13px; color:var(--sub); font-weight:500; margin:0 0 8px; }
+  pre { background:#1d1b18; border:1px solid var(--line); border-radius:4px;
+        padding:10px; overflow:auto; max-height:260px; margin:0 0 12px; white-space:pre-wrap; }
+  .ev { color:var(--sub); padding:3px 0; border-bottom:1px dotted var(--line); }
+  .ev b { color:var(--fg); font-weight:500; }
+  .empty { color:var(--sub); padding:10px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>转写序列监测 <span style="color:var(--sub)">/ 开发者视图 · 只读</span></h1>
+  <div class="meta" id="meta">加载中…</div>
+</header>
+<main>
+  <div class="bar">
+    <button id="refresh">立即刷新</button>
+    <button id="auto">自动刷新：开（5s）</button>
+    <a href="/api/transcribe/monitor" target="_blank">原始 JSON</a>
+    <span id="hint" style="color:var(--sub)"></span>
+  </div>
+
+  <table>
+    <thead><tr>
+      <th>ID</th><th>状态</th><th>次数</th><th>日志静止</th><th>PID / 进程身份</th>
+      <th>日志</th><th>产物</th><th>开始</th><th>音频 / 原因</th>
+    </tr></thead>
+    <tbody id="jobs"><tr><td colspan="9" class="empty">加载中…</td></tr></tbody>
+  </table>
+
+  <section>
+    <h2>运行中任务的日志尾部</h2>
+    <div id="logs"></div>
+  </section>
+
+  <section>
+    <h2>事件流水（最近 50 条，完整文件见 meta 里的 event_file）</h2>
+    <div id="events" class="empty">加载中…</div>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const short = (s, n) => { s = String(s ?? '').replace(/\n/g,' '); return s.length > n ? s.slice(0,n-1)+'…' : s; };
+let auto = true, timer = null;
+
+function render(s) {
+  const m = s.summary;
+  $('#meta').innerHTML = [
+    `采样 <b>${esc(s.at)}</b>`,
+    `队列 <b>${esc(s.queue_file)}</b>（mtime ${esc(s.queue_mtime ?? '-')}）`,
+    `os=<b>${esc(s.os_key)}</b>${s.cross_os ? ' <b>跨系统读取：未检查此侧 pid / 产物路径</b>' : ''}`,
+    `任务 <b>${m.total}</b> · 活跃 <b>${m.active}</b> · 状态 ${esc(JSON.stringify(m.counts))}`,
+    `停滞阈值 <b>${s.stall_sec}s</b> · 疑似卡住 <b>${esc(JSON.stringify(m.stuck_ids))}</b>`,
+    `事件文件 <b>${esc(s.event_file)}</b>`
+  ].map(x => `<span>${x}</span>`).join('');
+
+  const rows = s.jobs.map(j => {
+    const p = j.process || {};
+    const proc = p.image || p.cmd || p.note || p.source || '-';
+    const idle = j.idle_sec === null || j.idle_sec === undefined ? '-' : `${j.idle_sec}s`;
+    const out = j.out || {};
+    return `<tr class="${j.suspect_stall ? 'stall' : ''}">
+      <td>${esc(j.id)}</td>
+      <td class="${esc(j.status)}">${esc(j.status)}${j.suspect_stall ? '<span class="tag">疑似卡住</span>' : ''}</td>
+      <td>${esc(j.attempts)}</td>
+      <td>${esc(idle)}</td>
+      <td class="wrap">${esc(j.pid ?? '-')} ${esc(short(proc, 72))}${p.started_at ? `<br><span style="color:var(--sub)">启动于 ${esc(p.started_at)}</span>` : ''}</td>
+      <td>${j.log.exists ? (j.log.has_output_marker ? '有产物行' : '无产物行') : '无日志'}<br><span style="color:var(--sub)">${esc(j.log.last_stamp ?? '-')}</span></td>
+      <td>${out.checked ? (out.exists ? (out.nonempty ? '有文件' : '空目录') : '不存在') : '未检查'}</td>
+      <td>${esc(j.started ?? '-')}</td>
+      <td class="wrap">${esc(short(j.audio, 72))}${j.reason ? `<br><span style="color:var(--sub)">${esc(j.reason)}</span>` : ''}</td>
+    </tr>`;
+  });
+  $('#jobs').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="9" class="empty">队列为空</td></tr>';
+
+  const logs = s.jobs.filter(j => j.status === 'running' || j.suspect_stall)
+    .map(j => `<h2>#${esc(j.id)} ${esc(short(j.audio, 80))}</h2><pre>${esc(j.log.tail || '(无日志内容)')}</pre>`);
+  $('#logs').innerHTML = logs.length ? logs.join('') : '<div class="empty">当前没有运行中任务</div>';
+
+  $('#events').innerHTML = s.events.length ? s.events.map(e =>
+    `<div class="ev"><b>${esc(e.at)}</b> ${esc(e.type)} id=${esc(e.id ?? '-')} `
+    + `${esc(e.from_status ?? '')}→${esc(e.status ?? '')} idle=${esc(e.idle_sec ?? '-')} `
+    + `pid=${esc(e.pid ?? '-')} ${esc(short((e.process||{}).image || (e.process||{}).cmd || e.note || e.reason || '', 70))}</div>`
+  ).join('') : '<div class="empty">还没有事件；服务启动监测线程后会写入 monitor_start</div>';
+
+  $('#hint').textContent = `日志静止 = 现在 - job-*.log mtime；阈值 ${s.stall_sec}s`;
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/api/transcribe/monitor', {cache:'no-store'});
+    if (!r.ok) throw new Error(r.status);
+    render(await r.json());
+  } catch (e) {
+    $('#hint').textContent = `读取失败：${e.message}`;
+  }
+}
+$('#refresh').onclick = poll;
+$('#auto').onclick = () => {
+  auto = !auto;
+  $('#auto').textContent = `自动刷新：${auto ? '开（5s）' : '关'}`;
+  if (timer) { clearInterval(timer); timer = null; }
+  if (auto) { timer = setInterval(poll, 5000); poll(); }
+};
+timer = setInterval(poll, 5000);
+poll();
+</script>
+</body>
+</html>
