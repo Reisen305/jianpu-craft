@@ -1,0 +1,66 @@
+/**
+ * sheet2jp 插件层：在 jpFun 内置函数表上追加简谱排版用的语法糖。
+ *
+ * 提供（见 `jpfun-sugar.ts` 的对照表）：
+ *   · `@chord("C")` / `@cn("C")` —— 和弦标记，等价于 `@text("C", size=0.62em)`
+ *   · `@sec("副歌")` —— 段落名上标，等价于 `@text("副歌", size=0.66em)`
+ *   · `@mod("1=G")` —— 转调提示上标，等价于 `@text("1=G", size=0.66em)`
+ *   · `@ruby("漢")` —— 歌词汉字注音，挂在 `@down({音符}, …)` 里
+ *
+ * 这些短名只在本机（渲染链和网页编辑器的编译服务）注册，
+ * jpFun 在线编辑器不认——要粘过去得先经 `expandSugar` 翻译成内置写法。
+ *
+ * 注意：自定义函数必须连同 `defaultFunctions` 一起注册，否则内置函数全部失效。
+ */
+import { defaultFunctions, type ASTFunctionClass } from "jpfun"
+import { SUGARS, type SugarDef } from "./jpfun-sugar.ts"
+
+/** jpFun 的函数定义结构（发布包的 .d.ts 里没导出具体类型，这里按需取用） */
+type AnyFunctionClass = any
+
+function findBuiltin(name: string): AnyFunctionClass {
+  const found = (defaultFunctions as AnyFunctionClass[]).find((fn) =>
+    (fn?.def?.name as string[] | undefined)?.includes(name),
+  )
+  if (!found) throw new Error(`jpFun 内置函数表里找不到「${name}」`)
+  return found
+}
+
+const TextFunction = findBuiltin("text")
+
+/** `0.62em`/`12px` → jpFun 1.4 的 length 默认值（新形状 `{px,em}`；旧版 `{value,unit}` 会被 length2px 算成 NaN） */
+function parseSize(size: string): { px: number; em: number } {
+  const m = /^([\d.]+)(\w+)$/.exec(size)
+  if (!m) throw new Error(`字号写法不认识：${size}`)
+  const num = Number(m[1])
+  // em 相对当前字号（绝对 px=0）；px 绝对长度（em=0）。SUGARS 历史档位全是 em，px 仅兜底。
+  return m[2] === "px" ? { px: num, em: 0 } : { px: 0, em: num }
+}
+
+/** 一个简写＝一个 @text，只把默认的 0.8em 换成这一档的字号（其余实参原样继承） */
+function makeSugar(def: SugarDef): AnyFunctionClass {
+  const args = TextFunction.def.args.map((arg: any, index: number) =>
+    index === 1
+      ? { ...arg, default: parseSize(def.size), description: `${def.label}字号` }
+      : arg,
+  )
+  return class extends TextFunction {
+    static override def = {
+      ...TextFunction.def,
+      name: [...def.names],
+      description: def.label,
+      details: `\
+~~~jpfun
+@up({1'/}, @${def.names[0]}("…"))
+~~~
+等价于 \`@text("…", size=${def.size})\`${def.kind === "ruby" ? "，配合 `@down` 挂在音符下方" : "，配合 `@up` 写在音符上方"}`,
+      args,
+    }
+  }
+}
+
+/** 注册了插件的函数表，传给 `compileScore(source, { functions })` */
+export const pluginFunctions: ASTFunctionClass[] = [
+  ...(defaultFunctions as ASTFunctionClass[]),
+  ...SUGARS.map((s) => makeSugar(s) as unknown as ASTFunctionClass),
+]

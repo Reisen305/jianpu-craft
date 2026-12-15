@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# 复制为同目录 local-env.sh（不入库）后按本机填写；start-score-browser.sh 启动时若存在会自动 source。
+# local-env.sh 只被 Linux/macOS 的 start-score-browser.sh 读取；Windows 启动器只读 local-env.cmd，二者不互相解析。
+#
+# 优先级：外部已定义优先 —— 下面用 "${VAR:-默认值}" 写法，系统或当前会话里已经存在的同名变量不会被覆盖；
+# 反过来，机器上残留的旧全局变量也会盖住这里的值，要让它生效得先清掉那份全局变量或在会话里显式改。
+#
+# 旧聚合安装根 <AI_ROOT>（其下有 models/、outputs/、vendor/、tools/）。代码与模型/产物分盘时指定：
+# export SHEET2JP_AI_ROOT="${SHEET2JP_AI_ROOT:-/path/to/your/AI-root}"
+# 歌曲与服务数据根（默认 <AI_ROOT>/outputs/audio/sheetsage2，依赖上一行的 AI 根）：
+# export SHEETSAGE2_OUT_ROOT="${SHEETSAGE2_OUT_ROOT:-${SHEET2JP_AI_ROOT}/outputs/audio/sheetsage2}"
+# 额外只读浏览/音源根（Linux/macOS 用 ":" 分隔）：
+# export JP_ALLOWED_ROOTS="/path/to/Music:/another/Music"
+#
+# 新布局（E5）：显式指定托管运行时目录 / Refined 解释器（install.sh --runtime 默认装在
+# $XDG_DATA_HOME/jianpu-craft/runtime，一般不用写）：
+# export JIANPU_RUNTIME_HOME="${JIANPU_RUNTIME_HOME:-$HOME/.local/share/jianpu-craft/runtime}"
+# export REFINED_PY="${REFINED_PY:-$JIANPU_RUNTIME_HOME/venv/bin/python}"
+# 已有 conda 环境也可以直接指过来，例如：
+# export REFINED_PY="${REFINED_PY:-$HOME/miniconda3/envs/sheetsage2/bin/python}"

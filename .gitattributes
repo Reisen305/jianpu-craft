@@ -1,0 +1,77 @@
+# EOL normalization for the Windows/Linux dual-OS shared worktree.
+# Dual-boot or WSL sharing one clone: the Windows path and its Linux mount point are
+# the same NTFS files, so EOL rules must be identical on both sides.
+# Repo blobs are normalized to LF; worktree EOL is forced per type so both OS gits see a clean tree.
+
+# Auto-detect text vs binary; normalize text to LF in the repository.
+* text=auto
+
+# Release tooling is executed/sourced by bash; its extensionless manifest must stay LF.
+tools/release/* text eol=lf
+
+# Shell scripts MUST be LF in the worktree (CRLF makes bash fail with "\r" errors).
+*.sh   text eol=lf
+*.bash text eol=lf
+
+# Windows batch scripts stay CRLF in the worktree (GBK-encoded; EOL conversion is
+# byte-safe because GBK trail bytes are 0x40-0xFE, never 0x0D/0x0A).
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# PowerShell: LF worktree is fine (powershell 5.1/7 都按行读)，统一 LF 免得双系统互看成整文件改动。
+*.ps1 text eol=lf
+*.psm1 text eol=lf
+
+# Cross-platform source/config/text: force LF worktree on both OSes so a Windows
+# checkout does not reintroduce CRLF that Linux git reports as whole-file changes.
+*.py    text eol=lf
+*.ts    text eol=lf
+*.tsx   text eol=lf
+*.js    text eol=lf
+*.jsx   text eol=lf
+*.mjs   text eol=lf
+*.cjs   text eol=lf
+*.json  text eol=lf
+*.jsonc text eol=lf
+*.md    text eol=lf
+*.html  text eol=lf
+*.htm   text eol=lf
+*.css   text eol=lf
+*.scss  text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.toml  text eol=lf
+*.ini   text eol=lf
+*.cfg   text eol=lf
+*.conf  text eol=lf
+*.txt   text eol=lf
+*.csv   text eol=lf
+*.svg   text eol=lf
+
+# Binary assets: never EOL-converted.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.ico  binary
+*.bmp  binary
+*.pdf  binary
+*.zip  binary
+*.gz   binary
+*.tar  binary
+*.7z   binary
+*.rar  binary
+*.wav  binary
+*.flac binary
+*.mp3  binary
+*.ogg  binary
+*.m4a  binary
+*.sf2  binary
+*.sf3  binary
+*.ttf  binary
+*.otf  binary
+*.woff  binary
+*.woff2 binary
+*.eot  binary
+*.db   binary

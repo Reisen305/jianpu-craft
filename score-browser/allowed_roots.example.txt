@@ -1,0 +1,17 @@
+# 固定授权目录（模板）：复制成 allowed_roots.txt 再改内容，改完重启服务。
+#   Windows: copy allowed_roots.example.txt allowed_roots.txt
+#   Linux  : cp  allowed_roots.example.txt allowed_roots.txt
+#
+# 每行一个目录，整行 # 或 ; 开头是注释；支持 ~ 和 %VAR% 这类环境变量。
+# 一份文件 Windows / Linux 共用：本机不存在的行会被自动跳过，
+# 所以两套系统的路径可以同时写在里面，不用维护两份。
+#
+# 网页设置页也能写这个文件：选目录授权后点「📌 固定」，效果完全等价。
+#
+# 例（Windows）：
+# I:\Music音乐
+# D:\Scores
+#
+# 例（Linux）：
+# /mnt/music
+# ~/Music/参考谱

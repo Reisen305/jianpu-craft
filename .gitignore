@@ -1,0 +1,37 @@
+# 依赖与构建中间物（dist/cli.mjs 例外：双系统直接使用，明确保留）
+sheet2jp/node_modules/
+sheet2jp/node_modules/.bin/
+
+# 第三方：jpfun-core 是上游 HEAD 构建，可按 README 重新 clone
+jpfun-core/
+
+# 运行期产物与备份（git 管源码，不管数据）
+**/__pycache__/
+*.log
+.transcribe-*.log
+*.bak-*
+*.stale-*
+*.orig-*
+*.pyc
+
+# 音色采样mp3（共3MB，FluidR3 CC-BY，已含 ATTRIBUTION）保留在仓库
+
+# 本地对照素材（音频 315M），不入库
+/test/
+
+# IDE 工作区：含本机绝对路径（如挂载盘上的工程目录），不入库
+tools.code-workspace
+
+# 网页服务实际占用的端口（自动顺延后记下，下次双击复用）
+.port
+
+
+# 固定授权目录：每台机器的绝对路径不同，不入库（模板见 score-browser/allowed_roots.example.txt）
+score-browser/allowed_roots.txt
+
+# 服务日志（本地运行产物）
+score-browser/server.log*
+
+# 本机启动覆盖（每台机器自己的 AI/数据根，不入库；模板见 local-env.sh.example / local-env.cmd.example）
+score-browser/local-env.sh
+score-browser/local-env.cmd

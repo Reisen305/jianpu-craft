@@ -1,0 +1,43 @@
+{
+  "name": "sheet2jp",
+  "version": "0.1.0",
+  "description": "SheetSage2 转写结果 → jpFun 简谱（.jp/.svg/.png/.pdf）",
+  "main": "index.js",
+  "scripts": {
+    "convert": "node src/cli.ts",
+    "test": "node tools/run-node.mjs --test \"test/*.test.ts\"",
+    "verify": "node tools/verify.mjs",
+    "preview": "python3 -m http.server 8899 --bind 127.0.0.1",
+    "build:bundle": "node tools/build.mjs bundle",
+    "build:webstaff": "node tools/build.mjs webstaff",
+    "build:weblyric": "node tools/build.mjs weblyric",
+    "build:webchord": "node tools/build.mjs webchord",
+    "build:plugin": "node tools/build.mjs plugin",
+    "build:sugar": "node tools/build.mjs sugar",
+    "build": "node tools/build.mjs",
+    "start": "node dist/cli.mjs"
+  },
+  "keywords": [
+    "jpfun",
+    "jianpu",
+    "numbered-musical-notation",
+    "sheetsage2",
+    "music-transcription"
+  ],
+  "author": "",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "jpfun": "file:vendor/jpfun-1.4.0+main-190c442-jianpu.1.tgz"
+  },
+  "type": "module",
+  "bin": {
+    "sheet2jp": "./src/cli.ts"
+  },
+  "engines": {
+    "node": ">=22.18"
+  },
+  "private": true,
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
