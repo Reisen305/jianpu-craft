@@ -107,6 +107,8 @@ CUDA 与 ROCm 轮子不可互换；GPU 支持和性能取决于操作系统、�
 ## 文档
 
 - [命令行参数参考](COMMANDS.md)：转写启动器、安装器、网页启动器、导入与自检脚本的常用参数，以及 local-env 机器本地配置。
+- [jpFun 语法规范](https://madderscientist.github.io/jpFun/docs/reference/grammar/)：上游 jpFun 的在线语法手册。
+- [jpFun 上游仓库](https://github.com/madderscientist/jpFun)
 - [第三方归属与许可](NOTICE)
 
 ## 许可证
