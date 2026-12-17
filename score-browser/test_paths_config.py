@@ -423,5 +423,70 @@ class TestResolveHomeE3(_Tmp, unittest.TestCase):
         self.assertEqual(pc.HOME_ENV[pc.Home.DATA], pc.DATA_HOME_ENV)
 
 
+class TestRuntimeRootResolutionE5(_Tmp, unittest.TestCase):
+    """便携版 app/ 与普通 clone 不猜父目录；旧聚合根只在显式或可识别时生效。"""
+
+    def test_portable_app_uses_runtime_models_homes(self):
+        base = self.tmp()
+        app = base / "JianpuCraft" / "jianpu-craft-0.1.2-win-x64" / "app"
+        app.mkdir(parents=True)
+        env = {"LOCALAPPDATA": str(base / "Local")}
+        self.assertIsNone(pc.detect_ai_root(app, env))
+
+        refined = pc.resolve_refined_root(app, env, "win32")
+        self.assertEqual(refined, base / "Local" / "JianpuCraft" / "runtime")
+        self.assertEqual(pc.resolve_refined_python(refined, True, env),
+                         refined / "venv" / "Scripts" / "python.exe")
+
+        tifa = pc.resolve_tifa_paths(app, env, "win32")
+        self.assertEqual(tifa["repo"], base / "Local" / "JianpuCraft" / "runtime" / "TIFA")
+        self.assertEqual(tifa["venv"], base / "Local" / "JianpuCraft" / "runtime" / "TIFA-venv")
+        self.assertEqual(tifa["model"],
+                         base / "Local" / "JianpuCraft" / "models" / "TIFA" / "TIFA-1.0" / "model.pt")
+
+        # effective_data_root 也不再把便携包父目录当旧数据根
+        root, info = pc.effective_data_root(
+            environ=env, platform="win32", here=app / "score-browser",
+            legacy_ai_root=pc.detect_ai_root(app, env),
+            os_default_data_home=base / "Local" / "JianpuCraft" / "data",
+        )
+        self.assertEqual(root, base / "Local" / "JianpuCraft" / "data")
+        self.assertEqual(info["source"], "os_default")
+
+    def test_plain_clone_does_not_guess_parent(self):
+        base = self.tmp()
+        app = base / "Projects" / "jianpu-craft"
+        app.mkdir(parents=True)
+        self.assertIsNone(pc.detect_ai_root(app, {}))
+        env = {"XDG_DATA_HOME": str(base / "xdg")}
+        refined = pc.resolve_refined_root(app, env, "linux")
+        self.assertEqual(refined, base / "xdg" / pc.APP_DIR_LINUX / "runtime")
+
+    def test_legacy_requires_explicit_or_recognized_layout_with_marker(self):
+        base = self.tmp()
+        app = base / "AI" / "tools" / "jianpu-craft"
+        app.mkdir(parents=True)
+        # 目录名像旧布局但没有任何旧标志目录：仍不猜
+        self.assertIsNone(pc.detect_ai_root(app, {}))
+        (base / "AI" / "outputs" / "audio" / "sheetsage2").mkdir(parents=True)
+        self.assertEqual(pc.detect_ai_root(app, {}), base / "AI")
+        env = {"SHEET2JP_AI_ROOT": str(base / "custom-ai")}
+        self.assertEqual(pc.detect_ai_root(app, env), base / "custom-ai")
+        self.assertEqual(pc.resolve_refined_root(app, env, "linux"),
+                         base / "custom-ai" / "models" / "audio" / "sheetsage2-refined")
+        tifa = pc.resolve_tifa_paths(app, env, "linux")
+        self.assertEqual(tifa["repo"], base / "custom-ai" / "vendor" / "TIFA")
+
+    def test_explicit_refined_and_tifa_env_overrides(self):
+        base = self.tmp()
+        env = {"REFINED_ROOT": str(base / "rt"), "REFINED_PY": str(base / "py.exe"),
+               "TIFA_REPO": str(base / "tifa"), "TIFA_VENV": str(base / "tv"),
+               "TIFA_MODEL": str(base / "m.pt")}
+        self.assertEqual(pc.resolve_refined_root(base / "app", env, "linux"), base / "rt")
+        self.assertEqual(pc.resolve_refined_python(base / "rt", True, env), base / "py.exe")
+        tifa = pc.resolve_tifa_paths(base / "app", env, "linux")
+        self.assertEqual(tifa, {"repo": base / "tifa", "venv": base / "tv", "model": base / "m.pt"})
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

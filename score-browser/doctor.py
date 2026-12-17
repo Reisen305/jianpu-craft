@@ -254,8 +254,8 @@ def check_runtime(rep: Report) -> None:
         "" if ff else "对齐器要按块切音频：winget install Gyan.FFmpeg",
     )
 
-    ai = pcfg.legacy_ai_root(HERE)
-    refined_root = pcfg.legacy_refined_root(ai)
+    ai = pcfg.detect_ai_root(HERE.parent, os.environ)
+    refined_root = pcfg.resolve_refined_root(HERE.parent, os.environ, sys.platform, ai_root=ai)
     exe = "python.exe" if IS_WIN else "python"
     # 与服务端同一顺序：REFINED_GPU_PY > venv-rocm10 > venv-rocm > venv（CPU 默认）。
     cands: list[Path] = []
@@ -313,7 +313,7 @@ def check_runtime(rep: Report) -> None:
             rep.warn("Refined 权重", _fmt(model) + " 不存在",
                      "首次转写会从 HuggingFace 下载；离线环境请先预置 REFINED_MODEL")
 
-    tifa = pcfg.legacy_tifa_paths(ai)
+    tifa = pcfg.resolve_tifa_paths(HERE.parent, os.environ, sys.platform, ai_root=ai)
     if tifa["model"].is_file() or tifa["repo"].is_dir():
         rep.ok("TIFA（可选）", _fmt(tifa["model"] if tifa["model"].is_file() else tifa["repo"]))
     else:

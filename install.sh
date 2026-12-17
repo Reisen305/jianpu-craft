@@ -253,14 +253,16 @@ verify_torch() {
 
 install_torch() {
   local py="$1"
+  # Tsumugi-Chords 0.2.0 仍依赖公开的 torch.jit.script；torch 2.16 已移除该入口。
+  # 固定到已验证兼容的 2.14.1 / torchaudio 2.11.0（CPU 与 cu126 源均有）。
   if [ "$TORCH_MODE" = "yes" ]; then
     if [ -n "${TORCH_INDEX:-}" ]; then
-      "$py" -m pip install torch torchaudio --index-url "$TORCH_INDEX"
+      "$py" -m pip install torch==2.14.1 torchaudio==2.11.0 --index-url "$TORCH_INDEX"
     else
-      "$py" -m pip install torch torchaudio
+      "$py" -m pip install torch==2.14.1 torchaudio==2.11.0
     fi
   else
-    "$py" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+    "$py" -m pip install torch==2.14.1 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cpu
   fi
 }
 

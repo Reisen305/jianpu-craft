@@ -58,10 +58,11 @@ if "!USE_CUDA!"=="1" (
 echo   重建 venv 并安装 torch(!TORCH_KIND!)/soundfile/safetensors/huggingface_hub/Tsumugi-Chords...
 python -m venv "%REFINED_DIR%\venv"
 "%REFINED_DIR%\venv\Scripts\python.exe" -m pip install --upgrade pip
+rem Tsumugi-Chords 0.2.0 仍依赖公开 torch.jit.script；torch 2.16 已移除。
 if "!USE_CUDA!"=="1" (
-  "%REFINED_DIR%\venv\Scripts\python.exe" -m pip install torch torchaudio --index-url "!TORCH_INDEX_URL!"
+  "%REFINED_DIR%\venv\Scripts\python.exe" -m pip install torch==2.14.1 torchaudio==2.11.0 --index-url "!TORCH_INDEX_URL!"
 ) else (
-  "%REFINED_DIR%\venv\Scripts\python.exe" -m pip install torch torchaudio
+  "%REFINED_DIR%\venv\Scripts\python.exe" -m pip install torch==2.14.1 torchaudio==2.11.0
 )
 "%REFINED_DIR%\venv\Scripts\python.exe" -m pip install soundfile safetensors huggingface_hub
 rem 和弦换源：--no-deps 必须留着，否则上游会把 Refined 和 torch 一起从 git 重装

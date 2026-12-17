@@ -254,10 +254,40 @@ def app_home(here: "Path | str") -> Path:
 
 
 # ---- 遗留 / 当前在线布局（E1b 接入时保持 server.py 现有推导，行为不变） --------
+def detect_ai_root(app_root: "Path | str", environ: "dict | None" = None) -> "Path | None":
+    """可识别的旧聚合安装/AI 根；不猜父目录，不是旧布局就返回 None。
+
+    与 install.* / start-sheetsage2.* 共用同一判定：
+    - 显式 ``SHEET2JP_AI_ROOT`` 永远优先（兼容代码与数据分盘）；
+    - 否则只认 ``<AI>/tools/jianpu-craft`` 形状，并且至少有一个旧布局标记目录
+      （``models/audio/sheetsage2-refined`` / ``outputs/audio/sheetsage2`` / ``vendor/TIFA``）。
+    便携包的 ``app/``、任意目录 clone（如 ``D:/Projects/jianpu-craft``）都不会被误判成旧根。
+    """
+    env = os.environ if environ is None else environ
+    raw = (env.get(AI_ROOT_ENV) or "").strip()
+    if raw:
+        return Path(raw)
+    app = Path(app_root)
+    if app.name.lower() != "jianpu-craft" or app.parent.name.lower() != "tools":
+        return None
+    ai = app.parent.parent
+    if ((ai / "models" / "audio" / "sheetsage2-refined").exists()
+            or (ai / "outputs" / "audio" / "sheetsage2").exists()
+            or (ai / "vendor" / "TIFA").exists()):
+        return ai
+    return None
+
+
+def detect_ai_root_from_audio(audio_file: "Path | str", environ: "dict | None" = None) -> "Path | None":
+    """audio/*.py 入口（audio → 仓库根 → 上一级）对应的可识别旧 AI 根。"""
+    return detect_ai_root(Path(audio_file).resolve().parent.parent, environ)
+
+
 def legacy_ai_root(here: "Path | str", environ: "dict | None" = None) -> Path:
     """旧聚合安装/AI 根：$SHEET2JP_AI_ROOT 或 <repo>/../../.. （score-browser 上三级）。
 
     刻意不读 JP_AI_ROOT / AI_ROOT：它们是 SHEET2JP_AI_ROOT 的子串匹配，并非独立开关。
+    这是历史纯函数（保留给旧调用与单测）；在线入口请用 detect_ai_root，避免误猜父目录。
     """
     env = os.environ if environ is None else environ
     return Path(env.get(AI_ROOT_ENV) or Path(here).parent.parent.parent)
@@ -307,6 +337,67 @@ def legacy_tifa_paths(ai_root: "Path | str") -> dict[str, Path]:
         "model": ai / "models" / "audio" / "TIFA" / "TIFA-1.0" / "model.pt",
         "venv": ai / "models" / "audio" / "TIFA" / "venv",
     }
+
+
+def resolve_refined_root(app_root: "Path | str", environ: "dict | None" = None,
+                         platform: "str | None" = None,
+                         ai_root: "Path | str | None" = None) -> Path:
+    """Refined 运行时根（与 E5 启动器/安装器同一优先级）。
+
+    显式 ``REFINED_ROOT`` > 旧聚合 ``<AI>/models/audio/sheetsage2-refined``（仅显式或可识别旧布局）
+    > ``JIANPU_RUNTIME_HOME`` > OS 默认 runtime（Windows ``%LOCALAPPDATA%\\JianpuCraft\\runtime``）。
+    新布局下 Refined 代码在 ``<runtime>/SheetSage2-Refined``，venv 在 ``<runtime>/venv``。
+    """
+    env = os.environ if environ is None else environ
+    raw = (env.get("REFINED_ROOT") or "").strip()
+    if raw:
+        return Path(raw)
+    ai = Path(ai_root) if ai_root is not None else detect_ai_root(app_root, env)
+    if ai is not None:
+        return legacy_refined_root(ai)
+    p = sys.platform if platform is None else platform
+    return resolve_home(Home.RUNTIME, environ=env, platform=p)[0]
+
+
+def resolve_refined_python(refined_root: "Path | str", is_win: bool,
+                           environ: "dict | None" = None) -> Path:
+    """Refined 解释器：显式 ``REFINED_PY`` > ``<refined_root>/venv/{Scripts|bin}/python``。"""
+    env = os.environ if environ is None else environ
+    raw = (env.get("REFINED_PY") or "").strip()
+    if raw:
+        return Path(raw)
+    return legacy_refined_python(refined_root, is_win)
+
+
+def resolve_tifa_paths(app_root: "Path | str", environ: "dict | None" = None,
+                       platform: "str | None" = None,
+                       ai_root: "Path | str | None" = None) -> dict[str, Path]:
+    """TIFA 仓库 / 模型 / venv 路径（server、doctor、setup-tifa.cmd 同一套布局）。
+
+    旧聚合根可用时沿用 ``<AI>/vendor/TIFA`` 与 ``<AI>/models/audio/TIFA/...``；新布局按生命周期拆分：
+    - 仓库：``<RUNTIME_HOME>/TIFA``
+    - venv：``<RUNTIME_HOME>/TIFA-venv``
+    - 模型：``<MODELS_HOME>/TIFA/TIFA-1.0/model.pt``
+    每项都可用同名环境变量 ``TIFA_REPO`` / ``TIFA_VENV`` / ``TIFA_MODEL`` 单独覆盖。
+    """
+    env = os.environ if environ is None else environ
+    ai = Path(ai_root) if ai_root is not None else detect_ai_root(app_root, env)
+    if ai is not None:
+        paths = legacy_tifa_paths(ai)
+    else:
+        p = sys.platform if platform is None else platform
+        runtime = resolve_home(Home.RUNTIME, environ=env, platform=p)[0]
+        models = resolve_home(Home.MODELS, environ=env, platform=p)[0]
+        paths = {
+            "repo": runtime / "TIFA",
+            "model": models / "TIFA" / "TIFA-1.0" / "model.pt",
+            "venv": runtime / "TIFA-venv",
+        }
+    for key, env_name in (("repo", "TIFA_REPO"), ("model", "TIFA_MODEL"), ("venv", "TIFA_VENV")):
+        raw = (env.get(env_name) or "").strip()
+        if raw:
+            paths[key] = Path(raw)
+    return paths
 
 
 def legacy_fixed_roots_file(here: "Path | str") -> Path:
@@ -388,7 +479,7 @@ def effective_data_root(*, environ=None, platform=None, here=None,
 
     ai = Path(legacy_ai_root) if legacy_ai_root else None
     if ai is None and here is not None:
-        ai = _legacy_ai_root_fn(here, env)
+        ai = detect_ai_root(Path(here).parent, env)
     legacy_out = (ai / "outputs" / "audio" / "sheetsage2") if ai is not None else None
 
     # server 会 setdefault SHEET2JP_AI_ROOT；调用方必须在那之前捕获外部是否显式给过，

@@ -145,6 +145,7 @@ new_repo "$TMP/r5"
 run "$TMP/r5" "JIANPU_RUNTIME_HOME=$TMP/rt5" -- --runtime
 [ -x "$TMP/rt5/venv/bin/python" ] && ok "venv 建在运行时目录" || bad "venv 位置不对：$OUT"
 has "pip install torch" "$CMDLOG" && ok "安装 torch" || bad "未安装 torch"
+has "torch==2.14.1 torchaudio==2.11.0" "$CMDLOG" && ok "固定兼容的 torch/torchaudio 版本" || bad "torch 版本未固定"
 has "Tsumugi-Chords" "$CMDLOG" && ok "安装 Tsumugi" || bad "未安装 Tsumugi"
 
 echo "== T6 --cpu 单独给出不触发安装"

@@ -113,6 +113,8 @@ rem д╛хо CPUё╨NVIDIA ион╢й╣╡Бё╛Ё╓гЗ/п║от╢Ф©идэ OOMё╩GPU дглкй╖╟э╩Авт╤╞мк CPU жьй
 if not defined REFINED_DEVICE set "REFINED_DEVICE=cpu"
 rem ж╠а╛ huggingface.co ╩А 502ё╛refined оЮ╧ь╡ывВр╩бивъ╧Здз╬╣оЯ
 set "HF_ENDPOINT=https://hf-mirror.com"
+rem hf-mirror об Xet ╢╚йДхщрв©╗тз .incompleteё╩д╛ховъфум╗ HTTPё╛отй╫иХ 0 ©и╩ж╦╢ Xet
+if not defined HF_HUB_DISABLE_XET set "HF_HUB_DISABLE_XET=1"
 
 rem ---------- Tsumugi-Chordsё╗©ия║╨мор╩╩т╢ё╩╩╥╬Ё╠Да© TSUMUGI_PY / TSUMUGI_MODEL ╦╡╦гё╘----------
 rem д╛хосц Refined дг╥щ venvё╗install.cmd ╩А╟я╟Э --no-deps в╟╫Ьх╔ё╘ё╩аМ╫╗╤юа╒ venv ╬миХ TSUMUGI_PY ж╦╧Щх╔

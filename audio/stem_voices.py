@@ -45,10 +45,13 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent.parent          # 仓库根 <AI>/tools/jianpu-craft
 sys.path.insert(0, str(TOOLS / "score-browser"))
 import paths_config as pcfg  # noqa: E402  Refined/TIFA 子进程；纯标准库路径解析层
-AI_ROOT = pcfg.legacy_ai_root_from_audio(__file__, os.environ)   # <AI>（SHEET2JP_AI_ROOT 覆盖优先）
-ROOT_DEFAULT = AI_ROOT / "outputs" / "audio" / "sheetsage2"  # audio 入口历史推导（不读 SHEETSAGE2_OUT_ROOT，E1b 行为保持）
+AI_ROOT = pcfg.detect_ai_root(TOOLS, os.environ)   # 仅显式/可识别旧布局；新布局为 None
+ROOT_DEFAULT = pcfg.effective_data_root(
+    environ=os.environ, platform=sys.platform, here=TOOLS / "score-browser",
+    legacy_ai_root=AI_ROOT,
+)[0]
 SHEET2JP = TOOLS / "sheet2jp"
-REFINED_ROOT = pcfg.legacy_refined_root(AI_ROOT)
+REFINED_ROOT = pcfg.resolve_refined_root(TOOLS, os.environ, sys.platform, ai_root=AI_ROOT)
 # 权重默认在全局 HF 缓存；直连 huggingface.co 会 502，统一走国内镜像
 os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 STEM_SUFFIX = "·stem双声部"
@@ -84,7 +87,8 @@ def _conda_py(name: str) -> Path | None:
 
 def find_demucs_python(want: str) -> tuple[Path | None, str]:
     """返回 (能用 GPU 的解释器或 CPU 兜底解释器, 'cuda'|'cpu')"""
-    root_py = REFINED_ROOT / "venv" / "bin" / "python"
+    root_py = REFINED_ROOT / "venv" / ("Scripts" if sys.platform == "win32" else "bin") / (
+        "python.exe" if sys.platform == "win32" else "python")
     gpu_cands = [Path(os.environ["STEMS_GPU_PY"])] if os.environ.get("STEMS_GPU_PY") else []
     gpu_cands += [_conda_py("sheetsage2-gpu"), root_py]
     cpu_cands = [Path(os.environ["STEMS_PY"])] if os.environ.get("STEMS_PY") else []

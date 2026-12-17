@@ -84,6 +84,21 @@ def _select(tracks, part):
     return [track for track in tracks if role(track) == part]
 
 
+_TEXT_ASSET_SUFFIXES = (".js", ".json", ".md", ".txt", ".css", ".html", ".svg")
+
+
+def _asset_matches(path, digest, relative):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() == digest:
+        return True
+    # Manifest hashes record canonical LF bytes. A Windows checkout/zip that
+    # converts text notices to CRLF must not look corrupt; normalize before giving up.
+    text_like = relative.startswith("LICENSE") or relative.lower().endswith(_TEXT_ASSET_SUFFIXES)
+    if text_like and b"\r\n" in data:
+        return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest() == digest
+    return False
+
+
 def _verify_assets(directory, *, audio):
     manifest = directory / "manifest.json"
     if not manifest.is_file():
@@ -93,7 +108,7 @@ def _verify_assets(directory, *, audio):
         if not audio and relative.startswith("soundfonts/"):
             continue
         path = directory / relative
-        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+        if not path.is_file() or not _asset_matches(path, digest, relative):
             raise ValueError(f"Rendering asset is missing or corrupt: {relative}")
     return set(inventory)
 

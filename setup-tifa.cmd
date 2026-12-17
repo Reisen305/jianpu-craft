@@ -3,19 +3,40 @@ rem ASCII only: cmd.exe is fragile with UTF-8/BOM in .cmd files.
 rem One-click TIFA setup for the web audio referee (score-browser "audio-scan").
 rem   setup-tifa.cmd          install / repair
 rem   setup-tifa.cmd --check  print what is missing, exit 1 if not ready
-rem Creates <AI>\models\audio\TIFA\venv, clones <AI>\vendor\TIFA at the pinned
-rem commit, downloads TIFA-1.0 (about 150MB), and makes sure ffmpeg + UniDic exist.
+rem Layout (same as install/start scripts): legacy <AI>\vendor\TIFA + models\audio\TIFA
+rem only when SHEET2JP_AI_ROOT is explicit or <AI>\tools\jianpu-craft is recognized;
+rem otherwise TIFA repo/venv live under JIANPU_RUNTIME_HOME and the model under
+rem JIANPU_MODELS_HOME (Windows defaults: %LOCALAPPDATA%\JianpuCraft\runtime|models).
+rem Downloads TIFA-1.0 (about 150MB) at the pinned commit and checks ffmpeg + UniDic.
 chcp 65001 >nul
 setlocal EnableExtensions EnableDelayedExpansion
 title SheetSage2 TIFA setup (audio referee)
 
 set "HERE=%~dp0"
-if exist "%HERE%score-browser\server.py" (
-  for %%I in ("%HERE%..\..") do set "AI_ROOT=%%~fI"
-  set "TOOLS_DIR=%HERE:~0,-1%"
-) else (
-  for %%I in ("%HERE%.") do set "AI_ROOT=%%~fI"
-  set "TOOLS_DIR=%AI_ROOT%\tools\jianpu-craft"
+for %%I in ("%HERE%.") do set "TOOLS_DIR=%%~fI"
+set "REPO=1"
+if not exist "!HERE!score-browser\server.py" set "REPO=0"
+if "!REPO!"=="1" if exist "!HERE!score-browser\local-env.cmd" call "!HERE!score-browser\local-env.cmd"
+
+rem Legacy aggregate root: explicit SHEET2JP_AI_ROOT, or recognized <AI>\tools\jianpu-craft.
+set "AI_ROOT="
+if defined SHEET2JP_AI_ROOT set "AI_ROOT=%SHEET2JP_AI_ROOT%"
+if "!REPO!"=="1" if not defined AI_ROOT (
+  for %%I in ("!HERE!.") do set "_T_NAME=%%~nxI"
+  for %%I in ("!HERE!..") do set "_T_PARENT=%%~nxI"
+  for %%I in ("!HERE!..\..") do set "_AI_CAND=%%~fI"
+  if /i "!_T_NAME!"=="jianpu-craft" if /i "!_T_PARENT!"=="tools" (
+    if exist "!_AI_CAND!\models\audio\sheetsage2-refined" set "AI_ROOT=!_AI_CAND!"
+    if not defined AI_ROOT if exist "!_AI_CAND!\outputs\audio\sheetsage2" set "AI_ROOT=!_AI_CAND!"
+    if not defined AI_ROOT if exist "!_AI_CAND!\vendor\TIFA" set "AI_ROOT=!_AI_CAND!"
+  )
+  set "_T_NAME="
+  set "_T_PARENT="
+  set "_AI_CAND="
+)
+if "!REPO!"=="0" (
+  if not defined AI_ROOT for %%I in ("!HERE!.") do set "AI_ROOT=%%~fI"
+  set "TOOLS_DIR=!AI_ROOT!\tools\jianpu-craft"
 )
 if not exist "!TOOLS_DIR!\sheet2jp\tools\lrc-tifa-align.py" (
   echo   [X] cannot find sheet2jp\tools\lrc-tifa-align.py under !TOOLS_DIR!
@@ -24,16 +45,39 @@ if not exist "!TOOLS_DIR!\sheet2jp\tools\lrc-tifa-align.py" (
   exit /b 1
 )
 
-set "TIFA_REPO=!AI_ROOT!\vendor\TIFA"
-set "MODEL_DIR=!AI_ROOT!\models\audio\TIFA"
-set "MODEL_PATH=!MODEL_DIR!\TIFA-1.0\model.pt"
-set "VENV=!MODEL_DIR!\venv"
+if defined AI_ROOT (
+  set "DEF_REPO=!AI_ROOT!\vendor\TIFA"
+  set "DEF_VENV=!AI_ROOT!\models\audio\TIFA\venv"
+  set "DEF_MODEL_DIR=!AI_ROOT!\models\audio\TIFA"
+) else (
+  if not defined JIANPU_RUNTIME_HOME if defined LOCALAPPDATA set "JIANPU_RUNTIME_HOME=%LOCALAPPDATA%\JianpuCraft\runtime"
+  if not defined JIANPU_RUNTIME_HOME set "JIANPU_RUNTIME_HOME=%USERPROFILE%\AppData\Local\JianpuCraft\runtime"
+  if not defined JIANPU_MODELS_HOME if defined LOCALAPPDATA set "JIANPU_MODELS_HOME=%LOCALAPPDATA%\JianpuCraft\models"
+  if not defined JIANPU_MODELS_HOME set "JIANPU_MODELS_HOME=%USERPROFILE%\AppData\Local\JianpuCraft\models"
+  set "DEF_REPO=!JIANPU_RUNTIME_HOME!\TIFA"
+  set "DEF_VENV=!JIANPU_RUNTIME_HOME!\TIFA-venv"
+  set "DEF_MODEL_DIR=!JIANPU_MODELS_HOME!\TIFA"
+)
+if not defined TIFA_REPO set "TIFA_REPO=!DEF_REPO!"
+if not defined TIFA_VENV set "TIFA_VENV=!DEF_VENV!"
+if defined TIFA_MODEL (
+  set "MODEL_PATH=!TIFA_MODEL!"
+  for %%I in ("!TIFA_MODEL!\..\..") do set "MODEL_DIR=%%~fI"
+) else (
+  set "MODEL_DIR=!DEF_MODEL_DIR!"
+  set "MODEL_PATH=!MODEL_DIR!\TIFA-1.0\model.pt"
+)
+set "VENV=!TIFA_VENV!"
 set "VPY=!VENV!\Scripts\python.exe"
 set "TIFA_COMMIT=7b210ca"
 set "MODEL_URL=https://github.com/openvpi/TIFA/releases/download/v1.0.0/TIFA-1.0.zip"
 
-echo   AI root : !AI_ROOT!
+if defined AI_ROOT (set "AI_ROOT_SHOW=!AI_ROOT! (legacy)") else (set "AI_ROOT_SHOW=(not detected; using runtime/models homes)")
+echo   AI root : !AI_ROOT_SHOW!
 echo   tools   : !TOOLS_DIR!
+echo   repo    : !TIFA_REPO!
+echo   venv    : !VENV!
+echo   model   : !MODEL_PATH!
 echo.
 
 if /I "%~1"=="--check" goto :CHECK
@@ -79,6 +123,7 @@ if not defined PYLAUNCH (
   exit /b 1
 )
 echo   creating !VENV! with !PYLAUNCH! ...
+for %%I in ("!VENV!") do if not exist "%%~dpI" mkdir "%%~dpI"
 !PYLAUNCH! -m venv "!VENV!"
 if errorlevel 1 (
   echo   [X] venv creation failed.
@@ -97,7 +142,7 @@ echo   venv OK
 rem ---------- [3/5] TIFA repo ----------
 echo   ==== [3/5] TIFA repo ====
 if exist "!TIFA_REPO!\infer.py" goto :REPO_OK
-if not exist "!AI_ROOT!\vendor" mkdir "!AI_ROOT!\vendor"
+for %%I in ("!TIFA_REPO!") do if not exist "%%~dpI" mkdir "%%~dpI"
 git clone https://github.com/openvpi/TIFA.git "!TIFA_REPO!"
 if errorlevel 1 (
   echo   [X] git clone failed. Check network / Git login, then re-run.
@@ -126,13 +171,14 @@ if errorlevel 1 (
 )
 "!VPY!" -m pip install "g2pflow[ja]"
 if errorlevel 1 (
-  echo   [X] g2pflow[ja] install failed (Japanese lyrics need fugashi + unidic).
+  echo   [X] g2pflow[ja] install failed - Japanese lyrics need fugashi + unidic.
   pause
   exit /b 1
 )
 "!VPY!" -m unidic download
 if errorlevel 1 (
   echo   [X] UniDic dictionary download failed.
+  echo       If the download timed out, set HTTP_PROXY / HTTPS_PROXY and re-run.
   pause
   exit /b 1
 )
@@ -172,7 +218,7 @@ echo.
 echo   ==== smoke test ====
 "!VPY!" -c "import textgrid, torch, g2pflow, unidic, os; assert os.path.isfile(os.path.join(unidic.DICDIR, 'sys.dic'))"
 if errorlevel 1 (
-  echo   [X] import check failed (textgrid / torch / g2pflow / unidic).
+  echo   [X] import check failed - textgrid / torch / g2pflow / unidic.
   pause
   exit /b 1
 )

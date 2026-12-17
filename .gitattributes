@@ -5,6 +5,7 @@
 
 # Auto-detect text vs binary; normalize text to LF in the repository.
 * text=auto
+/.gitattributes text eol=lf
 
 # Release tooling is executed/sourced by bash; its extensionless manifest must stay LF.
 tools/release/* text eol=lf
@@ -24,6 +25,9 @@ tools/release/* text eol=lf
 
 # Cross-platform source/config/text: force LF worktree on both OSes so a Windows
 # checkout does not reintroduce CRLF that Linux git reports as whole-file changes.
+# LICENSE.* has no standard text extension (.abcjs/.font); keep it LF too because
+# render_assets/manifest.json hashes those third-party notices.
+LICENSE.* text eol=lf
 *.py    text eol=lf
 *.ts    text eol=lf
 *.tsx   text eol=lf

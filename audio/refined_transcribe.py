@@ -261,19 +261,21 @@ def write_melody_midi(record: dict, path: Path) -> bool:
 
 
 def default_refined_paths() -> tuple[str, str]:
-    """安装根优先，旧布局 ~/sheetref 自动兼容（与启动器同一套规则）"""
+    """与启动器/服务端同一套运行时根；旧布局 ~/sheetref 自动兼容"""
     _sb = Path(__file__).resolve().parent.parent / "score-browser"
     if str(_sb) not in sys.path:
         sys.path.insert(0, str(_sb))
     import paths_config as pcfg  # noqa: E402  Refined venv 子进程；纯标准库解析层
-    ai_root = pcfg.legacy_ai_root_from_audio(__file__, os.environ)
-    refined = pcfg.legacy_refined_root(ai_root)
-    pkg = refined / "SheetSage2-Refined"
+    app_root = Path(__file__).resolve().parent.parent
+    refined = pcfg.resolve_refined_root(app_root, os.environ, sys.platform)
+    env_pkg = (os.environ.get("REFINED_PKG") or "").strip()
+    env_model = (os.environ.get("REFINED_MODEL") or "").strip()
+    pkg = Path(env_pkg) if env_pkg else refined / "SheetSage2-Refined"
     if not (pkg / "sheetsage2_refined" / "__main__.py").is_file():
         legacy = Path.home() / "sheetref" / "ss2ref"
         if (legacy / "sheetsage2_refined" / "__main__.py").is_file():
             pkg = legacy
-    model = refined / "model"
+    model = Path(env_model) if env_model else refined / "model"
     if not (model / "config.json").is_file():
         legacy = Path.home() / "sheetref" / "model2"
         if (legacy / "config.json").is_file():

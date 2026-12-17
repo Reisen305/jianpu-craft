@@ -36,13 +36,15 @@ HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
 # jpfun 装在 sheet2jp；compile.mjs 以它为 cwd 运行
 SHEET2JP = HERE.parent / "sheet2jp"
-# 安装根：与启动器同一套推导（可用 SHEET2JP_AI_ROOT 覆盖）
+# 安装根：只认显式 SHEET2JP_AI_ROOT 或可识别的旧 <AI>\tools\jianpu-craft 布局；
+# 便携包 app\ 与任意目录 clone 不猜父目录（运行时走 JIANPU_RUNTIME_HOME / OS 默认）。
 # 必须在下面 setdefault 之前捕获“外部是否显式给过聚合根”：否则本进程 setdefault 后，
 # 全新安装也会在 os.environ 里出现 SHEET2JP_AI_ROOT，被遗留回退/提示误判成旧环境。
 _ai_env_external = bool((os.environ.get("SHEET2JP_AI_ROOT") or "").strip())
-AI_ROOT = pcfg.legacy_ai_root(HERE, os.environ)
-# 让子进程（node 排谱、audio_check.py 等）也能按同一安装根找 venv / 模型
-os.environ.setdefault("SHEET2JP_AI_ROOT", str(AI_ROOT))
+AI_ROOT = pcfg.detect_ai_root(HERE.parent, os.environ)
+if AI_ROOT is not None:
+    # 让子进程（node 排谱、audio_check.py 等）也能按同一安装根找 venv / 模型
+    os.environ.setdefault("SHEET2JP_AI_ROOT", str(AI_ROOT))
 # E1c：数据根按 §4.2 优先级 + 遗留布局“外部显式或磁盘存在才回退”；旧 <AI>/outputs 仅在
 # 外部 SHEET2JP_AI_ROOT 或确有旧数据目录时沿用，全新安装落到 OS 用户数据目录。不搬
 # allowed_roots.txt（E3）、不自动迁移数据；提示在 __main__ 启动时打印（STARTUP_NOTICES）。
@@ -82,8 +84,11 @@ _Q_LOCK = threading.RLock()
 # 想换解释器设 STEMS_PY。
 STEMS_SH = HERE.parent / "audio" / "stem_voices.py"
 STEM_SUFFIX = "·stem双声部"          # 分 stem 产物的条目名后缀（与 audio/stem_voices.py 对齐）
-REFINED_ROOT = pcfg.legacy_refined_root(AI_ROOT)
-REFINED_PY = pcfg.legacy_refined_python(REFINED_ROOT, IS_WIN)
+REFINED_ROOT = pcfg.resolve_refined_root(HERE.parent, os.environ, sys.platform, ai_root=AI_ROOT)
+REFINED_PY = pcfg.resolve_refined_python(REFINED_ROOT, IS_WIN, os.environ)
+# 子进程（转写/补和弦/生成题材/重切节奏）沿用服务端解析出的同一运行时根；
+# 不把默认 REFINED_PY 写进环境：没有 venv 时子进程仍可按 REFINED_ROOT 找到 conda 解释器。
+os.environ.setdefault("REFINED_ROOT", str(REFINED_ROOT))
 # 和弦补跑：Tsumugi-Chords 读转写落盘的 beat/downbeat/key.lab，只重写这首歌的 chord.lab。
 # 模型权重与解释器由启动器装（可选），没装时前端只报「跑不了」，不影响预览
 CHORDS_SCRIPT = HERE.parent / "audio" / "chords_tsumugi.py"
@@ -1431,8 +1436,8 @@ def freeze_lyrics(group: Path, op: str, lyric_voice: str, solfa: bool = False) -
             return {"ok": True, "changed": False,
                     "note": "谱面上没有 L: 歌词行，也没有注音小字，不用解除"}
         bak = bak_name(jp)
-        bak.write_text(text, encoding="utf-8")
-        jp.write_text(kept, encoding="utf-8")
+        bak.write_text(text, encoding="utf-8", newline="\n")
+        jp.write_text(kept, encoding="utf-8", newline="\n")
         return {"ok": True, "changed": True, "backup": bak.name,
                 "lyricLines": stripped.get("lyricLines", 0),
                 "rubyRemoved": stripped.get("rubyRemoved", 0),
@@ -1448,8 +1453,8 @@ def freeze_lyrics(group: Path, op: str, lyric_voice: str, solfa: bool = False) -
         if new == old:
             return {"ok": True, "changed": False, "note": "谱面上的词已经和这次注入的一样，不用重写"}
         bak = bak_name(jp)
-        bak.write_text(old, encoding="utf-8")
-        jp.write_text(new, encoding="utf-8")
+        bak.write_text(old, encoding="utf-8", newline="\n")
+        jp.write_text(new, encoding="utf-8", newline="\n")
         return {"ok": True, "changed": True, "backup": bak.name,
                 "je": rebuild_je(jp), "render": render_group(group, ["svg", "png", "pdf"])}
     finally:
@@ -2080,13 +2085,13 @@ def audio_skip_stale(name: str, au: dict | None) -> bool:
 
 # ---- 音频裁判（TIFA）：只读跑 .lrc 戳 vs 源音频，写 .lrc-audio.json ----
 TIFA_TOOL = SHEET2JP / "tools" / "lrc-tifa-align.py"
-_tifa_paths = pcfg.legacy_tifa_paths(AI_ROOT)
+_tifa_paths = pcfg.resolve_tifa_paths(HERE.parent, os.environ, sys.platform, ai_root=AI_ROOT)
 TIFA_REPO = _tifa_paths["repo"]
 TIFA_MODEL = _tifa_paths["model"]
-# Windows 没有 conda 时由 tools\setup-tifa.cmd 建这个独立 venv（Linux 上也可用）
+# Windows 没有 conda 时由 setup-tifa.cmd 建这个独立 venv（Linux 上也可用）
 TIFA_VENV = _tifa_paths["venv"]
-TIFA_SETUP_HINT = ("双击 tools\\setup-tifa.cmd 装一次（约 2GB）" if IS_WIN
-                   else "Linux 用 conda 环境 tifa（或设 TIFA_PY），Windows 跑 tools\\setup-tifa.cmd")
+TIFA_SETUP_HINT = ("双击程序目录的 setup-tifa.cmd 装一次（约 2GB）" if IS_WIN
+                   else "Linux 用 conda 环境 tifa（或设 TIFA_PY），Windows 跑程序目录的 setup-tifa.cmd")
 _A_SCAN_LOCK = threading.RLock()
 _A_SCAN_STATIC_FAIL = ("没有 .lrc", "audio_sources.json", "可用歌词行只有")
 _a_scan = {"running": False, "error": None, "done": 0, "total": 0,
@@ -5850,9 +5855,9 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if target.exists():
                     bak = bak_name(target)
-                    bak.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+                    bak.write_text(target.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(body.get("source", ""), encoding="utf-8")
+                target.write_text(body.get("source", ""), encoding="utf-8", newline="\n")
                 # 数字谱跟着谱面走：各谱组同一套（同目录 score.je.txt）
                 self._json({"ok": True, "path": str(target), "je": rebuild_je(target)})
                 return

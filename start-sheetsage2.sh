@@ -142,6 +142,10 @@ fi
 REFINED_HUB="anime-song/SheetSage2-Refined"
 # 直连 huggingface.co 会 502，Refined 相关操作一律走国内镜像（外部已设就以外部为准）
 export HF_ENDPOINT="${HF_ENDPOINT:-https://hf-mirror.com}"
+# hf-mirror 下 Xet 传输容易卡在 .incomplete；默认走普通 HTTP，显式设 0 可恢复 Xet
+if [ "$HF_ENDPOINT" != "https://huggingface.co" ]; then
+  export HF_HUB_DISABLE_XET="${HF_HUB_DISABLE_XET:-1}"
+fi
 
 # 旧布局的 conda 环境名（只在安装根下没有 venv 时才用）
 _conda_py() {

@@ -17,6 +17,9 @@ rem  --cpu / --cuda 只影响显式供给运行时，单独给出不会触发安装。
 rem  不做：不自动下载模型、不升级已有 torch、不覆盖已有解释器、不自动迁移旧数据。
 rem ===========================================================================
 
+rem Capture script dir before arg parsing: cmd's SHIFT changes %0, so %~dp0
+rem computed afterwards would point at the current working directory instead.
+set "TOOLS=%~dp0"
 set "ORIG_ARGS=%*"
 set "MODE="
 set "TORCH_MODE=ask"
@@ -44,7 +47,6 @@ exit /b 0
 :ARGSDONE
 
 rem ---------- 位置 ----------
-set "TOOLS=%~dp0"
 if exist "%TOOLS%score-browser\server.py" (set "REPO=1") else (set "REPO=0")
 if "%REPO%"=="1" if exist "%TOOLS%score-browser\local-env.cmd" call "%TOOLS%score-browser\local-env.cmd"
 
@@ -269,10 +271,11 @@ if "!TORCH_MODE!"=="yes" (
   set "TORCH_INDEX_URL=https://download.pytorch.org/whl/cu126"
   if defined TORCH_INDEX set "TORCH_INDEX_URL=!TORCH_INDEX!"
   echo   装 CUDA 版 torch（约 3GB）...
-  "!VENV_PY!" -m pip install torch torchaudio --index-url "!TORCH_INDEX_URL!"
+  rem Tsumugi-Chords 0.2.0 仍依赖公开 torch.jit.script；torch 2.16 已移除。
+  "!VENV_PY!" -m pip install torch==2.14.1 torchaudio==2.11.0 --index-url "!TORCH_INDEX_URL!"
 ) else (
   echo   装 CPU 版 torch（约 300MB）...
-  "!VENV_PY!" -m pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+  "!VENV_PY!" -m pip install torch==2.14.1 torchaudio==2.11.0 --index-url https://download.pytorch.org/whl/cpu
 )
 if errorlevel 1 (
   echo   [X] 装 torch 失败：检查网络或 TORCH_INDEX
