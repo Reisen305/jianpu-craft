@@ -4,7 +4,7 @@
 
 项目面向希望在自己的电脑上处理音频和乐谱的用户。音频、转写产物和用户状态保存在本机；模型权重由上游单独提供，不随本项目源码仓库分发。
 
-<img width="900" alt="简谱工坊歌曲页：左侧为简谱源码，右侧为实时排版预览" src="docs/images/score-browser-song-page.png">
+<img width="900" alt="新版歌曲工作台：左侧为简谱源码，右侧为实时排版预览" src="docs/images/score-browser-song-page.png">
 
 ## 能做什么
 
