@@ -8,7 +8,7 @@
  * 原样搬出来，不重写、不改判据——搬动前后的配词结果必须逐字节相同（`test/weblyric.test.ts` 里
  * 「downbeat 行数多一行」「休止折叠还原」那两条回归用例就是它的护栏）。
  */
-import { compilePlayback, compileScore } from "jpfun"
+import { compilePlayback, compileScore, performanceTimeToSeconds } from "jpfun"
 
 /** Fraction／number → 秒与拍都按 number 算 */
 export function beatOf(value: any): number {
@@ -184,22 +184,8 @@ export function buildBarGrid(input: BarGridInput): BarGrid | null {
 
   // ---- 拍 → 秒：没有 downbeat.lab 时按谱面自己的速度映射，需要 playback 的速度事件 ----
   const plan = compilePlayback((compiled as any).lowering)
-  const tempos: { beat: number; bpm: number }[] = []
-  for (const e of plan.events as any[]) {
-    if (e.kind === "tempo") tempos.push({ beat: beatOf(e.at), bpm: e.bpm })
-  }
-  tempos.sort((a, b) => a.beat - b.beat)
-  if (tempos.length > 1 && tempos[0].beat === 0) tempos.shift()
-  if (tempos.length === 0) tempos.push({ beat: 0, bpm: 120 })
-  const tempoSec = (beat: number): number => {
-    let s = 0
-    for (let i = 0; i < tempos.length && tempos[i].beat < beat; i += 1) {
-      const next = tempos[i + 1]
-      const segEnd = next ? Math.min(next.beat, beat) : beat
-      s += (segEnd - tempos[i].beat) * (60 / tempos[i].bpm)
-    }
-    return s
-  }
+  // 统一复用引擎的时间积分，自动覆盖 tempo、tempo-ramp 渐变与 fermata 等状态事件
+  const tempoSec = (beat: number): number => performanceTimeToSeconds(plan.events as any, beat)
   // downbeat.lab 的行数等于小节数或小节数+1 都能对上；再多就说明谱面被增删过小节
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null
   const secPerBeat = (beat: number): number => {

@@ -11,13 +11,14 @@ Bundled source / assets (tracked in this repository)
 ================================================================================
 
 - jpfun / jpfun-core — Copyright (c) madderscientist,
-  https://github.com/madderscientist/jpFun , version 1.4.0+main-190c442-jianpu.1.
+  https://github.com/madderscientist/jpFun , version 1.4.0+main-190c442-jianpu.3.
   License: Apache-2.0 (per package.json "license" and the upstream repository;
   the Apache-2.0 text is also in jpfun-core/LICENSE). The engine is vendored as
-  sheet2jp/vendor/jpfun-1.4.0+main-190c442-jianpu.1.tgz and compiled into
-  sheet2jp/dist/cli.mjs. Local modification: @head 的左右侧栏改从中区整组
+  sheet2jp/vendor/jpfun-1.4.0+main-190c442-jianpu.3.tgz and compiled into
+  sheet2jp/dist/cli.mjs. Local modifications: @head 的左右侧栏改从中区整组
   （标题+副标题）下方开始，不再与副标题共用基线上沿（上游 main-190c442 的
-  HeadBoundaryTemporal 以标题首行底边为侧栏锚点）。Packaging note: the vendored npm archive does not
+  HeadBoundaryTemporal 以标题首行底边为侧栏锚点），并加入速度曲线支持
+  （@tempoCurve / @rit / @accel）。Packaging note: the vendored npm archive does not
   include the main Apache LICENSE file in this packaging (attribution for jpfun
   is carried via package.json metadata and the upstream project); it does
   include the separate font notice below.

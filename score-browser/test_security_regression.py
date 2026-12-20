@@ -14,6 +14,7 @@ from __future__ import annotations
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import sys
@@ -656,6 +657,40 @@ class TestHttpEndpoints(Base):
             self.assertIn("frame-ancestors", r.headers.get("Content-Security-Policy", ""))
             self.assertEqual(r.headers.get("X-Frame-Options"), "SAMEORIGIN")
             self.assertEqual(r.headers.get("Referrer-Policy"), "no-referrer")
+
+    def test_next_frontend_routes_readonly(self):
+        # 新版前端静态托管：/next/ 同源读取构建产物，带缓存头与安全头，禁止路径穿越。
+        base_url = f"http://127.0.0.1:{PORT}"
+        host = {"Host": f"127.0.0.1:{PORT}"}
+        for entry in ("/next/", "/next"):
+            with urllib.request.urlopen(urllib.request.Request(
+                    f"{base_url}{entry}", headers=host)) as r:
+                self.assertEqual(r.status, 200, entry)
+                self.assertIn("/next/assets/", r.read().decode("utf-8"))
+        with urllib.request.urlopen(urllib.request.Request(
+                f"{base_url}/next/", headers=host)) as r:
+            self.assertEqual(r.headers.get("Content-Type"), "text/html; charset=utf-8")
+            self.assertEqual(r.headers.get("Cache-Control"), "no-store")
+            self.assertIn("frame-ancestors", r.headers.get("Content-Security-Policy", ""))
+            html = r.read().decode("utf-8")
+        m = re.search(r'src="(/next/assets/[^"]+\.js)"', html)
+        self.assertIsNotNone(m, html[:300])
+        asset = m.group(1)
+        with urllib.request.urlopen(urllib.request.Request(
+                f"{base_url}{asset}", headers=host)) as r:
+            self.assertEqual(r.status, 200)
+            self.assertEqual(r.headers.get("Content-Type"), "text/javascript; charset=utf-8")
+            self.assertIn("immutable", r.headers.get("Cache-Control", ""))
+            self.assertEqual(r.headers.get("X-Content-Type-Options"), "nosniff")
+            self.assertIsNone(r.headers.get("Access-Control-Allow-Origin"))
+            self.assertGreater(len(r.read()), 100)
+        for bad in ("/next/%2e%2e/server.py",
+                    "/next/assets/%2e%2e/%2e%2e/server.py",
+                    "/next/assets/..%5c..%5cserver.py",
+                    "/next/assets/missing.js",
+                    "/next/nope"):
+            st, _ = self.req("GET", bad)
+            self.assertEqual(st, 404, bad)
 
     def test_upload_oversize_rejected_and_small_ok(self):
         # 超大 Content-Length：服务端不读 body 直接 413 并关连接（HTTP/1.0）。

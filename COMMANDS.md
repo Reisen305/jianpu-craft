@@ -136,3 +136,28 @@ python3 score-browser/doctor.py [--json] [--port N]
 - Windows：`score-browser/local-env.cmd`（模板 `local-env.cmd.example`）
 
 外部或当前会话已定义的变量优先（模板用 `${VAR:-默认}` / `if not defined` 非覆盖写法）；因此残留的旧全局变量可能盖住 local-env，需要时先清掉旧导出或在会话里显式指定。常用变量见模板注释与上文各节；旧聚合布局用 `SHEET2JP_AI_ROOT`，精确产物根用 `SHEETSAGE2_OUT_ROOT`，新统一数据/状态/运行时根用 `JIANPU_DATA_HOME` / `JIANPU_STATE_HOME` / `JIANPU_RUNTIME_HOME` 等。
+
+---
+
+## 7. 钢琴演奏 MIDI → 双手简谱 `audio/piano2jp`
+
+把 Transkun V2 等钢琴演奏 MIDI 经 PM2S 量化、MuseScore 4 导出 MusicXML，再排成 jpFun 两行右手/左手简谱。可选依赖（`partitura`、`mido`、`numpy`、`pretty_midi`）、外部 PM2S 仓库与详细说明见 [`audio/piano2jp/README.md`](audio/piano2jp/README.md)。
+
+```bash
+python audio/piano2jp/piano2jp.py all \
+  --performance-midi perf/solo-piano.mid \
+  --pm2s-repo /path/to/PM2S \
+  --out-dir out/solo-piano \
+  --title "熟睡的猫" --tempo 75 --bars-per-line 6 \
+  --curve-start-bar 63 --curve-end-bar 69
+```
+
+| 子命令 | 作用 |
+|---|---|
+| `quantize` | 演奏 MIDI → PM2S 量化 `score.mid` + `summary.json`（需要 PM2S 仓库及依赖） |
+| `fixed-midi` | 把带速度变化的 `score.mid` 压成固定 BPM MIDI |
+| `musicxml` | 固定 BPM MIDI → MusicXML（调用 MuseScore 4 命令行，可用 `--musescore` 指定） |
+| `jp` | MusicXML + `score.mid` → `.jp`（`--bars-per-line` 默认 6，A4 标准页面；`--curve-start-bar` 等生成 `@tempoCurve`） |
+| `all` | 一次跑完 `quantize → musicxml → jp` |
+
+常用选项：`--bars-per-line 6`、`--tempo 75`、`--key` / `--meter` 覆盖元数据；速度曲线用 `--curve-start-bar` / `--curve-end-bar`、`--curve-window 1.5`、`--curve-step 0.5`、`--curve-start-bpm`、`--curve-text "rit."`；也可用 `--curve-start-qn` / `--curve-end-qn` 直接指定拍位。

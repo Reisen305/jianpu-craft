@@ -28,13 +28,22 @@ function findBuiltin(name: string): AnyFunctionClass {
 
 const TextFunction = findBuiltin("text")
 
-/** `0.62em`/`12px` → jpFun 1.4 的 length 默认值（新形状 `{px,em}`；旧版 `{value,unit}` 会被 length2px 算成 NaN） */
-function parseSize(size: string): { px: number; em: number } {
+/**
+ * jpFun 不同快照的 length 默认值形状不一致：有的用 `{ value, unit }`，有的用 `{ px, em }`。
+ * 取内置 @text 的 size 默认值来判断，避免按错形状时 length2px 算出 NaN、导致带标注的整行及之后所有行高度变 NaN。
+ */
+const sizeDefault: any = (TextFunction.def.args as any[])[1]?.default
+const usesValueUnitLength = Boolean(sizeDefault && "value" in sizeDefault && "unit" in sizeDefault)
+
+/** `0.62em`/`12px` → 当前 jpFun 运行时接受的 length 值 */
+function parseSize(size: string): any {
   const m = /^([\d.]+)(\w+)$/.exec(size)
   if (!m) throw new Error(`字号写法不认识：${size}`)
   const num = Number(m[1])
+  const unit = m[2]
+  if (usesValueUnitLength) return { value: num, unit }
   // em 相对当前字号（绝对 px=0）；px 绝对长度（em=0）。SUGARS 历史档位全是 em，px 仅兜底。
-  return m[2] === "px" ? { px: num, em: 0 } : { px: 0, em: num }
+  return unit === "px" ? { px: num, em: 0 } : { px: 0, em: num }
 }
 
 /** 一个简写＝一个 @text，只把默认的 0.8em 换成这一档的字号（其余实参原样继承） */

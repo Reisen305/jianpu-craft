@@ -45,7 +45,7 @@
  *   · 音高取编译结果的 `resolvedMidi`（＝模型的 `ev.midi`）——「字优先落在换音高的音上」
  *     这条规则两边要用同一个音高口径，否则同一份谱网页和 CLI 会配出不同的词。
  */
-import { compileScore, compilePlayback, ErrorDiagnostic } from "jpfun"
+import { compileScore, compilePlayback, ErrorDiagnostic, performanceTimeToSeconds } from "jpfun"
 import { pluginFunctions } from "./plugin.ts"
 import { annotation, extendTokenEnd, isRubyCall, scanCallSites, sourceUsesSugar, type CallSite } from "./jpfun-sugar.ts"
 import { decodeLrc, lyricBounds, ornamentPickups, parseKanaLab, parseLrc, planSlots, pullSectionsToPickup, pickupSounding, renderLyricLine, type LyricLine } from "./lyrics_probe.ts"
@@ -575,22 +575,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   const inTieArc = (beat: number) => tieArcs.some((arc) => beat > arc.from + 1e-9 && beat <= arc.to + 1e-9)
   const tieHeadBeats = new Set(tieArcs.map((arc) => arc.from))
   for (const beat of tieHeadBeats) if (inTieArc(beat)) tieHeadBeats.delete(beat)
-  const tempos: { beat: number; bpm: number }[] = []
-  for (const e of plan.events as any[]) {
-    if (e.kind === "tempo") tempos.push({ beat: beatOf(e.at), bpm: e.bpm })
-  }
-  tempos.sort((a, b) => a.beat - b.beat)
-  if (tempos.length > 1 && tempos[0].beat === 0) tempos.shift()
-  if (tempos.length === 0) tempos.push({ beat: 0, bpm: 120 })
-  const tempoSec = (beat: number): number => {
-    let s = 0
-    for (let i = 0; i < tempos.length && tempos[i].beat < beat; i += 1) {
-      const next = tempos[i + 1]
-      const segEnd = next ? Math.min(next.beat, beat) : beat
-      s += (segEnd - tempos[i].beat) * (60 / tempos[i].bpm)
-    }
-    return s
-  }
+  const tempoSec = (beat: number): number => performanceTimeToSeconds(plan.events as any, beat)
   // downbeat.lab 的行数等于小节数或小节数+1 都能对上；再多就说明谱面被增删过小节
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null
   const secPerBeat = (beat: number): number => {

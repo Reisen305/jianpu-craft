@@ -34,6 +34,19 @@ import paths_config as pcfg  # E1b：路径/平台/双栏解析统一到纯函�
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
+# 新版前端（Svelte + Vite）构建产物，由 /next/ 同源只读托管；旧前端仍在 STATIC 根目录。
+NEXT_STATIC = STATIC / "next"
+NEXT_MIME = {
+    ".html": "text/html; charset=utf-8",
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".map": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+}
 # jpfun 装在 sheet2jp；compile.mjs 以它为 cwd 运行
 SHEET2JP = HERE.parent / "sheet2jp"
 # 安装根：只认显式 SHEET2JP_AI_ROOT 或可识别的旧 <AI>\tools\jianpu-craft 布局；
@@ -4961,12 +4974,43 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "写请求缺少可信来源；本机脚本请带同源 Origin 头"}, 403)
         return False
 
+    def _serve_next(self, path: str):
+        # 新版只读前端：只从 static/next 读取，不允许目录穿越；缺失时明确 404。
+        if path in ("/next", "/next/"):
+            f = NEXT_STATIC / "index.html"
+            if not f.is_file():
+                self._json({"error": "新版前端尚未构建；请在 score-browser/frontend 执行 npm run build"}, 404)
+                return
+            self._send(200, f.read_bytes(), "text/html; charset=utf-8",
+                       {"Cache-Control": "no-store"})
+            return
+        rel = path[len("/next/"):]
+        if not rel or "\\" in rel or "\x00" in rel or any(
+                seg in ("", ".", "..") for seg in rel.split("/")):
+            self._json({"error": "未找到页面资源"}, 404)
+            return
+        try:
+            f = (NEXT_STATIC / rel).resolve()
+            f.relative_to(NEXT_STATIC.resolve())
+        except (OSError, ValueError):
+            self._json({"error": "未找到页面资源"}, 404)
+            return
+        ctype = NEXT_MIME.get(f.suffix.lower())
+        if not f.is_file() or ctype is None:
+            self._json({"error": "未找到页面资源"}, 404)
+            return
+        cache = "public, max-age=31536000, immutable" if rel.startswith("assets/") else "no-store"
+        self._send(200, f.read_bytes(), ctype, {"Cache-Control": cache})
+
     def do_GET(self):
         u = urlparse(self.path)
         path = unquote(u.path)
         if not self._check_host():
             return
 
+        if path == "/next" or path.startswith("/next/"):
+            self._serve_next(path)
+            return
         if path in ("/", "/index.html"):
             f = STATIC / "index.html"
             # 页面是单文件（CSS / JS 全内联），改一个字符就整页换。原先不设缓存头，浏览器按
@@ -5369,6 +5413,9 @@ class Handler(BaseHTTPRequestHandler):
                 oct_arg = str(body.get("octave") or "0").strip()
                 if re.fullmatch(r"-?[0-9]{1,2}", oct_arg) and oct_arg != "0":
                     args += ["--octave", oct_arg]
+                # 编辑器预览的「分页」开关：false 输出连续长页，true 输出 A4 分页（也会统一覆盖已有 @page 的预览高度）
+                if isinstance(body.get("paginate"), bool):
+                    args.append("--paginate" if body.get("paginate") else "--no-pagination")
                 song_name = str(body.get("song") or "")
                 lyric_args, lyric_note = lyric_flags(song_name, body)
                 # key_flags 先算：chord_flags 拿到同一份 taken，就不会重复传 --key-lab/--downbeat

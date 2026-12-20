@@ -33,11 +33,15 @@ function findBuiltin(name) {
   return found;
 }
 var TextFunction = findBuiltin("text");
+var sizeDefault = TextFunction.def.args[1]?.default;
+var usesValueUnitLength = Boolean(sizeDefault && "value" in sizeDefault && "unit" in sizeDefault);
 function parseSize(size) {
   const m = /^([\d.]+)(\w+)$/.exec(size);
   if (!m) throw new Error(`\u5B57\u53F7\u5199\u6CD5\u4E0D\u8BA4\u8BC6\uFF1A${size}`);
   const num = Number(m[1]);
-  return m[2] === "px" ? { px: num, em: 0 } : { px: 0, em: num };
+  const unit = m[2];
+  if (usesValueUnitLength) return { value: num, unit };
+  return unit === "px" ? { px: num, em: 0 } : { px: 0, em: num };
 }
 function makeSugar(def) {
   const args = TextFunction.def.args.map(
@@ -62,7 +66,7 @@ var pluginFunctions = [
 ];
 
 // src/webbars.ts
-import { compilePlayback } from "jpfun";
+import { compilePlayback, performanceTimeToSeconds } from "jpfun";
 function beatOf(value) {
   if (typeof value === "number") return value;
   if (typeof value?.toNumber === "function") return value.toNumber();
@@ -142,22 +146,7 @@ function buildBarGrid(input) {
     }
   }
   const plan = compilePlayback(compiled.lowering);
-  const tempos = [];
-  for (const e of plan.events) {
-    if (e.kind === "tempo") tempos.push({ beat: beatOf(e.at), bpm: e.bpm });
-  }
-  tempos.sort((a, b) => a.beat - b.beat);
-  if (tempos.length > 1 && tempos[0].beat === 0) tempos.shift();
-  if (tempos.length === 0) tempos.push({ beat: 0, bpm: 120 });
-  const tempoSec = (beat) => {
-    let s = 0;
-    for (let i = 0; i < tempos.length && tempos[i].beat < beat; i += 1) {
-      const next = tempos[i + 1];
-      const segEnd = next ? Math.min(next.beat, beat) : beat;
-      s += (segEnd - tempos[i].beat) * (60 / tempos[i].bpm);
-    }
-    return s;
-  };
+  const tempoSec = (beat) => performanceTimeToSeconds(plan.events, beat);
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null;
   const secPerBeat = (beat) => {
     const a = tempoSec(beat);

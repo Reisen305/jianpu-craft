@@ -30,11 +30,15 @@ function findBuiltin(name) {
   return found;
 }
 var TextFunction = findBuiltin("text");
+var sizeDefault = TextFunction.def.args[1]?.default;
+var usesValueUnitLength = Boolean(sizeDefault && "value" in sizeDefault && "unit" in sizeDefault);
 function parseSize(size) {
   const m = /^([\d.]+)(\w+)$/.exec(size);
   if (!m) throw new Error(`\u5B57\u53F7\u5199\u6CD5\u4E0D\u8BA4\u8BC6\uFF1A${size}`);
   const num = Number(m[1]);
-  return m[2] === "px" ? { px: num, em: 0 } : { px: 0, em: num };
+  const unit = m[2];
+  if (usesValueUnitLength) return { value: num, unit };
+  return unit === "px" ? { px: num, em: 0 } : { px: 0, em: num };
 }
 function makeSugar(def) {
   const args = TextFunction.def.args.map(

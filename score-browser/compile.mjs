@@ -9,13 +9,18 @@ import { pathToFileURL } from "node:url";
 // 其 exports 映射只有 import 条件，不能 createRequire，直接 import ESM 入口文件
 const jpfun = await import(
   pathToFileURL(path.join(process.cwd(), "node_modules", "jpfun", "dist", "index.js")).href);
-const { compileScore, renderLayoutPagesToSvg, compilePlayback, ErrorDiagnostic } = jpfun;
+const { compileScore, renderLayoutPagesToSvg, compilePlayback, performanceTimeToSeconds, ErrorDiagnostic } = jpfun;
 
 // 五线谱：.jp → AbcScore → ABC（与 CLI 的 .jp 输入同一条链），打包在 dist/webstaff.mjs。
 // `--staff` 模式只算这一份，编辑器切标签页时不必重渲染整页简谱。
 const webstaff = await import(
   pathToFileURL(path.join(process.cwd(), "dist", "webstaff.mjs")).href);
 const staffOnly = process.argv.includes("--staff");
+// 编辑器预览的「分页」开关：--no-pagination 输出连续长页，--paginate 输出 A4 分页；
+// 两者都会覆盖已有 @page 的高度（只改本次编译副本），不传时保持原行为。
+const noPagination = process.argv.includes("--no-pagination");
+const paginateRequested = process.argv.includes("--paginate");
+const pageHeightOverride = noPagination ? 0 : paginateRequested ? 1123 : null;
 
 // 网页端配词：dist/weblyric.mjs（npm run build:weblyric）。
 // 没有这个 bundle 时网页照常渲染，只是不配词——所以这里容错，不像 webstaff 那样硬依赖。
@@ -54,6 +59,44 @@ try {
 const argOf = (flag) => {
   const i = process.argv.indexOf(flag);
   return i > 0 && i + 1 < process.argv.length ? process.argv[i + 1] : null;
+};
+
+// 预览端「分页」开关要能统一控制已有 @page 的脚本：只改写编译副本里的高度参数，不改脚本本身。
+const rewritePageHeight = (line, height) => {
+  const m = line.match(/^([ \t]*@page\()([^\n)]*)(\)[ \t]*)$/);
+  if (!m) return line;
+  const [, prefix, args, suffix] = m;
+  const tokens = args.split(",").map((s) => s.trim()).filter(Boolean);
+  const out = [];
+  let posCount = 0;
+  let firstPos = -1;
+  let hasNamedHeight = false;
+  for (const token of tokens) {
+    const named = token.match(/^([A-Za-z]\w*)\s*=/);
+    if (named) {
+      if (named[1].toLowerCase() === "height") {
+        out.push(`height=${height}px`);
+        hasNamedHeight = true;
+      } else {
+        out.push(token);
+      }
+      continue;
+    }
+    posCount += 1;
+    if (posCount === 1) {
+      firstPos = out.length;
+      out.push(token);
+    } else if (posCount === 2) {
+      out.push(String(height));
+    } else {
+      out.push(token);
+    }
+  }
+  if (!hasNamedHeight) {
+    if (posCount === 1) out.splice(firstPos + 1, 0, String(height));
+    else if (posCount === 0) out.push(`height=${height}px`);
+  }
+  return `${prefix}${out.join(", ")}${suffix}`;
 };
 
 // 五线谱 map 的 sp 折回编辑器原文坐标（见 staffOnly 处的说明）。
@@ -296,10 +339,24 @@ process.stdin.on("end", () => {
     const insertions = lyric && lyric.ok ? lyric.insertions : [];
     // 「🎹 和弦」的结果给编辑器看：挂了几颗、剥了几颗、锚在哪套小节网格、挂不上是为什么
     const chordOut = chord ? (chord.ok ? { ok: true, ...chord.report } : { ok: false, reason: chord.reason }) : null;
-    // 编辑器预览按 A4 纵向分页（与主流程渲染一致）；脚本自带 @page 时不动。
+    // 编辑器预览按预览端的「分页」开关输出：关闭时高度 0（连续长页），打开时 A4（1123px）。
+// 没有 @page 时注入；脚本自带 @page 时只改写编译副本里的高度，其他版面参数与原文偏移仍按脚本走。
     // 注入前缀会让 sourceSpan 整体右移，记录偏移量、输出映射时减掉，textarea 里的
     // 光标/选区才能对得上原文
     let injected = "";
+    let pageHeightPatch = null;
+    if (pageHeightOverride !== null) {
+      const pageM = raw.match(/^[ \t]*@page\([^\n)]*\)[ \t]*$/m);
+      if (pageM) {
+        const oldLine = pageM[0];
+        const newLine = rewritePageHeight(oldLine, pageHeightOverride);
+        if (newLine !== oldLine) {
+          const start = pageM.index ?? 0;
+          raw = raw.slice(0, start) + newLine + raw.slice(start + oldLine.length);
+          pageHeightPatch = { afterStart: start + newLine.length, delta: newLine.length - oldLine.length };
+        }
+      }
+    }
     if (!/^\s*@page\(/m.test(raw)) {
       // 左右收窄到 32px（默认 40px）：同版面宽下音符更大；行首小节号默认开（第二行起）。
       // 多声部（V{} / @voices）要把谱面行距拉到明显大于声部间距：默认 br.gap=1em 与
@@ -308,7 +365,8 @@ process.stdin.on("end", () => {
       // 旧版把 gap/minGap 写在 @page 上；jpfun 1.4.0 的 feat(br)! 移除了 page 的
       // gap/minGap（行距归 @br），全局默认改用 @set(br.gap/br.minGap)，见 grammar「换行」。
       const multiVoice = /^\s*V\{\}:|^\s*@vs(?:oices)?\(/m.test(raw);
-      injected = '@page(794, 1123, left=32px, right=32px, barNumbering="1")\n'
+      const pageHeight = pageHeightOverride === 0 ? 0 : 1123;
+      injected = `@page(794, ${pageHeight}, left=32px, right=32px, barNumbering="1")\n`
         + (multiVoice ? '@set(br.gap=2.4em, br.minGap=1.2em)\n' : '');
       raw = injected + raw;
     }
@@ -318,7 +376,10 @@ process.stdin.on("end", () => {
     const mapBack = (at) => {
       if (!Number.isFinite(at)) return at;
       const p = Math.max(0, at - spanOffset);
-      const q = weblyric && insertions.length > 0 ? weblyric.fromAugmented(p, insertions) : p;
+      const q0 = pageHeightPatch && p >= pageHeightPatch.afterStart
+        ? p - pageHeightPatch.delta
+        : p;
+      const q = weblyric && insertions.length > 0 ? weblyric.fromAugmented(q0, insertions) : q0;
       return backToEditor(q);
     };
     const res = compileScore(raw, { functions: pluginFunctions });
@@ -346,19 +407,8 @@ process.stdin.on("end", () => {
         return f.numerator / f.denominator;
       return NaN;
     };
-    const tempos = [{ beat: 0, bpm: 120 }];
-    for (const e of plan.events) if (e.kind === "tempo") tempos.push({ beat: beatOf(e.at), bpm: e.bpm });
-    if (tempos.length > 1 && tempos[1].beat === 0) tempos.shift(); // 曲首就有 @tempo 时覆盖默认值
-    tempos.sort((a, b) => a.beat - b.beat);
-    const toSec = (beat) => {
-      let s = 0;
-      for (let i = 0; i < tempos.length && tempos[i].beat < beat; i += 1) {
-        const next = tempos[i + 1];
-        const segEnd = next ? Math.min(next.beat, beat) : beat;
-        s += (segEnd - tempos[i].beat) * (60 / tempos[i].bpm);
-      }
-      return s;
-    };
+    // 统一复用引擎的时间积分，覆盖普通 tempo、tempo-ramp 渐变与其他状态缩放
+    const toSec = (beat) => performanceTimeToSeconds(plan.events, beat);
 
     const pageList = res.layout.pages.map((p) => ({ y: p.bounds.y, h: p.bounds.h }));
     const pageOf = (b) => {
@@ -366,16 +416,19 @@ process.stdin.on("end", () => {
       for (let i = 0; i < pageList.length; i += 1) if (b.y >= pageList[i].y - 0.5) pg = i;
       return pg;
     };
-    // jpfun 1.4 移除了 node.layoutLine：行号改用布局结果 lineOf(node)（全局行 index，
-    // 由 page.lineStart/lineEnd 分页）。查不到才回退 0 不崩；实测主体 objects 全部可查。
+    // 行号兼容新旧布局 API：新版 jpfun 提供 layout.lineOf(node)，旧布局对象自带 layoutLine。
+    // 两者都查不到才回退 0，避免把整页元素都算进同一行导致跟随区贯穿整页。
     const lineOfNode = (o) => {
       try {
-        const v = res.layout.lineOf?.(o);
-        return Number.isFinite(v) ? v : 0;
+        if (typeof res.layout.lineOf === "function") {
+          const v = res.layout.lineOf(o);
+          if (Number.isFinite(v)) return v;
+        }
+        if (Number.isFinite(o?.layoutLine)) return o.layoutLine;
+        return 0;
       } catch { return 0; }
     };
-    // 每行的整行竖向占用：播放跟随按上游 playground 的做法
-    // 画「一列一条整行高的竖带」，需要行高，而不是只看当前列几个音的盒子
+    // 每行的整行竖向占用（供外部查看 / 行级定位使用；播放高亮改用音符局部盒子）
     const lineBands = new Map(); // `${pg}:${line}` → { pg, line, y, h }
     for (const o of res.layout.objects) {
       const b = o.box;

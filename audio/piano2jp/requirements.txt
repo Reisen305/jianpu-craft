@@ -1,0 +1,8 @@
+# audio/piano2jp 的 Python 依赖（在已有的转写/实验 venv 里安装即可）
+#
+# quantize 子命令还需要外部 PM2S 仓库及其自身依赖（torch、numpy、pretty_midi 等），
+# 本文件不重复安装 torch；musicxml 子命令需要系统安装 MuseScore 4 命令行程序。
+partitura>=1.8
+mido>=1.2
+numpy>=1.26
+pretty_midi>=0.4.2
