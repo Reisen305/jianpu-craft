@@ -11,17 +11,19 @@ Bundled source / assets (tracked in this repository)
 ================================================================================
 
 - jpfun / jpfun-core — Copyright (c) madderscientist,
-  https://github.com/madderscientist/jpFun , version 1.4.0+main-190c442-jianpu.3.
+  https://github.com/madderscientist/jpFun , version 2.0.0+main-bbd15b3-jianpu.1.
   License: Apache-2.0 (per package.json "license" and the upstream repository;
   the Apache-2.0 text is also in jpfun-core/LICENSE). The engine is vendored as
-  sheet2jp/vendor/jpfun-1.4.0+main-190c442-jianpu.3.tgz and compiled into
+  sheet2jp/vendor/jpfun-2.0.0+main-bbd15b3-jianpu.1.tgz and compiled into
   sheet2jp/dist/cli.mjs. Local modifications: @head 的左右侧栏改从中区整组
-  （标题+副标题）下方开始，不再与副标题共用基线上沿（上游 main-190c442 的
-  HeadBoundaryTemporal 以标题首行底边为侧栏锚点），并加入速度曲线支持
-  （@tempoCurve / @rit / @accel）。Packaging note: the vendored npm archive does not
-  include the main Apache LICENSE file in this packaging (attribution for jpfun
-  is carried via package.json metadata and the upstream project); it does
-  include the separate font notice below.
+  （标题+副标题）下方开始，不再与副标题共用基线上沿（上游 2.0.0 仍以标题
+  首行底边为侧栏锚点）。速度曲线直接使用上游 bbd15b3 的原生
+  @tempoCurve(from, to, 文本, ...相对偏移) 连续积分实现；不再包含本地
+  @rit / @accel 或旧数值锚点补丁。Packaging note: the vendored npm archive for 2.0.0 does
+  not include its main Apache LICENSE file or its Bravura-LICENSE.txt in this packaging
+  (attribution for jpfun is carried via package.json metadata and the upstream project),
+  so the license texts are kept alongside it at sheet2jp/vendor/jpfun-LICENSE.txt and
+  sheet2jp/vendor/jpfun-Bravura-LICENSE.txt.
   Bravura font: Copyright (c) Steinberg Media Technologies GmbH, with Reserved
   Font Name "Bravura"; SIL Open Font License 1.1 (OFL-1.1), full text in
   Bravura-LICENSE.txt. OFL-1.1 permits the font to be bundled, embedded and
@@ -30,12 +32,20 @@ Bundled source / assets (tracked in this repository)
   sold by itself, and a Modified Version does not use the Reserved Font Name
   without permission; the copyright holder's/author's names may not be used to
   endorse derivatives. The vendored archive sheet2jp/vendor/jpfun-*.tgz
-  contains Bravura-LICENSE.txt; no Bravura font binary (.woff/.otf/.ttf) was
-  identified in the archive, the tracked bundle, or as embedded font data in
-  sheet2jp/dist/cli.mjs (only name/license strings), and no Bravura font file is
-  tracked in git. If Bravura font files are added to a future distribution,
-  keep Bravura-LICENSE.txt (copyright + OFL-1.1) alongside them; the OFL terms
-  above then apply to that font redistribution.
+  contains Bravura-LICENSE.txt; no standalone Bravura font file (.woff/.otf/.ttf)
+  is tracked in git.
+
+- @jpfun/staff 0.1.0 — Copyright (c) madderscientist,
+  https://github.com/madderscientist/jpFun (packages/staff).
+  License: Apache-2.0 (see sheet2jp/vendor/jpfun-staff-LICENSE.txt and the
+  LICENSE inside the vendored archive). Vendored as
+  sheet2jp/vendor/jpfun-staff-0.1.0.tgz and compiled into
+  sheet2jp/dist/webstaff.mjs for the live web staff preview. Its
+  dist/bravura.js embeds Bravura (SMuFL) glyph data derived from the Bravura
+  font under OFL-1.1; the copyright/OFL notice is carried in
+  sheet2jp/vendor/jpfun-staff-Bravura-LICENSE.txt and inside the vendored
+  archive. If standalone Bravura font files are added to a future
+  distribution, keep Bravura-LICENSE.txt (copyright + OFL-1.1) alongside them.
 
 - abcjs 6.6.3 — Copyright (c) 2009-2024 Paul Rosen and Gregory Dyke.
   License: MIT. Full text: audio/SheetSage2/render_assets/LICENSE.abcjs .

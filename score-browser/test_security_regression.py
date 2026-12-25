@@ -692,6 +692,37 @@ class TestHttpEndpoints(Base):
             st, _ = self.req("GET", bad)
             self.assertEqual(st, 404, bad)
 
+    def test_default_new_ui_and_legacy_entry(self):
+        # 根路径默认进新版；查询参数保留；旧界面仍保留在 /legacy/ 并在设置页给出入口。
+        base_url = f"http://127.0.0.1:{PORT}"
+        host = {"Host": f"127.0.0.1:{PORT}"}
+
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
+        opener = urllib.request.build_opener(_NoRedirect)
+        for entry, want in (("/", "/next/"),
+                            ("/index.html", "/next/"),
+                            ("/?song=a%20b&view=edit", "/next/?song=a%20b&view=edit")):
+            with self.assertRaises(urllib.error.HTTPError) as cm:
+                opener.open(urllib.request.Request(f"{base_url}{entry}", headers=host))
+            e = cm.exception
+            self.assertEqual(e.code, 302, entry)
+            self.assertEqual(e.headers.get("Location"), want, entry)
+            self.assertEqual(e.headers.get("Cache-Control"), "no-store", entry)
+
+        for entry in ("/legacy", "/legacy/", "/legacy/index.html"):
+            with urllib.request.urlopen(urllib.request.Request(
+                    f"{base_url}{entry}", headers=host)) as r:
+                self.assertEqual(r.status, 200, entry)
+                self.assertEqual(r.headers.get("Content-Type"), "text/html; charset=utf-8")
+                self.assertEqual(r.headers.get("Cache-Control"), "no-store")
+                self.assertIn("frame-ancestors", r.headers.get("Content-Security-Policy", ""))
+                html = r.read().decode("utf-8")
+            self.assertIn('href="/next/"', html, "旧界面设置页应有新版入口")
+            self.assertIn('href="/legacy/"', html, "旧界面设置页应有旧版入口")
+
     def test_upload_oversize_rejected_and_small_ok(self):
         # 超大 Content-Length：服务端不读 body 直接 413 并关连接（HTTP/1.0）。
         s = socket.create_connection(("127.0.0.1", PORT), timeout=10)

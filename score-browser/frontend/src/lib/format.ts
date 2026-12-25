@@ -36,6 +36,27 @@ export function formatBytes(bytes?: number | null): string {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+/** 详情加载前从曲库目录名兜底出展示歌名，避免顶栏先露出「歌手 - 歌名」再跳成歌名。 */
+export function songTitleFromName(name: string): string {
+  let s = name.endsWith('·stem双声部') ? name.slice(0, -'·stem双声部'.length) : name;
+  s = s
+    .replace(/【[^】]*】/g, '')
+    .replace(/\s*[（(]\s*[Aa]v\d+[^)）]*[)）]/g, '')
+    .replace(/\s+[-–—]\s+\d+(?:\.\d+)?[^()（）]*?(?:[（(][Aa]v\d+[^)）]*[)）])?\s*$/, '')
+    .replace(/[\s\-–—_]*[（(]?PV(?:付)?[)）]?\s*$/, '')
+    .replace(/^\s*\d{1,3}(?:[-.]\d{1,3})?\s*[.、·]\s*|^\s*0\d\s+/, '')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s\-–—_·、]+|[\s\-–—_·、]+$/g, '');
+  if (!s) return name;
+  const cut = s.indexOf(' - ');
+  if (cut > 0) {
+    const left = s.slice(0, cut).trim();
+    const right = s.slice(cut + 3).trim();
+    if (left && right) return right;
+  }
+  return s;
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
   return String(error ?? '未知错误');

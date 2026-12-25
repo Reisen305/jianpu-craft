@@ -77,6 +77,8 @@
 | `--managed-ai-root` | 显式采用旧式聚合目录一键托管（代码 + 运行时 + 模型/产物集中在一个根）；空目录双击/拷入安装器时默认走此模式；不自动迁移或删除已有数据 |
 | `--print-paths` | 只读打印解析路径与计划动作，不执行任何安装 |
 | `--cpu` / `--cuda` | 仅影响显式运行时供给的轮子选择；单独给出不触发安装。`TORCH_INDEX` 可覆盖轮子源 |
+| `--piano2jp-py <PY>` | 纯钢琴双手谱解释器（已安装 transkun 的 Python）；校验后合并写入 `<数据根>/.settings.json`，等价于在设置页填写 `PIANO2JP_PY` |
+| `--piano2jp-pm2s <DIR>` | 纯钢琴 PM2S 仓库（包含 `pm2s/`）；校验后合并写入 `<数据根>/.settings.json`，等价于在设置页填写 `PIANO2JP_PM2S_REPO` |
 | `-h, --help` | `install.sh` 帮助 |
 
 系统依赖（git、Python ≥3.10、Node ≥18、npm、ffmpeg）缺失时只给对应包管理器命令，**不会自动 sudo 安装**；模型权重不在安装期下载，首次转写经 HF 缓存（默认 `hf-mirror.com`）按需获取。代码更新与运行时供给分离：安装器不对已有仓库自动 `git pull`，更新代码用显式 `git pull` 或 Windows 的 `update.cmd`，之后重启服务/启动器让新代码生效。
@@ -124,7 +126,7 @@ python3 import-jp.py <文件或目录...> [选项]
 python3 score-browser/doctor.py [--json] [--port N]
 ```
 
-汇总目录与可写性、node/ffmpeg、Refined/TIFA 解释器与模型、HF 缓存边界、固定授权状态、端口、本机选择后端。**只读**：不建目录、不下载模型、不弹授权框、不迁移数据；有失败项时退出码非 0。`--json` 供工单/CI，`--port` 探测指定端口上的服务。
+汇总目录与可写性、node/ffmpeg、Refined/TIFA 解释器与模型、纯钢琴双手谱环境（可选项：设置文件 `piano2jp_py` / `piano2jp_pm2s_repo`、兼容 `PIANO2JP_PY` / `PIANO2JP_PM2S_REPO` 自动探测，并检查 `transkun` 等模块）、HF 缓存边界、固定授权状态、端口、本机选择后端。**只读**：不建目录、不下载模型、不弹授权框、不迁移数据；有失败项时退出码非 0（纯钢琴环境缺失或异常只提醒，不判失败）。`--json` 供工单/CI，`--port` 探测指定端口上的服务。
 
 ---
 
@@ -135,7 +137,7 @@ python3 score-browser/doctor.py [--json] [--port N]
 - Linux/macOS：`score-browser/local-env.sh`（模板 `local-env.sh.example`）
 - Windows：`score-browser/local-env.cmd`（模板 `local-env.cmd.example`）
 
-外部或当前会话已定义的变量优先（模板用 `${VAR:-默认}` / `if not defined` 非覆盖写法）；因此残留的旧全局变量可能盖住 local-env，需要时先清掉旧导出或在会话里显式指定。常用变量见模板注释与上文各节；旧聚合布局用 `SHEET2JP_AI_ROOT`，精确产物根用 `SHEETSAGE2_OUT_ROOT`，新统一数据/状态/运行时根用 `JIANPU_DATA_HOME` / `JIANPU_STATE_HOME` / `JIANPU_RUNTIME_HOME` 等。
+外部或当前会话已定义的变量优先（模板用 `${VAR:-默认}` / `if not defined` 非覆盖写法）；因此残留的旧全局变量可能盖住 local-env，需要时先清掉旧导出或在会话里显式指定。常用变量见模板注释与上文各节；旧聚合布局用 `SHEET2JP_AI_ROOT`，精确产物根用 `SHEETSAGE2_OUT_ROOT`，新统一数据/状态/运行时根用 `JIANPU_DATA_HOME` / `JIANPU_STATE_HOME` / `JIANPU_RUNTIME_HOME` 等。纯钢琴双手谱两项（`PIANO2JP_PY`、`PIANO2JP_PM2S_REPO`）也可在网页设置页或安装器参数中配置，优先级为设置文件 > 环境变量 > 自动探测。
 
 ---
 

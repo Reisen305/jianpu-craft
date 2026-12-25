@@ -197,10 +197,43 @@ function makeSugar(def) {
     };
   };
 }
+var KeyFunction = findBuiltin("key");
+var KeyNode = class extends KeyFunction {
+  positiveLength(ctx, value, name = "size") {
+    if (name === "size" && ctx.length2px(value) === 0) return 0;
+    return super.positiveLength(ctx, value, name);
+  }
+};
 var pluginFunctions = [
-  ...defaultFunctions2,
+  ...defaultFunctions2.map(
+    (fn) => fn === KeyFunction ? KeyNode : fn
+  ),
   ...SUGARS.map((s) => makeSugar(s))
 ];
+
+// src/jpfun-layout.ts
+function layoutNodes(compiled) {
+  const layout = compiled?.layout;
+  const hosts = layout?.hosts;
+  if (!Array.isArray(hosts)) return [];
+  return hosts.map((host) => {
+    const node = host?.node ?? {};
+    return {
+      node,
+      host,
+      ast: node.ast,
+      t: node.t,
+      T: node.T,
+      ports: host?.ports,
+      box: host?.box,
+      resolvedMidi: node.resolvedMidi,
+      name: node.name,
+      acc: node.acc,
+      octave: node.octave,
+      layoutLine: typeof layout.lineOf === "function" ? layout.lineOf(node) : void 0
+    };
+  });
+}
 
 // src/webbars.ts
 import { compilePlayback, performanceTimeToSeconds } from "jpfun";
@@ -212,7 +245,7 @@ function beatOf(value) {
   return Number.NaN;
 }
 function meterQN(compiled, source) {
-  const meters = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && o.ast?.sourceSpan);
+  const meters = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && o.ast?.sourceSpan);
   if (meters.length > 1) return 0;
   const text = meters.length ? source.slice(meters[0].ast.sourceSpan.start, meters[0].ast.sourceSpan.end) : "";
   const m = /(\d+)\s*\/\s*(\d+)/.exec(text);
@@ -238,8 +271,10 @@ function findVoiceBlocks(source) {
 function buildBarGrid(input) {
   const { compiled, source, target, lastSlotBeat } = input;
   const inBlock = (offset) => !target || offset > target.start && offset < target.end;
+  const otherBlocks = target ? findVoiceBlocks(source).filter((b) => b.start !== target.start || b.end !== target.end) : [];
+  const timelineBar = (offset) => !target || inBlock(offset) || !otherBlocks.some((b) => offset > b.start && offset < b.end);
   const labRaw = input.downbeat && input.downbeat.length > 0 ? input.downbeat : null;
-  let barEnds = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan && (target ? inBlock(o.ast.sourceSpan.start) : true)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  let barEnds = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan && timelineBar(o.ast.sourceSpan.start)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   if (barEnds.length === 0) return null;
   const fitsLab = (ends, n) => {
     if (n === ends.length || n === ends.length + 1) return true;
@@ -249,7 +284,7 @@ function buildBarGrid(input) {
   };
   let expandedRests = false;
   if (labRaw && !fitsLab(barEnds, labRaw.length)) {
-    const meters = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((m) => m.qn > 0).sort((a, b) => a.at - b.at);
+    const meters = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((m) => m.qn > 0).sort((a, b) => a.at - b.at);
     const qnAt = (beat) => {
       let qn = 0;
       for (const m of meters) if (m.at <= beat + 1e-9) qn = m.qn;
@@ -271,7 +306,7 @@ function buildBarGrid(input) {
       expandedRests = true;
     } else {
       const qn = meterQN(compiled, source);
-      const total = Math.max(0, ...compiled.layout.objects.map((o) => {
+      const total = Math.max(0, ...layoutNodes(compiled).map((o) => {
         const t = beatOf(o.t), d = beatOf(o.T);
         return Number.isFinite(t) && Number.isFinite(d) ? t + d : 0;
       }));
@@ -283,7 +318,7 @@ function buildBarGrid(input) {
     }
   }
   const plan = compilePlayback(compiled.lowering);
-  const tempoSec = (beat) => performanceTimeToSeconds(plan.events, beat);
+  const tempoSec = (beat) => performanceTimeToSeconds(plan.tempoMap, beat);
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null;
   const secPerBeat = (beat) => {
     const a = tempoSec(beat);
@@ -320,7 +355,7 @@ function buildBarGrid(input) {
     const folded = qn > 0 ? Math.max(0, Math.round(barEnds[0] / qn) - 1) : 0;
     if (folded === extra) headFold = extra;
     const stamps = (input.alignStamps ?? []).filter((t) => Number.isFinite(t) && t >= 0);
-    const slotBeats = compiled.layout.objects.filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t))).map((o) => beatOf(o.t));
+    const slotBeats = layoutNodes(compiled).filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t))).map((o) => beatOf(o.t));
     if (headFold > 0 && stamps.length >= 3 && slotBeats.length > 0) {
       const cap = lab.length > 1 && lab[1] > lab[0] ? lab[1] - lab[0] : 2;
       const errOf = (fold) => {
@@ -482,7 +517,7 @@ function splitMeasured(text, charWeights, japanese) {
   const weights = [];
   const stretch = [];
   const push = (slot, weight, canStretch) => {
-    if (japanese && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
+    if (japanese && slot.length === 1 && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
       slots[slots.length - 1] += slot;
       return;
     }
@@ -565,7 +600,7 @@ function kanaMeasured(text, readings) {
   const stretch = [];
   const ruby = [];
   const push = (slot, weight, canStretch, mark) => {
-    if (SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
+    if (slot.length === 1 && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
       slots[slots.length - 1] += slot;
       return;
     }
@@ -646,13 +681,15 @@ function decodeLrc(bytes) {
   return (best ?? new TextDecoder("utf-8").decode(bytes)).replace(/\uFFFD/g, "").replace(/^\uFEFF/, "");
 }
 var CREDIT_LEAD = /^[\s►▶▸●○◆◇■□★☆♪♫·・\-–—_|/／※]+/;
-var CREDIT_ROLE = /^(作詞|作词|作歌|作曲|編曲|编曲|混縮|混缩|混音|母帶|母带|製作人|制作人|製作團隊|制作团队|製作公司|制作公司|製作組|制作组|製作|制作|監製|监制|出品人|出品|發行公司|发行公司|發行|发行|原曲|原唱|翻唱|調教|调教|錄音棚|录音棚|錄音師|录音师|錄音|录音|曲繪|曲绘|繪圖|绘图|後期|后期|配唱|演唱|和聲編寫|和声编写|和聲|和声|伴唱|伴奏|扒譜|扒谱|壓制|压制|剪輯|剪辑|美工|封面|翻譯|翻译|校對|校对|協力|协力|鳴謝|鸣谢|特別感謝|特别感谢|字幕|動畫|动画|視頻|视频|PV)/;
+var CREDIT_ROLE = /^(作詞|作词|作歌|作曲|編曲|编曲|混縮|混缩|混音|母帶|母带|製作人|制作人|製作團隊|制作团队|製作公司|制作公司|製作組|制作组|製作|制作|監製|监制|出品人|出品|發行公司|发行公司|發行|发行|原曲|原唱|翻唱|調教|调教|錄音棚|录音棚|錄音師|录音师|錄音|录音|曲繪|曲绘|繪圖|绘图|後期|后期|配唱|演唱|和聲編寫|和声编写|和聲|和声|伴唱|伴奏|扒譜|扒谱|壓制|压制|剪輯|剪辑|編輯|编辑|美工|封面|翻譯|翻译|校對|校对|協力|协力|鳴謝|鸣谢|特別感謝|特别感谢|字幕|動畫|动画|視頻|视频|PV)/;
 var CREDIT_AMBIG = /^(製作|制作|演唱|和聲|和声|伴唱|伴奏|視頻|视频|字幕|封面|美工|動畫|动画|PV)/;
 var CREDIT_TAIL_VERB = /^[着了過过出起得地中里时時在是我你他她它也都就要會会不没沒很最更之语語]/;
 var CREDIT_ART = /^(曲繪|曲绘|繪圖|绘图)$/;
-var CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|词曲|詞曲|演唱者)\s*[:：]/;
+var CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|唱|歌手|词曲|詞曲|演唱者)\s*[:：]/;
 var CREDIT_CHAIN = /^(?:[词詞曲歌唄编編调調混縮缩]|作词|作曲|編曲|编曲|調教|调教)(?:\s*[/／、|，,·・]\s*(?:[词詞曲歌唄编編调調混縮缩]|作词|作曲|編曲|编曲|調教|调教|制作|製作))+\s*[:：]/;
 var CREDIT_EN = /^(lyrics?|words|music|composer?|compose[rd]?|arrange[rd]?|arrangement|arranger|vocal|mixing|mixed|mastering|mastered|producer?|produced|publishers?|published|licen[cs]ed|guitar|bass|drums?|piano|strings|chorus|recording|recorded)\s*[:：]/i;
+var CREDIT_UPLOADER = /^(?:by|credit|credits|upload(?:ed)?|uploader|edit(?:ed)?|editor|lrc\s*(?:by|make[rd]?)|qq|q群|微信群?)\s*[:：]/i;
+var CREDIT_QQ = /^(?:qq|q群|qq群|微信号?|wechat)\s*[:：]?\s*\d{5,}\b/i;
 var CREDIT_PLACEHOLDER = /^(?:[\s~～\-–—>»<«()（）[\]【】·・]*\s*(music|instrumental|inst\.?|off ?vocal|karaoke|间奏|間奏)\s*[\s~～\-–—>»<«()（）[\]【】·・.…!！]*|(end|fin|完|终|終)\.?)$/i;
 var CREDIT_INSTRUMENTAL = /^[\p{P}\p{S}\s]*(?:(?:此|本|这|這|该|該)(?:首|曲|歌曲|首歌)[\p{P}\p{S}\s]*(?:为|為|是)?[\p{P}\p{S}\s]*)?(?:纯|純|轻|輕)(?:音乐|音樂)(?:[\p{P}\p{S}\s]*(?:[A-Za-z]{1,10})?[\p{P}\p{S}\s]*(?:敬请|敬請)?(?:请欣赏|請欣賞|请聆听|請聆聽))?[\p{P}\p{S}\s]*$/u;
 var CREDIT_MADE = /(?:^|[\s/／|])(?:lrc|lyric|lyrics|歌词|歌詞)\s*制作/i;
@@ -663,7 +700,7 @@ var CREDIT_INSTR = /^(吉他|贝斯|鼓|钢琴|弦乐|Guitar|Bass|Drums|Piano|St
 function isCreditLine(spaced, text) {
   if (CREDIT_SYMBOL.test(text)) return true;
   const lead = spaced.replace(CREDIT_LEAD, "");
-  if (CREDIT_FIELD.test(lead) || CREDIT_CHAIN.test(lead) || CREDIT_EN.test(lead) || CREDIT_MADE.test(lead) || CREDIT_PLACEHOLDER.test(lead) || CREDIT_INSTRUMENTAL.test(lead) || CREDIT_THANKS_AUTH.test(lead)) return true;
+  if (CREDIT_FIELD.test(lead) || CREDIT_CHAIN.test(lead) || CREDIT_EN.test(lead) || CREDIT_MADE.test(lead) || CREDIT_UPLOADER.test(lead) || CREDIT_QQ.test(lead) || CREDIT_PLACEHOLDER.test(lead) || CREDIT_INSTRUMENTAL.test(lead) || CREDIT_THANKS_AUTH.test(lead)) return true;
   const role = lead.match(CREDIT_ROLE)?.[0];
   if (role) {
     if (CREDIT_ART.test(role) && /^[\u3400-\u9fff]/.test(lead.slice(role.length))) return false;
@@ -672,6 +709,53 @@ function isCreditLine(spaced, text) {
     if (!CREDIT_TAIL_VERB.test(tail)) return true;
   }
   return CREDIT_NAME_MADE.test(lead) && lead.length <= 24;
+}
+function readLrcMeta(source) {
+  const meta = {};
+  for (const raw of source.split(/\r?\n/)) {
+    const m = raw.match(/^\s*\[([a-zA-Z#]+)\s*:\s*([^\]]*)\]\s*$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (value && !meta[key]) meta[key] = value;
+  }
+  return meta;
+}
+var metaSquash = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function metaSquashIndexed(s) {
+  let text = "";
+  const at = [];
+  for (let i = 0; i < s.length; i++) {
+    const n = s[i].toLowerCase();
+    if (/[\p{L}\p{N}]/u.test(n)) {
+      text += n;
+      at.push(i);
+    }
+  }
+  return { text, at };
+}
+function isMetaHeaderLine(spaced, at, meta) {
+  const raw = spaced.trim();
+  const uploader = metaSquash(meta.by ?? "");
+  const text = metaSquash(raw);
+  if (!text) return false;
+  if (uploader && uploader.length >= 2 && text === uploader) return true;
+  if (!Number.isFinite(at) || at > 15) return false;
+  const artist = metaSquash(meta.ar ?? "");
+  const indexed = metaSquashIndexed(raw);
+  const looksLikeHeader = (target) => {
+    if (!target || target.length < 2) return false;
+    if (text === target) return true;
+    if (!indexed.text.startsWith(target)) return false;
+    const rest = raw.slice(indexed.at[target.length] ?? raw.length).trim();
+    if (!rest) return true;
+    if (/^[（(\[【「『]/.test(rest)) return true;
+    const tail = metaSquash(rest);
+    if (tail.length <= 10 && /(?:插曲|主题曲|主題曲|片头曲|片頭曲|片尾曲|ost|ed|op|bgm|原声|原聲)$/i.test(tail)) return true;
+    if (artist && tail === artist) return true;
+    return false;
+  };
+  return looksLikeHeader(metaSquash(meta.ti ?? "")) || looksLikeHeader(metaSquash(meta.al ?? ""));
 }
 var LATIN_WORD = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
 var COLUMN_SEP = /[,，;；|｜]/g;
@@ -693,6 +777,61 @@ function latinColumnCut(text) {
 function isEchoOfHead(tail, head) {
   const seen = new Set((head.match(LATIN_WORD) ?? []).map((w) => w.toLowerCase()));
   return (tail.match(LATIN_WORD) ?? []).every((w) => seen.has(w.toLowerCase()));
+}
+var ZH_TRANSLATION_HINT = /[这那们吗呢吧啊呀哦哟啦嘛呐么为会说还过没给让把被从对着里泪梦风阳阴谁时爱]/g;
+function japaneseSpaceColumnEnabled(source) {
+  let mixed = 0;
+  let hits = 0;
+  for (const raw of source.split(/\r?\n/)) {
+    const stamps = [...raw.matchAll(TIME_TAG)];
+    if (stamps.length === 0) continue;
+    const text = raw.replace(TIME_TAG, "").replace(WORD_TAG, "").replace(BRACKET, "").trim();
+    if (!KANA.test(text) || /[\/／,，]/.test(text)) continue;
+    for (const m of text.matchAll(/[ \t]{2,}/g)) {
+      const head = text.slice(0, m.index ?? 0);
+      const tail = text.slice((m.index ?? 0) + m[0].length).trim();
+      if (!KANA.test(head) || !tail || KANA.test(tail) || hanChars(tail) < 1) continue;
+      mixed += 1;
+      if (new RegExp(ZH_TRANSLATION_HINT.source).test(tail)) hits += 1;
+      break;
+    }
+  }
+  return hits >= 2 && hits * 2 >= mixed;
+}
+function japaneseInlineCut(text, hasFurigana, useSpaceColumn) {
+  const jpHead = (head) => KANA.test(head) || hasFurigana && KANJI.test(head);
+  const translationTail = (tail) => {
+    const t = tail.trim();
+    return Boolean(t) && !KANA.test(t) && hanChars(t) > 0;
+  };
+  let best = -1;
+  const consider = (cut) => {
+    if (cut > 0 && (best < 0 || cut < best)) best = cut;
+  };
+  for (const m of text.matchAll(/[\/／]/g)) {
+    const cut = m.index ?? -1;
+    if (cut > 0 && jpHead(text.slice(0, cut)) && translationTail(text.slice(cut + 1))) consider(cut);
+  }
+  if (KANA.test(text)) {
+    const comma = text.search(/[,，]/);
+    if (comma > 0) {
+      let useComma = best < 0;
+      if (!useComma && comma < best) {
+        const between = text.slice(comma + 1, best);
+        const core = between.replace(/[\s\p{P}\p{S}]/gu, "");
+        useComma = core === "" || !KANA.test(between) && new RegExp(ZH_TRANSLATION_HINT.source).test(core);
+      }
+      if (useComma) consider(comma);
+    }
+  }
+  if (best >= 0) return best;
+  if (useSpaceColumn) {
+    for (const m of text.matchAll(/[ \t]{2,}/g)) {
+      const cut = m.index ?? -1;
+      if (cut > 0 && jpHead(text.slice(0, cut)) && translationTail(text.slice(cut + m[0].length))) return cut;
+    }
+  }
+  return -1;
 }
 function latinColumnEnabled(lines) {
   let mixed = 0;
@@ -756,30 +895,52 @@ function speakerCut(text, key) {
 function parseLrc(source, readings) {
   const pending = [];
   const speakers = /* @__PURE__ */ new Map();
+  const meta = readLrcMeta(source);
+  const metaStarts = /* @__PURE__ */ new Set();
+  const useSpaceColumn = japaneseSpaceColumnEnabled(source);
   for (const raw of source.split(/\r?\n/)) {
     const stamps = [...raw.matchAll(TIME_TAG)];
     if (stamps.length === 0) continue;
+    const at = Math.min(...stamps.map((m) => Number(m[1]) * 60 + Number(m[2])).filter(Number.isFinite));
     const furi = extractFurigana(
       foldDakuten(raw.replace(TIME_TAG, "").replace(WORD_TAG, "").replace(BRACKET, ""))
     );
-    let text = furi.text;
-    let charWeights = furi.weights;
-    let charReadings = furi.readings;
-    if (KANA.test(text) && /[,，]/.test(text)) {
-      const cut = text.search(/[,，]/);
-      text = text.slice(0, cut);
-      charWeights = charWeights.slice(0, cut);
-      charReadings = charReadings.slice(0, cut);
-    }
-    const forCredit = text.replace(/\s+/g, " ").trim();
-    const cleaned = cleanMeasured(text, charWeights, charReadings);
-    text = cleaned.text;
+    const rawText = furi.text;
+    const forCredit = rawText.replace(/\s+/g, " ").trim();
+    const cleaned = cleanMeasured(rawText, furi.weights, furi.readings);
+    let text = cleaned.text;
     if (!text) continue;
     if (isCreditLine(forCredit, text)) continue;
+    if (isMetaHeaderLine(forCredit, at, meta)) {
+      if (Number.isFinite(at)) metaStarts.add(at);
+      continue;
+    }
+    let finalWeights = cleaned.weights;
+    let finalReadings = cleaned.readings;
+    const inlineCut = japaneseInlineCut(rawText, furi.has, useSpaceColumn);
+    if (inlineCut > 0) {
+      let cutText = rawText.slice(0, inlineCut);
+      let cutWeights = furi.weights.slice(0, inlineCut);
+      let cutReadings = furi.readings.slice(0, inlineCut);
+      const close = rawText.slice(inlineCut).match(/^[,，]\s*([】」）)]+)/);
+      if (close) {
+        const start = inlineCut + close[0].length - close[1].length;
+        const end = inlineCut + close[0].length;
+        cutText += rawText.slice(start, end);
+        cutWeights = [...cutWeights, ...furi.weights.slice(start, end)];
+        cutReadings = [...cutReadings, ...furi.readings.slice(start, end)];
+      }
+      const cutCleaned = cleanMeasured(cutText, cutWeights, cutReadings);
+      text = cutCleaned.text;
+      finalWeights = cutCleaned.weights;
+      finalReadings = cutCleaned.readings;
+      if (!text) continue;
+    }
     const instr = text.match(CREDIT_INSTR)?.[0];
     if (instr && !/[\u3040-\u30ff\u3400-\u9fff]/.test(text.slice(instr.length))) continue;
     let speaker = null;
-    const pm = forCredit.match(SPEAKER_PREFIX) ?? forCredit.match(SPEAKER_BRACKET);
+    const speakerSource = inlineCut > 0 ? rawText.slice(0, inlineCut).replace(/\s+/g, " ").trim() : forCredit;
+    const pm = speakerSource.match(SPEAKER_PREFIX) ?? speakerSource.match(SPEAKER_BRACKET);
     if (pm) {
       const key = speakerKey(pm[1]);
       if (key && speakerKey(pm[2]).length >= 2 && speakerCut(text, key) >= 0) {
@@ -790,12 +951,13 @@ function parseLrc(source, readings) {
     for (const m of stamps) {
       const start = Number(m[1]) * 60 + Number(m[2]);
       if (!Number.isFinite(start)) continue;
-      pending.push({ start, text, weights: cleaned.weights, charReadings: cleaned.readings, furigana: furi.has, speaker });
+      pending.push({ start, text, weights: finalWeights, charReadings: finalReadings, furigana: furi.has, speaker });
     }
   }
   const out = [];
   const useColumn = latinColumnEnabled(pending.map((p) => p.text));
   for (const p of pending) {
+    if (metaStarts.has(p.start)) continue;
     let text = p.text;
     let weights = p.weights;
     let charReadings = p.charReadings;
@@ -1964,7 +2126,7 @@ function applyOctaveShift(source, shift) {
   let skipped = 0;
   const nodes = [...compiled.lowering.astToTemporal.values()].flat();
   for (const node of nodes) {
-    if (node.ast?.constructor?.name !== "NoteFunction" || !node.ast.sourceSpan) continue;
+    if (node.ast?.constructor?.name !== "NoteNode" || !node.ast.sourceSpan) continue;
     if (/^[089]$/.test(String(node.ast.name ?? ""))) continue;
     const { start, end } = node.ast.sourceSpan;
     const text = source.slice(start, end);
@@ -1983,7 +2145,7 @@ function applyOctaveShift(source, shift) {
 }
 var isVocalName = (name) => /vocal|人声|主唱/i.test(name);
 function noteOf(ast) {
-  if (ast?.constructor?.name === "NoteFunction") return ast;
+  if (ast?.constructor?.name === "NoteNode") return ast;
   for (const child of ast?.children ?? []) {
     const found = noteOf(child);
     if (found) return found;
@@ -2014,7 +2176,7 @@ function applyDashCoverage(source) {
   } catch {
     return { source, added: 0 };
   }
-  const ports = compiled.layout.objects.filter(
+  const ports = layoutNodes(compiled).filter(
     (o) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
   );
   if (ports.length === 0) return { source, added: 0 };
@@ -2126,7 +2288,7 @@ function attachLyrics(input) {
     const message = error instanceof Error ? error.message : String(error);
     return fail(`\u8C31\u9762\u5F53\u524D\u7F16\u8BD1\u4E0D\u8FC7\uFF0C\u5148\u4FEE\u597D\u8BED\u6CD5\u518D\u914D\u8BCD\uFF1A${message.slice(0, 160)}`);
   }
-  const slotNodes = compiled.layout.objects.filter(
+  const slotNodes = layoutNodes(compiled).filter(
     (o) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
   );
   if (slotNodes.length === 0) return fail("\u8C31\u9762\u4E0A\u6CA1\u6709\u5360\u6B4C\u8BCD\u69FD\u7684\u97F3\u7B26");
@@ -2391,7 +2553,7 @@ L: ${lyricText}
   if (hardErrors.length > 0) {
     return fail(`\u6CE8\u5165\u6B4C\u8BCD\u540E\u8C31\u9762\u62A5\u9519\uFF08${String(hardErrors[0].message ?? "").slice(0, 120)}\uFF09\uFF0C\u5DF2\u4FDD\u6301\u539F\u6837`);
   }
-  const slotsAfter = checked.layout.objects.filter((o) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan && !isDashSlot(o) && (!target || inBlock(fromAugmented(o.ast.sourceSpan.start, insertions), target))).length;
+  const slotsAfter = layoutNodes(checked).filter((o) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan && !isDashSlot(o) && (!target || inBlock(fromAugmented(o.ast.sourceSpan.start, insertions), target))).length;
   const fixedCount = rows.filter((r) => r.mode === "fixed").length;
   const report = {
     voice: target?.name ?? "",

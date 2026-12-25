@@ -13,6 +13,7 @@ import { lyricKey, planLyrics, renderLyricLine, lyricRowFits, LINE_BUDGET, type 
 import { annotation, noteOnlyText } from "./jpfun-sugar.ts"
 // 短行回填要用真实版面量行宽：与渲染链同一套 @page 注入，否则量出来的宽度和出图对不上
 import { compileJpFun } from "./render.ts"
+import { layoutNodes } from "./jpfun-layout.ts"
 
 const LETTERS = ["C", "D", "E", "F", "G", "A", "B"]
 const PITCH_OF: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
@@ -1433,7 +1434,7 @@ export function generateSource(
   const measureLayout = (src: string): { widths: number[]; minGap: number } => {
     const compiled = compileJpFun(src)
     const boxes = new Map<number, { x0: number; x1: number; bars: number; cols: { x: number; w: number }[] }>()
-    const objects = compiled.layout.objects as unknown as Array<{
+    const objects = layoutNodes(compiled) as Array<{
       layoutLine?: number
       box?: { x: number; w: number }
       ast?: { constructor?: { name?: string } }
@@ -1444,8 +1445,8 @@ export function generateSource(
       cur.x0 = Math.min(cur.x0, obj.box.x)
       cur.x1 = Math.max(cur.x1, obj.box.x + obj.box.w)
       const name = obj.ast?.constructor?.name ?? ""
-      if (name === "BarFunction") cur.bars += 1
-      else if (/^(Note|Dash|Rest)Function$/.test(name) && obj.box.w > 0) cur.cols.push({ x: obj.box.x, w: obj.box.w })
+      if (name === "BarNode") cur.bars += 1
+      else if (/^(Note|Dash|Rest)Node$/.test(name) && obj.box.w > 0) cur.cols.push({ x: obj.box.x, w: obj.box.w })
       boxes.set(obj.layoutLine, cur)
     }
     const lines = [...boxes.keys()].sort((a, b) => a - b)

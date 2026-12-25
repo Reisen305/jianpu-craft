@@ -57,8 +57,17 @@ function makeSugar(def) {
     };
   };
 }
+var KeyFunction = findBuiltin("key");
+var KeyNode = class extends KeyFunction {
+  positiveLength(ctx, value, name = "size") {
+    if (name === "size" && ctx.length2px(value) === 0) return 0;
+    return super.positiveLength(ctx, value, name);
+  }
+};
 var pluginFunctions = [
-  ...defaultFunctions2,
+  ...defaultFunctions2.map(
+    (fn) => fn === KeyFunction ? KeyNode : fn
+  ),
   ...SUGARS.map((s) => makeSugar(s))
 ];
 export {

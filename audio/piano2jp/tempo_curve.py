@@ -74,7 +74,8 @@ def extract_tempo_anchors(
     """从 `midi_path` 的 [start_qn, end_qn] 提取等距 BPM 锚点。
 
     `step_qn` 只用于决定锚点数量（四舍五入），锚点仍等距铺满整个区间，
-    因此与 jpFun `@tempoCurve(..., span=end_qn-start_qn)` 的语义一致。
+    因此与 jpFun `@tempoCurve(from, to, 文本, ...相对偏移)` 按控制点等分区间、
+    逐段线性变速的语义一致。
     """
     if start_qn < 0 or not (end_qn > start_qn):
         raise ValueError("需要 0 <= start_qn < end_qn")
@@ -105,3 +106,71 @@ def extract_tempo_anchors(
     if start_bpm is not None:
         anchors[0] = float(start_bpm)
     return anchors
+
+
+def fit_tempo_curve(beats: list[float], *, decimals: int = 3, smoothness: float = 0.1) -> list[float]:
+    """由逐拍时间点反推 `@tempoCurve` 锚点的 BPM 列表。
+
+    jpFun 在等距 QN 锚点之间线性插值 BPM；这里在最小二乘意义下拟合每个锚点的
+    BPM，使积分得到的逐拍时间尽量贴近给定拍点，同时用 `smoothness` 惩罚相邻
+    锚点的剧烈跳变。纯 numpy 实现（有限差分 + Levenberg–Marquardt）。
+    """
+    import numpy as np
+
+    arr = np.asarray(beats, dtype=float)
+    if arr.ndim != 1 or len(arr) < 2:
+        raise ValueError("beats 至少需要 2 个拍点时间")
+    dt = np.diff(arr)
+    if np.any(dt <= 0):
+        raise ValueError("beats 必须严格递增")
+    n = len(arr)
+    target = arr - arr[0]
+
+    def seg_seconds(x: np.ndarray) -> np.ndarray:
+        b = np.exp(x)
+        d = b[1:] - b[:-1]
+        same = np.abs(d) < 1e-9
+        out = np.empty(n - 1, dtype=float)
+        out[same] = 60.0 / b[:-1][same]
+        out[~same] = 60.0 * np.log(b[1:][~same] / b[:-1][~same]) / d[~same]
+        return out
+
+    def residual(x: np.ndarray) -> np.ndarray:
+        times = np.concatenate([[0.0], np.cumsum(seg_seconds(x))])
+        out = [(times - target)[1:]]
+        if smoothness > 0:
+            out.append(smoothness * np.diff(x))
+        return np.concatenate(out)
+
+    # 初值：每拍取相邻两拍间隔的平均速度
+    init = np.array(
+        [60.0 / np.mean(dt[max(0, i - 1) : min(len(dt), i + 1)]) for i in range(n)],
+        dtype=float,
+    )
+    x = np.log(init)
+    r = residual(x)
+    lam = 1e-3
+    for _ in range(25):
+        jac = np.empty((len(r), n), dtype=float)
+        eps = 1e-6
+        for j in range(n):
+            xp = x.copy()
+            xp[j] += eps
+            jac[:, j] = (residual(xp) - r) / eps
+        try:
+            dx = np.linalg.solve(jac.T @ jac + lam * np.eye(n), -jac.T @ r)
+        except np.linalg.LinAlgError:
+            lam *= 10
+            continue
+        xn = x + dx
+        rn = residual(xn)
+        if float(rn @ rn) < float(r @ r):
+            x, r = xn, rn
+            lam = max(lam * 0.3, 1e-9)
+            if float(np.max(np.abs(dx))) < 1e-4:
+                break
+        else:
+            lam *= 10
+            if lam > 1e6:
+                break
+    return [round(float(v), decimals) for v in np.exp(x)]

@@ -9,7 +9,7 @@
     type SongDetail,
     type SongSummary,
   } from './lib/api';
-  import { errorMessage } from './lib/format';
+  import { errorMessage, songTitleFromName } from './lib/format';
   import { playback } from './lib/playback.svelte';
   import { readUrlState, writeUrlState } from './lib/urlState';
   import LibraryView from './lib/LibraryView.svelte';
@@ -21,7 +21,7 @@
   const initialUrl = readUrlState();
 
   let songs = $state<SongSummary[]>([]);
-  let board = $state<BoardState>({ status: {}, lists: {}, notes: {} });
+  let board = $state<BoardState>({ status: {}, lists: {}, notes: {}, info: {} });
   let features = $state<string[]>([]);
   let root = $state('');
   let loading = $state(true);
@@ -60,8 +60,21 @@
       source.notes && typeof source.notes === 'object'
         ? (source.notes as Record<string, unknown>)
         : {};
-    return { status, lists, notes };
+    const info =
+      source.info && typeof source.info === 'object'
+        ? (source.info as Record<string, unknown>)
+        : {};
+    return { status, lists, notes, info };
   }
+
+  const currentSummary = $derived(
+    selectedName ? (songs.find((song) => song.name === selectedName) ?? null) : null,
+  );
+  const topbarTitle = $derived(
+    detail?.title
+      || currentSummary?.title
+      || (selectedName ? songTitleFromName(selectedName) : ''),
+  );
 
   const visibleSongs = $derived.by(() => {
     if (viewKey === 'all') return songs;
@@ -86,7 +99,7 @@
     return '全部';
   });
 
-  async function refresh(): Promise<void> {
+  async function refresh(force = false): Promise<void> {
     loading = true;
     error = '';
     try {
@@ -94,7 +107,7 @@
       if (info.app !== 'jianpu-craft') {
         throw new Error('当前端口不是 Jianpu Craft 服务');
       }
-      const data = await loadSongs();
+      const data = await loadSongs(force);
       songs = data.songs ?? [];
       board = normalizeBoard(data.board);
       features = Array.isArray(data.features) ? data.features : [];
@@ -202,7 +215,7 @@
 
   async function handleLibrarySongDeleted(name: string): Promise<void> {
     if (playerCtx?.song.name === name) playerCtx = null;
-    await refresh();
+    await refresh(true);
   }
 
   async function refreshSelectedDetail(): Promise<void> {
@@ -249,7 +262,7 @@
     <header class="topbar">
       {#if selectedName}
         <div class="topbar-song">
-          <span class="topbar-song-title">{detail?.title || selectedName}</span>
+          <span class="topbar-song-title">{topbarTitle}</span>
         </div>
         <div class="topbar-right">
           <span class="readonly-badge" title="新版前端：支持曲库浏览、试听与脚本编辑保存；其余写操作暂未开放">新版工作台</span>
@@ -259,7 +272,14 @@
         </div>
       {:else}
         <div class="topbar-brand">
-          <div class="brand-mark" aria-hidden="true">谱</div>
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 160 160" fill="none">
+              <path d="M98 43 V94 Q98 116 77 116 Q60 116 60 99" stroke="#fffaf4" stroke-width="10" stroke-linecap="round"/>
+              <path d="M70 47 Q91 38 103 46" stroke="#fffaf4" stroke-width="7" stroke-linecap="round"/>
+              <path d="M43 130 H117" stroke="#fffaf4" stroke-width="3"/>
+              <circle cx="113" cy="63" r="3" fill="#f0b77e"/>
+            </svg>
+          </div>
           <div class="brand-text">
             <div class="brand-title">简谱工坊</div>
             <div class="brand-sub">SheetSage2-Refined</div>
@@ -271,7 +291,7 @@
             type="button"
             disabled={loading}
             title="重新读取本地曲库与工作区状态"
-            onclick={() => void refresh()}
+            onclick={() => void refresh(true)}
           >
             {loading ? '刷新中…' : '刷新曲库'}
           </button>
@@ -283,7 +303,7 @@
       {#if error && songs.length > 0}
         <div class="banner error" role="alert">
           <span>刷新曲库失败：{error}</span>
-          <button class="btn btn-quiet" type="button" onclick={() => void refresh()}>重试</button>
+          <button class="btn btn-quiet" type="button" onclick={() => void refresh(true)}>重试</button>
         </div>
       {/if}
 
@@ -334,7 +354,7 @@
           {error}
           onBoardChange={handleBoardChange}
           onSelect={(name) => void selectSong(name)}
-          onRefresh={() => void refresh()}
+          onRefresh={() => void refresh(true)}
           onOrderChange={handleOrderChange}
           onSongDeleted={handleLibrarySongDeleted}
           onOpenSettings={() => changeView('settings')}

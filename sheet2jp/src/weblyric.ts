@@ -42,6 +42,7 @@
  */
 import { compileScore, ErrorDiagnostic } from "jpfun"
 import { pluginFunctions } from "./plugin.ts"
+import { layoutNodes } from "./jpfun-layout.ts"
 import { annotation, extendTokenEnd, isRubyCall, scanCallSites, sourceUsesSugar, type CallSite } from "./jpfun-sugar.ts"
 import { beatOf, buildBarGrid, findVoiceBlocks, type VoiceBlock } from "./webbars.ts"
 import {
@@ -280,7 +281,7 @@ export function applyOctaveShift(source: string, shift: number): {
   // 八度只移一半、连音弧两端的音高就对不上了（实测《星愿》+1 时 250.37s 被拆成两音）
   const nodes = [...(compiled as any).lowering.astToTemporal.values()].flat() as any[]
   for (const node of nodes) {
-    if (node.ast?.constructor?.name !== "NoteFunction" || !node.ast.sourceSpan) continue
+    if (node.ast?.constructor?.name !== "NoteNode" || !node.ast.sourceSpan) continue
     if (/^[089]$/.test(String(node.ast.name ?? ""))) continue
     const { start, end } = node.ast.sourceSpan
     const text = source.slice(start, end)
@@ -302,7 +303,7 @@ const isVocalName = (name: string) => /vocal|人声|主唱/i.test(name)
  * 和弦／段落标注写成 `@up({b2//@t2}, @text("Fm7"))`，音符在里面的花括号里。
  */
 function noteOf(ast: any): any {
-  if (ast?.constructor?.name === "NoteFunction") return ast
+  if (ast?.constructor?.name === "NoteNode") return ast
   for (const child of ast?.children ?? []) {
     const found = noteOf(child)
     if (found) return found
@@ -353,7 +354,7 @@ export function applyDashCoverage(source: string): { source: string; added: numb
   } catch {
     return { source, added: 0 } // 语法本来就不过：交给后面的渲染流程报错，这里不猜
   }
-  const ports = compiled.layout.objects.filter(
+  const ports = layoutNodes(compiled).filter(
     (o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan,
   )
   if (ports.length === 0) return { source, added: 0 }
@@ -531,7 +532,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   }
 
   // ---- 谱面真正发槽的节点（判据与 CLI 一致：有 ports.lyric 才占槽） ----
-  const slotNodes = compiled.layout.objects.filter(
+  const slotNodes = layoutNodes(compiled).filter(
     (o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan,
   )
   if (slotNodes.length === 0) return fail("谱面上没有占歌词槽的音符")
@@ -888,7 +889,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   }
   // 多声部只该数目标声部那几个槽：注入后偏移整体后移，先靠插入表映射回原文坐标再判归属。
   // 延音槽不参与比对——它已经被 `@` 折回前一个音，两边的「唱出来的音数」才该相等
-  const slotsAfter = checked.layout.objects.filter((o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
+  const slotsAfter = layoutNodes(checked).filter((o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
     && !isDashSlot(o)
     && (!target || inBlock(fromAugmented(o.ast.sourceSpan.start, insertions), target))).length
 

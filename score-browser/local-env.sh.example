@@ -18,3 +18,9 @@
 # export REFINED_PY="${REFINED_PY:-$JIANPU_RUNTIME_HOME/venv/bin/python}"
 # 已有 conda 环境也可以直接指过来，例如：
 # export REFINED_PY="${REFINED_PY:-$HOME/miniconda3/envs/sheetsage2/bin/python}"
+#
+# 可选：纯钢琴双手谱追加（Transkun V2 + PM2S）。也可在网页「设置 → 纯钢琴双手谱环境」或
+# install.sh --piano2jp-py / --piano2jp-pm2s 配置（设置文件优先于这里的环境变量）：
+# export PIANO2JP_PY="${PIANO2JP_PY:-$HOME/piano-transkun-pm2s/.venv/bin/python}"
+# export PIANO2JP_PM2S_REPO="${PIANO2JP_PM2S_REPO:-$HOME/piano-transkun-pm2s/PM2S}"
+# export PIANO2JP_DEVICE="${PIANO2JP_DEVICE:-cpu}"

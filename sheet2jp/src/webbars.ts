@@ -9,6 +9,7 @@
  * 「downbeat 行数多一行」「休止折叠还原」那两条回归用例就是它的护栏）。
  */
 import { compilePlayback, compileScore, performanceTimeToSeconds } from "jpfun"
+import { layoutNodes } from "./jpfun-layout.ts"
 
 /** Fraction／number → 秒与拍都按 number 算 */
 export function beatOf(value: any): number {
@@ -21,8 +22,8 @@ export function beatOf(value: any): number {
 
 /** 谱面的拍号（每小节拍数）；变拍号返回 0——等分小节会算错，宁可退回速度映射 */
 export function meterQN(compiled: ReturnType<typeof compileScore>, source: string): number {
-  const meters = (compiled.layout.objects as any[])
-    .filter((o) => o.ast?.constructor?.name === "MeterFunction" && o.ast?.sourceSpan)
+  const meters = (layoutNodes(compiled))
+    .filter((o) => o.ast?.constructor?.name === "MeterNode" && o.ast?.sourceSpan)
   if (meters.length > 1) return 0
   const text = meters.length
     ? source.slice(meters[0].ast.sourceSpan.start, meters[0].ast.sourceSpan.end) : ""
@@ -110,15 +111,24 @@ export function buildBarGrid(input: BarGridInput): BarGrid | null {
   const { compiled, source, target, lastSlotBeat } = input
   const inBlock = (offset: number) =>
     !target || (offset > target.start && offset < target.end)
+  // 目标声部块之外、也不在任何声部块里的顶格小节线仍是全曲时间线的一部分：
+  // 配词把 `N: { }` 从第一个音符行开始包时，开头的 `@rest(12) |` 会留在块外；
+  // 只剔除其他声部块里重复的小节线，否则这 12 小节被漏算，小节数对不上 downbeat.lab，
+  // key.lab 的转调时间线整条作废（《リセエンヌ》固定调 62 对 95）。
+  const otherBlocks = target
+    ? findVoiceBlocks(source).filter((b) => b.start !== target.start || b.end !== target.end)
+    : []
+  const timelineBar = (offset: number) =>
+    !target || inBlock(offset) || !otherBlocks.some((b) => offset > b.start && offset < b.end)
   const labRaw = input.downbeat && input.downbeat.length > 0 ? input.downbeat : null
 
   // ---- 小节线 ----
   // 单声部不按「配词区间」裁：拍→秒的小节网格要从小节 1 数到最后一个音之后，
   // 末尾的静音小节（最后一个字之后）也是 lab 里的小节（《四季折の羽》最后一个
   // `@rest(4)` 空小节就在最后一个槽之后，裁掉它 232 条线永远对不上 lab 235）。
-  let barEnds = compiled.layout.objects
-    .filter((o: any) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan
-      && (target ? inBlock(o.ast.sourceSpan.start) : true))
+  let barEnds = layoutNodes(compiled)
+    .filter((o: any) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan
+      && timelineBar(o.ast.sourceSpan.start))
     .map((o: any) => beatOf(o.t))
     .filter((v: number) => Number.isFinite(v))
     .sort((a: number, b: number) => a - b)
@@ -143,8 +153,8 @@ export function buildBarGrid(input: BarGridInput): BarGrid | null {
   // （实测《星愿》57 对 76）。还原后仍对不上就不假装对齐。
   let expandedRests = false
   if (labRaw && !fitsLab(barEnds, labRaw.length)) {
-    const meters = (compiled.layout.objects as any[])
-      .filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t)))
+    const meters = (layoutNodes(compiled))
+      .filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t)))
       .map((o) => ({ at: beatOf(o.t), qn: (Number(o.ast.numerator) * 4) / Number(o.ast.denominator) }))
       .filter((m) => m.qn > 0)
       .sort((a, b) => a.at - b.at)
@@ -169,7 +179,7 @@ export function buildBarGrid(input: BarGridInput): BarGrid | null {
       expandedRests = true
     } else {
       const qn = meterQN(compiled, source)
-      const total = Math.max(0, ...(compiled.layout.objects as any[]).map((o) => {
+      const total = Math.max(0, ...(layoutNodes(compiled)).map((o) => {
         const t = beatOf(o.t), d = beatOf(o.T)
         return Number.isFinite(t) && Number.isFinite(d) ? t + d : 0
       }))
@@ -185,7 +195,7 @@ export function buildBarGrid(input: BarGridInput): BarGrid | null {
   // ---- 拍 → 秒：没有 downbeat.lab 时按谱面自己的速度映射，需要 playback 的速度事件 ----
   const plan = compilePlayback((compiled as any).lowering)
   // 统一复用引擎的时间积分，自动覆盖 tempo、tempo-ramp 渐变与 fermata 等状态事件
-  const tempoSec = (beat: number): number => performanceTimeToSeconds(plan.events as any, beat)
+  const tempoSec = (beat: number): number => performanceTimeToSeconds(plan.tempoMap as any, beat)
   // downbeat.lab 的行数等于小节数或小节数+1 都能对上；再多就说明谱面被增删过小节
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null
   const secPerBeat = (beat: number): number => {
@@ -237,7 +247,7 @@ export function buildBarGrid(input: BarGridInput): BarGrid | null {
     const folded = qn > 0 ? Math.max(0, Math.round(barEnds[0] / qn) - 1) : 0
     if (folded === extra) headFold = extra
     const stamps = (input.alignStamps ?? []).filter((t) => Number.isFinite(t) && t >= 0)
-    const slotBeats = (compiled.layout.objects as any[])
+    const slotBeats = (layoutNodes(compiled))
       .filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t)))
       .map((o) => beatOf(o.t))
     if (headFold > 0 && stamps.length >= 3 && slotBeats.length > 0) {

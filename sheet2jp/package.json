@@ -27,7 +27,8 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "jpfun": "file:vendor/jpfun-1.4.0+main-190c442-jianpu.3.tgz"
+    "@jpfun/staff": "file:vendor/jpfun-staff-0.1.0.tgz",
+    "jpfun": "file:vendor/jpfun-2.0.0+main-bbd15b3-jianpu.1.tgz"
   },
   "type": "module",
   "bin": {

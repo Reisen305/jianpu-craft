@@ -19,11 +19,15 @@
     type CompileLyricsReport,
     type CompileMap,
     type CompileMapItem,
+    type CompileMapLyric,
     type CompileNote,
+    type LyricModeEntry,
+    type LyricRow,
     type SongDetail,
     type StaffPayload,
   } from './api';
   import { invalidateCompileBundle } from './compileStore';
+  import { loadScriptDraft, rememberScriptDraft } from './scriptDrafts';
   import {
     activeFollowIndex,
     buildJianpuFollowColumns,
@@ -35,6 +39,8 @@ import { highlightScript } from './scriptHighlight';
   import { playback, pickSeekTime, requestPlaybackSeek } from './playback.svelte';
   import LyricLinesPanel from './LyricLinesPanel.svelte';
   import StaffPreview from './StaffPreview.svelte';
+  import StaffSvgPreview from './StaffSvgPreview.svelte';
+  import BigViewer, { type BigViewItem } from './BigViewer.svelte';
 
   type LayoutValues = {
     gap: number;
@@ -62,6 +68,7 @@ import { highlightScript } from './scriptHighlight';
 
   const PAGE_LINE_RE = /^[ \t]*@page\([^\n)]*\)[ \t]*(?:\r?\n)?/m;
   const SET_LINE_RE = /^[ \t]*@set\([^\n)]*\)[ \t]*(?:\r?\n)?/m;
+  const normalizeLineEndings = (text: string) => text.replace(/\r\n?/g, '\n');
 
   let {
     song,
@@ -73,6 +80,7 @@ import { highlightScript } from './scriptHighlight';
     onDirtyChange,
     onRequestLyrics,
     onOctaveChange,
+    openBigSignal = 0,
   }: {
     song: SongDetail;
     group: string;
@@ -83,6 +91,7 @@ import { highlightScript } from './scriptHighlight';
     onDirtyChange?: (dirty: boolean) => void;
     onRequestLyrics?: (on: boolean) => void;
     onOctaveChange?: (octave: number) => void;
+    openBigSignal?: number;
   } = $props();
 
   let loading = $state(true);
@@ -96,12 +105,31 @@ import { highlightScript } from './scriptHighlight';
   let previewNotes = $state<CompileNote[]>([]);
   let compiledSource = $state('');
   let locatedSp = $state<[number, number] | null>(null);
+  let locatedLyricBox = $state<{
+    pg: number;
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    rowKey: string;
+    slotIndex: number;
+    nonce: number;
+  } | null>(null);
+  let panelRows = $state<LyricRow[]>([]);
+  let panelModes = $state<Record<string, LyricModeEntry>>({});
+  let panelLocateTarget = $state<{ rowKey: string; slotIndex: number; nonce: number } | null>(null);
+  let locatedLyricNonce = 0;
+  let panelLocateNonce = 0;
   let previewScrollEl = $state<HTMLDivElement | null>(null);
   let previewPageEls = $state<HTMLDivElement[]>([]);
   let previewSheet = $state<'jianpu' | 'staff'>(untrack(() => initialSheet));
   let previewPaginate = $state(false);
+  let previewBigOpen = $state(false);
+  let previewBigKind = $state<'jianpu' | 'staff'>('jianpu');
+  let lastBigSignal = untrack(() => openBigSignal);
   let staffAbc = $state('');
   let staffMeta = $state<StaffPayload | null>(null);
+  const hasStaffContent = $derived(Boolean(staffAbc || (staffMeta?.svgPages?.length ?? 0) > 0));
   let staffWarnings = $state<string[]>([]);
   let staffError = $state('');
   let staffLoading = $state(false);
@@ -152,6 +180,56 @@ import { highlightScript } from './scriptHighlight';
 
   const previewPageViews = $derived(pageSvgs.map((svg) => parseViewBox(svg)));
   const previewFollowCols = $derived(buildJianpuFollowColumns(previewMap, previewNotes));
+  const canOpenPreviewBig = $derived(
+    previewSheet === 'staff' ? hasStaffContent : pageSvgs.length > 0,
+  );
+  const previewBigItems = $derived.by((): BigViewItem[] => {
+    if (!previewBigOpen) return [];
+    if (previewBigKind === 'staff') {
+      if (!hasStaffContent) return [];
+      return [
+        {
+          kind: 'staff' as const,
+          abc: staffAbc || undefined,
+          svgPages: staffMeta?.svgPages,
+          pageSizes: staffMeta?.pageSizes,
+          boxes: staffMeta?.boxes,
+          song: song.name,
+          group,
+          staffMap: staffMeta?.map,
+          notes: previewNotes,
+        },
+      ];
+    }
+    if (pageSvgs.length === 0) return [];
+    return [
+      {
+        kind: 'jianpu' as const,
+        pages: pageSvgs,
+        followCols: previewFollowCols,
+        song: song.name,
+        group,
+      },
+    ];
+  });
+
+  function openPreviewBigView(): void {
+    if (previewSheet === 'staff') {
+      if (!hasStaffContent) return;
+      previewBigKind = 'staff';
+    } else {
+      if (pageSvgs.length === 0) return;
+      previewBigKind = 'jianpu';
+    }
+    previewBigOpen = true;
+  }
+
+  $effect(() => {
+    const signal = openBigSignal;
+    if (signal === lastBigSignal) return;
+    lastBigSignal = signal;
+    untrack(() => openPreviewBigView());
+  });
   const previewFollowIdx = $derived.by(() => {
     if (compileLoading || compileError || !playback.playing) return -1;
     if (playback.song !== song.name || playback.group !== group) return -1;
@@ -188,6 +266,52 @@ import { highlightScript } from './scriptHighlight';
       }
     }
     return best;
+  });
+
+  type LyricSlotLink = { box: CompileMapLyric; rowKey: string; slotIndex: number };
+
+  // 谱面唱词小字 → 词行面板槽位。两边都按阅读顺序排列，面板槽可能少掉
+  // 自动补的延音 `-`/空槽、也可能多出补唱名格；按文本顺序对齐，允许跳格找回。
+  const lyricSlotLinks = $derived.by<LyricSlotLink[]>(() => {
+    const boxes = previewMap?.lyrics;
+    if (!boxes?.length || panelRows.length === 0) return [];
+    const expected: { text: string; rowKey: string; slotIndex: number }[] = [];
+    for (const row of panelRows) {
+      const entry = panelModes[row.key];
+      const mode = entry?.mode ?? 'auto';
+      if (mode === 'skip') continue;
+      const slots =
+        mode === 'fixed' && Array.isArray(entry?.slots) ? entry.slots : (row.slots ?? []);
+      slots.forEach((slot, idx) => {
+        if (slot !== '') expected.push({ text: slot, rowKey: row.key, slotIndex: idx });
+      });
+    }
+    const links: LyricSlotLink[] = [];
+    let cursor = 0;
+    let lastLink: LyricSlotLink | null = null;
+    for (const box of boxes) {
+      const text = box?.t ?? '';
+      if (!text) continue;
+      if (text === '-') {
+        if (lastLink) links.push({ ...lastLink, box });
+        continue;
+      }
+      let found = -1;
+      const lookEnd = Math.min(expected.length, cursor + 12);
+      for (let k = cursor; k < lookEnd; k += 1) {
+        if (expected[k].text === text) {
+          found = k;
+          break;
+        }
+      }
+      if (found < 0) continue;
+      const ex = expected[found];
+      const link: LyricSlotLink = { box, rowKey: ex.rowKey, slotIndex: ex.slotIndex };
+      links.push(link);
+      lastLink = link;
+      cursor = found + 1;
+    }
+    return links;
   });
 
   function syncEditorScroll(): void {
@@ -327,6 +451,7 @@ import { highlightScript } from './scriptHighlight';
 
   function jumpToDiagnostic(sp: [number, number]): void {
     if (!textareaEl) return;
+    locatedLyricBox = null;
     const max = draft.length;
     const start = Math.max(0, Math.min(Math.trunc(sp[0]), max));
     let end = Math.max(start, Math.min(Math.trunc(sp[1]), max));
@@ -375,6 +500,7 @@ import { highlightScript } from './scriptHighlight';
     if (!textareaEl) return;
     if (compileLoading || compileError || draft !== compiledSource) {
       locatedSp = null;
+      locatedLyricBox = null;
       return;
     }
     const pos = textareaEl.selectionStart ?? 0;
@@ -412,6 +538,7 @@ import { highlightScript } from './scriptHighlight';
         if (best) break;
       }
     }
+    locatedLyricBox = null;
     if (best && locatedSp && best[0] === locatedSp[0] && best[1] === locatedSp[1]) return;
     locatedSp = best;
   }
@@ -424,7 +551,104 @@ import { highlightScript } from './scriptHighlight';
     }, 120);
   }
 
-  /** 简谱预览点击：命中映射项 → 选中脚本对应区间 + 跳播 */
+  function onLyricPanelRowsState(rows: LyricRow[], modes: Record<string, LyricModeEntry>): void {
+    panelRows = rows;
+    panelModes = modes;
+  }
+
+  function linkForPanelSlot(rowKey: string, slotIndex: number): LyricSlotLink | null {
+    let exact: LyricSlotLink | null = null;
+    let nearest: LyricSlotLink | null = null;
+    let nearestDist = Infinity;
+    for (const link of lyricSlotLinks) {
+      if (link.rowKey !== rowKey) continue;
+      if (link.slotIndex === slotIndex) {
+        exact = link;
+        break;
+      }
+      const dist = Math.abs(link.slotIndex - slotIndex);
+      if (dist < nearestDist) {
+        nearestDist = dist;
+        nearest = link;
+      }
+    }
+    return exact ?? nearest;
+  }
+
+  function showLocatedLyric(link: LyricSlotLink): void {
+    locatedSp = null;
+    locatedLyricBox = {
+      pg: link.box.pg,
+      x: link.box.x,
+      y: link.box.y,
+      w: link.box.w,
+      h: link.box.h,
+      rowKey: link.rowKey,
+      slotIndex: link.slotIndex,
+      nonce: ++locatedLyricNonce,
+    };
+    actionMessage = '';
+  }
+
+  /** 词行面板里光标落在某个槽上 → 高亮并滚动到谱面对应的唱词 */
+  function onPanelSlotLocate(target: { rowKey: string; slotIndex: number }): void {
+    if (!lyricOpen || previewSheet !== 'jianpu' || compileLoading || compileError) return;
+    const link = linkForPanelSlot(target.rowKey, target.slotIndex);
+    if (!link) {
+      locatedLyricBox = null;
+      return;
+    }
+    showLocatedLyric(link);
+  }
+
+  function lyricBoxAt(x: number, y: number, pageIndex: number): CompileMapLyric | null {
+    const boxes = previewMap?.lyrics;
+    if (!boxes?.length) return null;
+    let best: CompileMapLyric | null = null;
+    let bestArea = Infinity;
+    for (const b of boxes) {
+      if (!b || b.pg !== pageIndex) continue;
+      if (x < b.x - 2 || x > b.x + b.w + 2 || y < b.y - 2 || y > b.y + b.h + 2) continue;
+      const area = Math.max(1, b.w * b.h);
+      if (area < bestArea) {
+        bestArea = area;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  function lyricBoxNearNote(note: CompileMapItem, pageIndex: number): CompileMapLyric | null {
+    const all = (previewMap?.lyrics ?? []).filter((b) => b && b.pg === pageIndex);
+    if (all.length === 0) return null;
+    const sameLine = all.filter((b) => note.line == null || b.line === note.line);
+    const pool =
+      sameLine.length > 0
+        ? sameLine
+        : all.filter(
+            (b) =>
+              Math.abs(b.y + b.h / 2 - (note.y + note.h / 2)) < 160,
+          );
+    if (pool.length === 0) return null;
+    const cx = note.x + note.w / 2;
+    const cy = note.y + note.h / 2;
+    let best: CompileMapLyric | null = null;
+    let bestScore = Infinity;
+    for (const b of pool) {
+      const bcx = b.x + b.w / 2;
+      const overlap = Math.min(note.x + note.w, b.x + b.w) - Math.max(note.x, b.x);
+      const dx = Math.abs(bcx - cx);
+      const dy = Math.abs(b.y + b.h / 2 - cy);
+      const score = (overlap > 0 ? 0 : dx) + dx * 0.08 + dy * 0.08;
+      if (score < bestScore) {
+        bestScore = score;
+        best = b;
+      }
+    }
+    return best;
+  }
+
+  /** 简谱预览点击：命中映射项 → 选中脚本对应区间 + 跳播；面板开着时同时定位槽 */
   function onPreviewPageClick(event: MouseEvent, pageIndex: number): void {
     if (previewSheet !== 'jianpu' || compileLoading || compileError) return;
     if (!previewMap || draft !== compiledSource) return;
@@ -447,14 +671,45 @@ import { highlightScript } from './scriptHighlight';
         best = item;
       }
     }
-    if (!best) return;
-    if (best.ly != null && typeof best.t === 'string' && draft.slice(best.s, best.e) !== best.t) return;
-    const sp: [number, number] = [best.s, best.e];
-    jumpToDiagnostic(sp);
-    locatedSp = sp;
-    if (best.ta != null && Number.isFinite(best.ta)) {
-      const t = pickSeekTime([best.ta], song.name, group);
-      if (Number.isFinite(t)) requestPlaybackSeek(song.name, group, t);
+    const lyricHit = lyricOpen ? lyricBoxAt(x, y, pageIndex) : null;
+    if (!best && !lyricHit) return;
+    if (best) {
+      if (best.ly != null && typeof best.t === 'string' && draft.slice(best.s, best.e) !== best.t) {
+        best = null;
+      }
+    }
+    if (best) {
+      const sp: [number, number] = [best.s, best.e];
+      jumpToDiagnostic(sp);
+      locatedSp = sp;
+      if (best.ta != null && Number.isFinite(best.ta)) {
+        const t = pickSeekTime([best.ta], song.name, group);
+        if (Number.isFinite(t)) requestPlaybackSeek(song.name, group, t);
+      }
+    }
+    if (lyricOpen && previewMap.lyrics?.length) {
+      const box = lyricHit ?? (best ? lyricBoxNearNote(best, pageIndex) : null);
+      if (box) {
+        const link = lyricSlotLinks.find((l) => l.box === box);
+        if (link) {
+          locatedSp = null;
+          locatedLyricBox = {
+            pg: box.pg,
+            x: box.x,
+            y: box.y,
+            w: box.w,
+            h: box.h,
+            rowKey: link.rowKey,
+            slotIndex: link.slotIndex,
+            nonce: ++locatedLyricNonce,
+          };
+          panelLocateTarget = {
+            rowKey: link.rowKey,
+            slotIndex: link.slotIndex,
+            nonce: ++panelLocateNonce,
+          };
+        }
+      }
     }
   }
 
@@ -478,6 +733,32 @@ import { highlightScript } from './scriptHighlight';
     jumpToDiagnostic(sp);
     locatedSp = sp;
   }
+
+  // 词行面板槽定位到谱面唱词时，把该唱词框滚进预览可视区
+  let lastLocatedLyricKey = '';
+  $effect(() => {
+    const box = locatedLyricBox;
+    const sheet = previewSheet;
+    const scroll = previewScrollEl;
+    if (!box || sheet !== 'jianpu' || !scroll) return;
+    const key = `${box.nonce}:${box.pg}:${box.x}:${box.y}`;
+    if (key === lastLocatedLyricKey) return;
+    lastLocatedLyricKey = key;
+    requestAnimationFrame(() => {
+      if (destroyed || !previewScrollEl) return;
+      const hl = previewScrollEl.querySelector<HTMLElement>('.live-hl.locate.lyric-locate');
+      if (!hl) return;
+      const b = hl.getBoundingClientRect();
+      const view = previewScrollEl.getBoundingClientRect();
+      const margin = 32;
+      if (b.top < view.top + margin || b.bottom > view.bottom - margin) {
+        previewScrollEl.scrollTop += b.top + b.height / 2 - (view.top + previewScrollEl.clientHeight / 2);
+      }
+      if (b.left < view.left + margin || b.right > view.right - margin) {
+        previewScrollEl.scrollLeft += b.left + b.width / 2 - (view.left + previewScrollEl.clientWidth / 2);
+      }
+    });
+  });
 
   // 播放跟随高亮变化时，把当前高亮框留在预览可视区内
   let lastPreviewFollowIdx = -1;
@@ -539,10 +820,11 @@ import { highlightScript } from './scriptHighlight';
     compileError = '';
     chordPrompt = '';
     try {
-      const source = await fetchText(mediaUrl(song.name, group, 'score.jp'));
+      const source = normalizeLineEndings(await fetchText(mediaUrl(song.name, group, 'score.jp')));
       if (mySeq !== loadSeq || destroyed) return;
       fileSource = source;
-      draft = source;
+      const cached = loadScriptDraft(song.name, group);
+      draft = cached != null && cached !== source ? cached : source;
       loading = false;
       firstCompile = true;
     } catch (e) {
@@ -686,13 +968,19 @@ import { highlightScript } from './scriptHighlight';
     if (loading || loadError) return;
     lyricOpen = !lyricOpen;
     if (lyricOpen) layoutOpen = false;
+    else {
+      panelLocateTarget = null;
+      locatedLyricBox = null;
+      panelRows = [];
+      panelModes = {};
+    }
     pendingAction = '';
     chordPrompt = '';
     if (lyricOpen) onRequestLyrics?.(true);
   }
 
   async function reloadSourceFromDisk(): Promise<void> {
-    const source = await fetchText(mediaUrl(song.name, group, 'score.jp'));
+    const source = normalizeLineEndings(await fetchText(mediaUrl(song.name, group, 'score.jp')));
     fileSource = source;
     draft = source;
     loadError = '';
@@ -917,7 +1205,6 @@ import { highlightScript } from './scriptHighlight';
       } else {
         const count = Array.isArray(rd?.files) ? rd.files.length : 0;
         parts.push(`位图重排 ${count} 个文件`);
-        if (rd?.staffNote) parts.push(rd.staffNote);
         if (rd?.rasterError) parts.push(`位图提示：${rd.rasterError}`);
       }
       let notice = parts.join(' · ');
@@ -1002,6 +1289,7 @@ import { highlightScript } from './scriptHighlight';
       previewMap = null;
       compiledSource = '';
       locatedSp = null;
+      locatedLyricBox = null;
       previewNotes = [];
       diagnostics = [];
       lyricsReport = null;
@@ -1061,9 +1349,9 @@ import { highlightScript } from './scriptHighlight';
       if (!payload) throw new Error('五线谱接口没有返回 staff 数据');
       staffWarnings = payload.warnings ?? [];
       if (payload.error) throw new Error(payload.error);
-      if (!payload.abc) throw new Error('五线谱没有生成 ABC 文本');
+      if (!payload.abc && !payload.svgPages?.length) throw new Error('五线谱没有生成 SVG 或 ABC 文本');
       staffMeta = payload;
-      staffAbc = payload.abc;
+      staffAbc = payload.abc ?? '';
       scheduleLocateFromSelection();
     } catch (e) {
       if (mySeq !== staffSeq || destroyed) return;
@@ -1509,16 +1797,11 @@ import { highlightScript } from './scriptHighlight';
         path: `${song.name}/${group}`,
         formats: ['svg', 'png', 'pdf'],
         lyrics: renderLyrics,
-        staff: true,
       });
       if (rendered.error) throw new Error(rendered.error);
       const files = Array.isArray(rendered.files)
         ? rendered.files.filter((file): file is string => typeof file === 'string')
         : [];
-      const staffFiles = Array.isArray(rendered.staffFiles)
-        ? rendered.staffFiles.filter((file): file is string => typeof file === 'string')
-        : [];
-      const staffNote = typeof rendered.staffNote === 'string' ? rendered.staffNote : '';
       const raster = typeof rendered.rasterError === 'string' ? rendered.rasterError : '';
       const parts = [
         `${savedNow ? '已保存 score.jp 并' : '已'}重排位图${
@@ -1530,8 +1813,6 @@ import { highlightScript } from './scriptHighlight';
         }`,
       ];
       if (files.length > 0) parts.push(`简谱文件 ${files.join(' / ')}`);
-      if (staffFiles.length > 0) parts.push(`五线谱文件 ${staffFiles.join(' / ')}`);
-      else if (staffNote) parts.push(`五线谱：${staffNote}`);
       if (raster) parts.push(`位图提示：${raster}`);
       actionMessage = parts.join(' · ');
       await notifySaved();
@@ -1666,6 +1947,9 @@ import { highlightScript } from './scriptHighlight';
 
   $effect(() => {
     const isDirty = dirty;
+    if (!loading && !loadError) {
+      rememberScriptDraft(song.name, group, draft, fileSource);
+    }
     untrack(() => onDirtyChange?.(isDirty));
   });
 
@@ -2068,8 +2352,11 @@ import { highlightScript } from './scriptHighlight';
         {song}
         {group}
         hasFrozen={hasFrozenLyrics}
+        locateTarget={panelLocateTarget}
         onChanged={recompileNow}
         onSaved={notifySaved}
+        onSlotLocate={onPanelSlotLocate}
+        onRowsState={onLyricPanelRowsState}
       />
     {/if}
 
@@ -2233,6 +2520,7 @@ import { highlightScript } from './scriptHighlight';
                 previewMap = null;
                 previewNotes = [];
                 locatedSp = null;
+                locatedLyricBox = null;
               }
               onDraftInput();
             }}
@@ -2365,9 +2653,21 @@ import { highlightScript } from './scriptHighlight';
           <span class="script-preview-note">
             {withLyrics ? '配词：开' : '配词：关'}{#if canSolfa} · 补唱名：{solfa ? '开' : '关'}{/if} · 和弦：{chord === 'off' ? '不显示' : chord === 'disk' ? '盘上原样' : '按 chord.lab 现挂'} · 八度 {octave > 0 ? `+${octave}` : octave} · 草稿编译，保存前不写盘；底部试听在保存后使用新脚本
           </span>
+          <button
+            class="script-preview-big"
+            type="button"
+            disabled={!canOpenPreviewBig}
+            title={previewSheet === 'staff'
+              ? '全屏查看当前五线谱预览（缩放、拖动平移与播放控制，Esc 关闭）'
+              : '全屏查看当前简谱预览（← / → 翻页、缩放与拖动平移，Esc 关闭）'}
+            onclick={openPreviewBigView}
+          >
+            <span aria-hidden="true">⛶</span>
+            大图
+          </button>
         </div>
         {#if previewSheet === 'staff'}
-          {#if staffLoading && !staffAbc}
+          {#if staffLoading && !hasStaffContent}
             <div class="state-box loading">
               <div class="spinner" aria-hidden="true"></div>
               <p>正在生成五线谱…</p>
@@ -2380,7 +2680,7 @@ import { highlightScript } from './scriptHighlight';
                 <button class="btn btn-secondary" type="button" onclick={retryStaffPreview}>重试</button>
               </div>
             </div>
-          {:else if staffAbc}
+          {:else if hasStaffContent}
             {#if staffLoading}
               <div class="staff-loading">正在重新生成五线谱…</div>
             {/if}
@@ -2392,15 +2692,28 @@ import { highlightScript } from './scriptHighlight';
             {/if}
             <div class="sheet-scroll script-preview-scroll" bind:this={previewScrollEl}>
               <div class="staff-paper script-preview-staff" class:staff-dim={staffLoading}>
-                <StaffPreview
-                  abc={staffAbc}
-                  song={song.name}
-                  group={group}
-                  staffMap={staffMeta?.map}
-                  notes={previewNotes}
-                  locateSp={locatedSp}
-                  onNoteClick={onStaffNoteClick}
-                />
+                {#if staffMeta?.svgPages?.length}
+                  <StaffSvgPreview
+                    svgPages={staffMeta.svgPages}
+                    pageSizes={staffMeta.pageSizes ?? []}
+                    boxes={staffMeta.boxes ?? []}
+                    song={song.name}
+                    group={group}
+                    notes={previewNotes}
+                    locateSp={locatedSp}
+                    onNoteClick={onStaffNoteClick}
+                  />
+                {:else}
+                  <StaffPreview
+                    abc={staffAbc}
+                    song={song.name}
+                    group={group}
+                    staffMap={staffMeta?.map}
+                    notes={previewNotes}
+                    locateSp={locatedSp}
+                    onNoteClick={onStaffNoteClick}
+                  />
+                {/if}
               </div>
             </div>
           {:else}
@@ -2429,6 +2742,21 @@ import { highlightScript } from './scriptHighlight';
                           y: previewLocateBox.y - 2,
                           w: previewLocateBox.w + 5,
                           h: previewLocateBox.h + 4,
+                        },
+                        index,
+                      )}
+                      aria-hidden="true"
+                    ></div>
+                  {/if}
+                  {#if locatedLyricBox && locatedLyricBox.pg === index}
+                    <div
+                      class="live-hl locate lyric-locate"
+                      style={overlayStyle(
+                        {
+                          x: locatedLyricBox.x - 4,
+                          y: locatedLyricBox.y - 3,
+                          w: locatedLyricBox.w + 8,
+                          h: locatedLyricBox.h + 6,
                         },
                         index,
                       )}
@@ -2523,3 +2851,14 @@ import { highlightScript } from './scriptHighlight';
     </div>
   {/if}
 </section>
+
+{#if previewBigOpen && previewBigItems.length > 0}
+  <BigViewer
+    items={previewBigItems}
+    initialIndex={0}
+    title={song.title}
+    subtitle={`${group} · ${previewBigKind === 'staff' ? '五线谱预览' : '简谱预览'}${dirty ? ' · 草稿' : ''}`}
+    songName={song.name}
+    onClose={() => (previewBigOpen = false)}
+  />
+{/if}

@@ -22,6 +22,7 @@
 #    SHEETSAGE2_OUT_ROOT 旧窄语义产物根（优先于 JIANPU_DATA_HOME）
 #    JIANPU_RUNTIME_HOME 托管运行时目录（默认 $XDG_DATA_HOME/jianpu-craft/runtime）
 #    REFINED_PKG / REFINED_PY / REFINED_MODEL / TSUMUGI_PY / TSUMUGI_GENRES_PY / TIFA_PY
+#    PIANO2JP_PY / PIANO2JP_PM2S_REPO 纯钢琴双手谱解释器与 PM2S 仓库（也可用安装参数）
 #    TORCH_INDEX         torch 轮子源
 #
 #  不做的事：不自动下载模型、不自动升级已有 torch、不覆盖已有解释器、不自动迁移旧数据、
@@ -49,23 +50,36 @@ usage() {
 
   --cpu / --cuda     只影响 --runtime / --managed-ai-root；单独给不会触发安装
   TORCH_INDEX        覆盖 torch 轮子源
+  --piano2jp-py PY   纯钢琴双手谱解释器（已装 transkun 的 Python），写入设置文件
+  --piano2jp-pm2s DIR 纯钢琴 PM2S 仓库（含 pm2s/ 目录），写入设置文件
 EOF
 }
 
 # ------------------------------------------------------------ 参数与模式 ----
 MODE=""                  # "" | detect | web | runtime | managed | paths
 TORCH_MODE="ask"         # ask | yes | no
-for arg in "$@"; do
-  case "$arg" in
+PIANO_PY_OPT=""
+PIANO_PM2S_OPT=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --web-deps-only)   MODE="web" ;;
     --runtime)         MODE="runtime" ;;
     --managed-ai-root) MODE="managed" ;;
     --print-paths)     MODE="paths" ;;
     --cuda)            TORCH_MODE="yes" ;;
     --cpu)             TORCH_MODE="no" ;;
+    --piano2jp-py)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || die "--piano2jp-py 需要一个解释器路径"
+      PIANO_PY_OPT="$2"; shift ;;
+    --piano2jp-py=*) PIANO_PY_OPT="${1#*=}"; [ -n "$PIANO_PY_OPT" ] || die "--piano2jp-py 需要一个解释器路径" ;;
+    --piano2jp-pm2s)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || die "--piano2jp-pm2s 需要一个 PM2S 仓库目录"
+      PIANO_PM2S_OPT="$2"; shift ;;
+    --piano2jp-pm2s=*) PIANO_PM2S_OPT="${1#*=}"; [ -n "$PIANO_PM2S_OPT" ] || die "--piano2jp-pm2s 需要一个 PM2S 仓库目录" ;;
     -h|--help)         usage; exit 0 ;;
-    *) warn "未知参数：$arg（见 --help）" ;;
+    *) warn "未知参数：$1（见 --help）" ;;
   esac
+  shift
 done
 
 # ---------------------------------------------------------------- 位置 ----
@@ -137,6 +151,50 @@ VENV="${VENV:-$REFINED_ROOT/venv}"
 VENV_PY="$VENV/bin/python"
 FOUND_REFINED_PY=""
 
+# ---- 纯钢琴双手谱环境（可选）：设置文件 > 安装参数 > 环境变量 > 自动探测 ----
+piano_src_label() {
+  case "$1" in
+    settings) printf '设置文件' ;;
+    env)      printf '环境变量' ;;
+    auto)     printf '自动探测' ;;
+    *)        printf '未配置' ;;
+  esac
+}
+if [ -n "$PIANO_PY_OPT" ] && [ ! -f "$PIANO_PY_OPT" ]; then
+  die "纯钢琴双手谱 Python 解释器不存在：$PIANO_PY_OPT"
+fi
+if [ -n "$PIANO_PM2S_OPT" ] && [ ! -d "$PIANO_PM2S_OPT/pm2s" ]; then
+  die "PM2S 仓库无效（缺少 pm2s/ 目录）：$PIANO_PM2S_OPT"
+fi
+_piano_py_in="${PIANO_PY_OPT:-${PIANO2JP_PY:-}}"
+_piano_pm2s_in="${PIANO_PM2S_OPT:-${PIANO2JP_PM2S_REPO:-${PM2S_REPO:-}}}"
+PIANO_PY_SHOW=""; PIANO_PY_SRC=""; PIANO_PM2S_SHOW=""; PIANO_PM2S_SRC=""
+# 用共享解析器看设置文件 + env + 自动探测；python3 不可用或脚本尚未 clone 时退回 env 显示
+if [ -f "$TOOLS_DIR/score-browser/piano2jp_config.py" ] && command -v python3 >/dev/null 2>&1; then
+  _piano_desc="$(PIANO2JP_PY="$_piano_py_in" PIANO2JP_PM2S_REPO="$_piano_pm2s_in" \
+    python3 "$TOOLS_DIR/score-browser/piano2jp_config.py" \
+      --settings-file "$DATA_ROOT/.settings.json" --describe 2>/dev/null || true)"
+  while IFS='=' read -r _k _v; do
+    case "$_k" in
+      py) PIANO_PY_SHOW="$_v" ;;
+      py_source) PIANO_PY_SRC="$_v" ;;
+      pm2s) PIANO_PM2S_SHOW="$_v" ;;
+      pm2s_source) PIANO_PM2S_SRC="$_v" ;;
+    esac
+  done <<< "$_piano_desc"
+fi
+if [ -z "$PIANO_PY_SRC" ]; then
+  if [ -n "$_piano_py_in" ]; then PIANO_PY_SHOW="$_piano_py_in"; PIANO_PY_SRC="env"; else PIANO_PY_SRC="unset"; fi
+  if [ -n "$_piano_pm2s_in" ]; then PIANO_PM2S_SHOW="$_piano_pm2s_in"; PIANO_PM2S_SRC="env"; else PIANO_PM2S_SRC="unset"; fi
+fi
+# 仅环境变量（非安装参数）里的失效路径给提醒，不阻断其他安装步骤
+if [ -z "$PIANO_PY_OPT" ] && [ -n "${PIANO2JP_PY:-}" ] && [ ! -f "$PIANO2JP_PY" ]; then
+  warn "PIANO2JP_PY 指向的解释器不存在：$PIANO2JP_PY"
+fi
+if [ -z "$PIANO_PM2S_OPT" ] && [ -n "${PIANO2JP_PM2S_REPO:-${PM2S_REPO:-}}" ] && [ ! -d "${PIANO2JP_PM2S_REPO:-${PM2S_REPO:-}}/pm2s" ]; then
+  warn "PIANO2JP_PM2S_REPO 指向的目录缺少 pm2s/：${PIANO2JP_PM2S_REPO:-${PM2S_REPO:-}}"
+fi
+
 # ------------------------------------------------------------ 计划打印 ----
 say "简谱工坊 · 模式：$MODE（$([ "$REPO_CHECKOUT" = 1 ] && echo 仓库内 || echo 空根托管)）"
 say "  tools      : $TOOLS_DIR"
@@ -145,6 +203,8 @@ say "  产物根      : $DATA_ROOT（$DATA_SRC）"
 say "  运行时目录  : $RUNTIME_HOME"
 say "  Refined 代码: $REFINED_PKG"
 say "  venv 目标   : $VENV"
+say "  纯钢琴 Python: ${PIANO_PY_SHOW:-（未配置）}（$(piano_src_label "$PIANO_PY_SRC")）"
+say "  纯钢琴 PM2S  : ${PIANO_PM2S_SHOW:-（未配置）}（$(piano_src_label "$PIANO_PM2S_SRC")）"
 say
 
 if [ "$MODE" = "paths" ]; then
@@ -366,10 +426,31 @@ case "$MODE" in
     ;;
 esac
 
+# 显式安装参数：合并写入数据根 .settings.json（设置页/doctor/server 共用）
+if [ -n "$PIANO_PY_OPT" ] || [ -n "$PIANO_PM2S_OPT" ]; then
+  _write_py="${PY:-}"
+  if [ -z "$_write_py" ] && [ -n "$PIANO_PY_OPT" ] && [ -x "$PIANO_PY_OPT" ]; then
+    _write_py="$PIANO_PY_OPT"
+  fi
+  _piano_helper="$TOOLS_DIR/score-browser/piano2jp_config.py"
+  if [ -z "$_write_py" ] || [ ! -f "$_piano_helper" ]; then
+    die "写入纯钢琴环境设置需要 Python 和 score-browser/piano2jp_config.py（当前找不到）"
+  fi
+  _save_args=(--settings-file "$DATA_ROOT/.settings.json" --save-settings)
+  if [ -n "$PIANO_PY_OPT" ]; then _save_args+=(--py "$PIANO_PY_OPT"); fi
+  if [ -n "$PIANO_PM2S_OPT" ]; then _save_args+=(--pm2s-repo "$PIANO_PM2S_OPT"); fi
+  "$_write_py" "$_piano_helper" "${_save_args[@]}" >/dev/null \
+    || die "写入纯钢琴环境设置失败：$DATA_ROOT/.settings.json"
+  say "  纯钢琴双手谱环境已写入设置文件：$DATA_ROOT/.settings.json"
+fi
+
 say "==== 完成（$MODE）===="
 say "  转写：$TOOLS_DIR/start-sheetsage2.sh <音频>"
 say "  网页：$TOOLS_DIR/start-score-browser.sh（或 python3 $TOOLS_DIR/score-browser/server.py）"
 if [ -z "${REFINED_PY:-}" ] && [ ! -x "$VENV_PY" ]; then
   say "  运行时：用 --runtime 供给，或在 local-env.sh 指定 REFINED_PY（已有 conda/venv 都行）"
+fi
+if [ "${PIANO_PY_SRC:-unset}" = "unset" ] || [ "${PIANO_PM2S_SRC:-unset}" = "unset" ]; then
+  say "  纯钢琴双手谱：可选，用 --piano2jp-py / --piano2jp-pm2s 或在设置页填写，已装好 Transkun 环境再配"
 fi
 say "  权重：首次转写经 hf-mirror 下载到全局 HF 缓存；已有权重就设 REFINED_MODEL"

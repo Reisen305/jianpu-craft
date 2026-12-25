@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import type { CompileNote, StaffMapEntry } from './api';
+  import type { CompileNote, StaffBox, StaffMapEntry, StaffPageSize } from './api';
   import type { FollowColumn } from './follow';
 
   export type BigViewItem =
@@ -14,7 +14,10 @@
       }
     | {
         kind: 'staff';
-        abc: string;
+        abc?: string;
+        svgPages?: string[];
+        pageSizes?: StaffPageSize[];
+        boxes?: StaffBox[];
         song: string;
         group: string;
         staffMap?: StaffMapEntry[];
@@ -25,6 +28,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import StaffPreview from './StaffPreview.svelte';
+  import StaffSvgPreview from './StaffSvgPreview.svelte';
   import { activeFollowIndex, parseViewBox, type FollowBox } from './follow';
   import {
     pickSeekTime,
@@ -553,6 +557,57 @@
   });
 </script>
 
+{#snippet transportControls()}
+  <button
+    class="bigviewer-play"
+    class:playing={playback.playing}
+    type="button"
+    disabled={playback.loading}
+    aria-label={playLabel}
+    title={playLabel}
+    onclick={() => togglePlayback()}
+  >
+    {#if playback.loading}
+      <span class="mini-spinner" aria-hidden="true"></span>
+    {:else if playback.playing}
+      ❚❚
+    {:else}
+      ▶
+    {/if}
+  </button>
+  {#if modeLabel}
+    <span class="bigviewer-mode">{modeLabel}</span>
+  {/if}
+  <button
+    class="bigviewer-skip"
+    type="button"
+    title="快退 5 秒"
+    disabled={playerDuration <= 0}
+    onclick={() => seekPlaybackBy(-5)}
+  >−5s</button>
+  <input
+    class="bigviewer-seek player-seek"
+    type="range"
+    min="0"
+    max="1000"
+    step="1"
+    value={seekValue}
+    disabled={playerDuration <= 0}
+    aria-label="大图播放进度"
+    style={`--played: ${playedPct}%`}
+    oninput={onProgressInput}
+    onchange={onProgressCommit}
+  />
+  <button
+    class="bigviewer-skip"
+    type="button"
+    title="快进 5 秒"
+    disabled={playerDuration <= 0}
+    onclick={() => seekPlaybackBy(5)}
+  >+5s</button>
+  <span class="bigviewer-time">{fmtClock(shownCurrent)} / {fmtClock(playerDuration)}</span>
+{/snippet}
+
 <div class="bigviewer" role="dialog" aria-modal="true" aria-label={`${title} 大图`}>
   <header class="bigviewer-bar">
     <div class="bigviewer-title">
@@ -572,6 +627,12 @@
       {:else if pageCount === 1}
         <span class="bigviewer-pagecount">1 / 1</span>
       {/if}
+    {/if}
+
+    {#if playerAvailable}
+      <div class="bigviewer-player bigviewer-player-inline" role="group" aria-label="大图播放控制">
+        {@render transportControls()}
+      </div>
     {/if}
 
     <div class="bigviewer-zoom" aria-label="大图缩放">
@@ -645,13 +706,24 @@
         {:else if currentItem.kind === 'svg'}
           {@html currentItem.svg}
         {:else if currentItem.kind === 'staff'}
-          <StaffPreview
-            abc={currentItem.abc}
-            song={currentItem.song}
-            group={currentItem.group}
-            staffMap={currentItem.staffMap ?? []}
-            notes={currentItem.notes ?? []}
-          />
+          {#if currentItem.svgPages?.length}
+            <StaffSvgPreview
+              svgPages={currentItem.svgPages}
+              pageSizes={currentItem.pageSizes ?? []}
+              boxes={currentItem.boxes ?? []}
+              song={currentItem.song}
+              group={currentItem.group}
+              notes={currentItem.notes ?? []}
+            />
+          {:else}
+            <StaffPreview
+              abc={currentItem.abc ?? ''}
+              song={currentItem.song}
+              group={currentItem.group}
+              staffMap={currentItem.staffMap ?? []}
+              notes={currentItem.notes ?? []}
+            />
+          {/if}
         {:else}
           <img
             src={currentItem.src}
@@ -665,55 +737,8 @@
   </div>
 
   {#if playerAvailable}
-    <div class="bigviewer-player" role="group" aria-label="大图播放控制">
-      <button
-        class="bigviewer-play"
-        class:playing={playback.playing}
-        type="button"
-        disabled={playback.loading}
-        aria-label={playLabel}
-        title={playLabel}
-        onclick={() => togglePlayback()}
-      >
-        {#if playback.loading}
-          <span class="mini-spinner" aria-hidden="true"></span>
-        {:else if playback.playing}
-          ❚❚
-        {:else}
-          ▶
-        {/if}
-      </button>
-      {#if modeLabel}
-        <span class="bigviewer-mode">{modeLabel}</span>
-      {/if}
-      <button
-        class="bigviewer-skip"
-        type="button"
-        title="快退 5 秒"
-        disabled={playerDuration <= 0}
-        onclick={() => seekPlaybackBy(-5)}
-      >−5s</button>
-      <input
-        class="bigviewer-seek player-seek"
-        type="range"
-        min="0"
-        max="1000"
-        step="1"
-        value={seekValue}
-        disabled={playerDuration <= 0}
-        aria-label="大图播放进度"
-        style={`--played: ${playedPct}%`}
-        oninput={onProgressInput}
-        onchange={onProgressCommit}
-      />
-      <button
-        class="bigviewer-skip"
-        type="button"
-        title="快进 5 秒"
-        disabled={playerDuration <= 0}
-        onclick={() => seekPlaybackBy(5)}
-      >+5s</button>
-      <span class="bigviewer-time">{fmtClock(shownCurrent)} / {fmtClock(playerDuration)}</span>
+    <div class="bigviewer-player bigviewer-player-bottom" role="group" aria-label="大图播放控制">
+      {@render transportControls()}
     </div>
   {/if}
 

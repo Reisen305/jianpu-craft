@@ -31,6 +31,7 @@ rem      --chords                     简谱标和弦，并跑 Tsumugi-Chords 换源
 rem      --no-key-head                不跑 0.5.0 调性头（key.lab 用解码器那份，快约 40 秒）
 rem      --no-chords-tsumugi          不跑 Tsumugi-Chords（只有 --chords 才会跑），chord.lab 用 Refined 那份
 rem      --no-genres                  不跑 Tsumugi-Genres（题材标签；默认跑，结果写 genres.json）
+rem      --no-jianpu                  只转写不排简谱（纯钢琴流程取结构标签用）
 rem      --device cpu|auto|cuda[:N]   转写设备（默认 cpu；auto=有 CUDA 才用；失败自动退 CPU）
 rem
 rem  目录约定（默认仓库内 outputs；旧 <AI> 聚合布局在显式或可识别时沿用）：
@@ -190,6 +191,7 @@ if /i "%~1"=="--output" (
 if /i "%~1"=="--melody-only" set "MELODY_CLI=1"
 if /i "%~1"=="--chords" set "CHORDS_CLI=1"
 if /i "%~1"=="--no-key-head" set "NO_KEY_HEAD=1"
+if /i "%~1"=="--no-jianpu" set "NO_JIANPU_CLI=1"
 if /i "%~1"=="--no-chords-tsumugi" set "CHORDS_TSUMUGI=0"
 if /i "%~1"=="--genres" set "GENRES_TSUMUGI=1"
 if /i "%~1"=="--no-genres" set "GENRES_TSUMUGI=0"
@@ -267,6 +269,7 @@ set "OPT_MELODY="
 set "MELODY_ONLY=1"
 set "JE_FROM_LAB=1"
 set "DO_JIANPU=1"
+if defined NO_JIANPU_CLI set "DO_JIANPU=0"
 call :CHECK_REFINED
 if "!REF_OK!"=="0" (
   echo.

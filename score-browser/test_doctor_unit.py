@@ -11,6 +11,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -67,6 +68,48 @@ class TestDoctorReadOnly(_Tmp):
             self.assertIn(want, sections)
         # 隔离的代码目录里没有旧 allowed_roots.txt：不该报「仍读旧位置」
         self.assertFalse(any("仍读旧位置" in it["name"] for it in rep.items))
+
+    def test_piano2jp_check_valid_and_missing(self):
+        base = self.tmp("p2j")
+        root = base / "data"
+        root.mkdir(parents=True)
+        py = base / "venv" / "python"
+        py.parent.mkdir(parents=True)
+        py.write_text("#!python\n", encoding="utf-8")
+        pm = base / "PM2S"
+        (pm / "pm2s").mkdir(parents=True)
+        env = self._isolated_env(base)
+        env.update({"PIANO2JP_PY": str(py), "PIANO2JP_PM2S_REPO": str(pm)})
+        mods = b'{"transkun": true, "numpy": true, "mido": true, "pretty_midi": true}\n'
+        with mock.patch.dict(os.environ, env, clear=True), \
+             mock.patch.object(doctor.subprocess, "run",
+                               return_value=subprocess.CompletedProcess([], 0, stdout=mods, stderr=b"")):
+            rep = doctor.Report()
+            doctor.check_piano2jp(rep, root)
+        by_name = {it["name"]: it for it in rep.items}
+        self.assertEqual(by_name["纯钢琴 Python 环境"]["status"], "ok")
+        self.assertIn("transkun", by_name["纯钢琴 Python 环境"]["detail"])
+        self.assertEqual(by_name["纯钢琴 PM2S 仓库"]["status"], "ok")
+
+        # 解释器缺 transkun：只提醒，不判失败
+        missing = b'{"transkun": false, "numpy": true, "mido": true, "pretty_midi": true}\n'
+        with mock.patch.dict(os.environ, env, clear=True), \
+             mock.patch.object(doctor.subprocess, "run",
+                               return_value=subprocess.CompletedProcess([], 0, stdout=missing, stderr=b"")):
+            rep2 = doctor.Report()
+            doctor.check_piano2jp(rep2, root)
+        by_name2 = {it["name"]: it for it in rep2.items}
+        self.assertEqual(by_name2["纯钢琴 Python 环境"]["status"], "warn")
+        self.assertIn("transkun", by_name2["纯钢琴 Python 环境"]["detail"])
+
+        # 只给无效路径：给出明确原因
+        bad = dict(env, PIANO2JP_PY=str(base / "missing-python"))
+        with mock.patch.dict(os.environ, bad, clear=True):
+            rep3 = doctor.Report()
+            doctor.check_piano2jp(rep3, root)
+        by_name3 = {it["name"]: it for it in rep3.items}
+        self.assertEqual(by_name3["纯钢琴 Python 解释器"]["status"], "warn")
+        self.assertIn("不存在", by_name3["纯钢琴 Python 解释器"]["detail"])
 
     def test_port_hint_prefers_runtime_then_legacy(self):
         base = self.tmp("port")

@@ -21,4 +21,11 @@ rem if not defined JIANPU_RUNTIME_HOME set "JIANPU_RUNTIME_HOME=%LOCALAPPDATA%\J
 rem if not defined REFINED_PY set "REFINED_PY=%JIANPU_RUNTIME_HOME%\venv\Scripts\python.exe"
 rem An existing conda env works too:
 rem if not defined REFINED_PY set "REFINED_PY=%USERPROFILE%\miniconda3\envs\sheetsage2\python.exe"
+rem
+rem Optional "pure piano two-hand score" mode (Transkun V2 + PM2S).
+rem Can also be configured in the web Settings page or with
+rem install.cmd --piano2jp-py / --piano2jp-pm2s (the settings file wins over these env vars):
+rem if not defined PIANO2JP_PY set "PIANO2JP_PY=X:\path\to\piano-transkun-pm2s\.venv\Scripts\python.exe"
+rem if not defined PIANO2JP_PM2S_REPO set "PIANO2JP_PM2S_REPO=X:\path\to\piano-transkun-pm2s\PM2S"
+rem if not defined PIANO2JP_DEVICE set "PIANO2JP_DEVICE=cpu"
 

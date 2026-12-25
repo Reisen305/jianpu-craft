@@ -132,6 +132,7 @@ export interface BoardState {
   status: Record<string, string>;
   lists: Record<string, string[]>;
   notes: Record<string, unknown>;
+  info: Record<string, unknown>;
 }
 
 export interface SettingsState {
@@ -211,6 +212,8 @@ export interface TranscribeJob {
   rc?: number | null;
   reason?: string;
   attempts?: number;
+  started?: number | null;
+  finished?: number | null;
 }
 
 export interface TranscribeStatus {
@@ -233,6 +236,7 @@ export interface TranscribeStartBody {
   allVoices?: boolean;
   stems?: boolean;
   stemsDevice?: 'auto' | 'gpu' | 'cpu' | string;
+  piano2hands?: boolean;
 }
 
 export interface TranscribeStartResponse {
@@ -422,7 +426,24 @@ export interface StaffMapEntry {
   sp: [number, number];
 }
 
+export interface StaffBox {
+  sp: [number, number];
+  pg: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface StaffPageSize {
+  w: number;
+  h: number;
+}
+
 export interface StaffPayload {
+  svgPages?: string[];
+  pageSizes?: StaffPageSize[];
+  boxes?: StaffBox[];
   abc?: string;
   map?: StaffMapEntry[];
   bars?: number;
@@ -515,10 +536,24 @@ export interface CompileMapPage {
   h: number;
 }
 
+export interface CompileMapLyric {
+  pg: number;
+  line?: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 唱词文本（字/假名），空槽不会出框 */
+  t: string;
+  /** L: 行里的槽序号（含空槽） */
+  i?: number;
+}
+
 export interface CompileMap {
   pages?: CompileMapPage[];
   items?: CompileMapItem[];
   lines?: CompileMapLine[];
+  lyrics?: CompileMapLyric[];
 }
 
 export interface CompileChordsReport {
@@ -569,8 +604,8 @@ export function ping(): Promise<PingResponse> {
   return getJson<PingResponse>('/api/ping');
 }
 
-export function loadSongs(): Promise<SongsResponse> {
-  return getJson<SongsResponse>('/api/songs');
+export function loadSongs(force = false): Promise<SongsResponse> {
+  return getJson<SongsResponse>(force ? '/api/songs?force=1' : '/api/songs');
 }
 
 export async function loadSong(name: string): Promise<SongDetail> {
@@ -637,16 +672,12 @@ export interface RenderRequest {
   formats?: string[];
   lyrics?: boolean;
   lyricVoice?: string;
-  staff?: boolean;
   solfa?: boolean;
 }
 
 export interface RenderResponse {
   error?: string;
   files?: string[];
-  staffDir?: string;
-  staffFiles?: string[];
-  staffNote?: string;
   rasterError?: string;
   [key: string]: unknown;
 }
@@ -671,7 +702,7 @@ export function saveScoreScript(path: string, source: string): Promise<SaveRespo
   return postJson<SaveResponse>('/api/save', { path, source }, '保存失败');
 }
 
-/** 按盘上 score.jp 重排该组的 svg / png / pdf（可选同时更新五线谱）。 */
+/** 按盘上 score.jp 重排该组的 svg / png / pdf（五线谱只在预览里实时生成，不落谱组）。 */
 export function renderScoreGroup(body: RenderRequest): Promise<RenderResponse> {
   return postJson<RenderResponse>('/api/render', body, '重排失败');
 }
@@ -946,10 +977,10 @@ export function generateGenres(body: { song: string }): Promise<GenresGenerateRe
   return postJson<GenresGenerateResponse>('/api/genres', body, '题材模型没跑成');
 }
 
-/** 从已有转写标注重排派生谱：补五线谱 / 完整单旋律 / 转调谱（不重跑模型）。 */
+/** 从已有转写标注重排派生谱：补完整单旋律 / 转调谱（不重跑模型）。 */
 export function generateProducts(
   name: string,
-  what: 'staff' | 'voices' | 'transpose',
+  what: 'voices' | 'transpose',
   transpose = '',
 ): Promise<GenerateProductsResponse> {
   const body: { name: string; what: string; transpose?: string } = { name, what };

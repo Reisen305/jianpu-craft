@@ -197,10 +197,43 @@ function makeSugar(def) {
     };
   };
 }
+var KeyFunction = findBuiltin("key");
+var KeyNode = class extends KeyFunction {
+  positiveLength(ctx, value, name = "size") {
+    if (name === "size" && ctx.length2px(value) === 0) return 0;
+    return super.positiveLength(ctx, value, name);
+  }
+};
 var pluginFunctions = [
-  ...defaultFunctions2,
+  ...defaultFunctions2.map(
+    (fn) => fn === KeyFunction ? KeyNode : fn
+  ),
   ...SUGARS.map((s) => makeSugar(s))
 ];
+
+// src/jpfun-layout.ts
+function layoutNodes(compiled) {
+  const layout = compiled?.layout;
+  const hosts = layout?.hosts;
+  if (!Array.isArray(hosts)) return [];
+  return hosts.map((host) => {
+    const node = host?.node ?? {};
+    return {
+      node,
+      host,
+      ast: node.ast,
+      t: node.t,
+      T: node.T,
+      ports: host?.ports,
+      box: host?.box,
+      resolvedMidi: node.resolvedMidi,
+      name: node.name,
+      acc: node.acc,
+      octave: node.octave,
+      layoutLine: typeof layout.lineOf === "function" ? layout.lineOf(node) : void 0
+    };
+  });
+}
 
 // src/webbars.ts
 import { compilePlayback, performanceTimeToSeconds } from "jpfun";
@@ -212,7 +245,7 @@ function beatOf(value) {
   return Number.NaN;
 }
 function meterQN(compiled, source) {
-  const meters = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && o.ast?.sourceSpan);
+  const meters = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && o.ast?.sourceSpan);
   if (meters.length > 1) return 0;
   const text = meters.length ? source.slice(meters[0].ast.sourceSpan.start, meters[0].ast.sourceSpan.end) : "";
   const m = /(\d+)\s*\/\s*(\d+)/.exec(text);
@@ -238,8 +271,10 @@ function findVoiceBlocks(source) {
 function buildBarGrid(input) {
   const { compiled, source, target, lastSlotBeat } = input;
   const inBlock = (offset) => !target || offset > target.start && offset < target.end;
+  const otherBlocks = target ? findVoiceBlocks(source).filter((b) => b.start !== target.start || b.end !== target.end) : [];
+  const timelineBar = (offset) => !target || inBlock(offset) || !otherBlocks.some((b) => offset > b.start && offset < b.end);
   const labRaw = input.downbeat && input.downbeat.length > 0 ? input.downbeat : null;
-  let barEnds = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan && (target ? inBlock(o.ast.sourceSpan.start) : true)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  let barEnds = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan && timelineBar(o.ast.sourceSpan.start)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   if (barEnds.length === 0) return null;
   const fitsLab = (ends, n) => {
     if (n === ends.length || n === ends.length + 1) return true;
@@ -249,7 +284,7 @@ function buildBarGrid(input) {
   };
   let expandedRests = false;
   if (labRaw && !fitsLab(barEnds, labRaw.length)) {
-    const meters = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((m) => m.qn > 0).sort((a, b) => a.at - b.at);
+    const meters = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((m) => m.qn > 0).sort((a, b) => a.at - b.at);
     const qnAt = (beat) => {
       let qn = 0;
       for (const m of meters) if (m.at <= beat + 1e-9) qn = m.qn;
@@ -271,7 +306,7 @@ function buildBarGrid(input) {
       expandedRests = true;
     } else {
       const qn = meterQN(compiled, source);
-      const total = Math.max(0, ...compiled.layout.objects.map((o) => {
+      const total = Math.max(0, ...layoutNodes(compiled).map((o) => {
         const t = beatOf(o.t), d = beatOf(o.T);
         return Number.isFinite(t) && Number.isFinite(d) ? t + d : 0;
       }));
@@ -283,7 +318,7 @@ function buildBarGrid(input) {
     }
   }
   const plan = compilePlayback(compiled.lowering);
-  const tempoSec = (beat) => performanceTimeToSeconds(plan.events, beat);
+  const tempoSec = (beat) => performanceTimeToSeconds(plan.tempoMap, beat);
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null;
   const secPerBeat = (beat) => {
     const a = tempoSec(beat);
@@ -320,7 +355,7 @@ function buildBarGrid(input) {
     const folded = qn > 0 ? Math.max(0, Math.round(barEnds[0] / qn) - 1) : 0;
     if (folded === extra) headFold = extra;
     const stamps = (input.alignStamps ?? []).filter((t) => Number.isFinite(t) && t >= 0);
-    const slotBeats = compiled.layout.objects.filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t))).map((o) => beatOf(o.t));
+    const slotBeats = layoutNodes(compiled).filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t))).map((o) => beatOf(o.t));
     if (headFold > 0 && stamps.length >= 3 && slotBeats.length > 0) {
       const cap = lab.length > 1 && lab[1] > lab[0] ? lab[1] - lab[0] : 2;
       const errOf = (fold) => {
@@ -604,10 +639,10 @@ function temporalOf(ast) {
     }
     return null;
   };
-  return find(ast, "NoteFunction") ?? find(ast, "RestFunction");
+  return find(ast, "NoteNode") ?? find(ast, "RestNode");
 }
 function isRestTemporal(n) {
-  return n?.constructor?.name === "RestFunction" || n?.name === "0";
+  return n?.constructor?.name === "RestNode" || n?.name === "0";
 }
 function keyOfScript(source) {
   const hint = /^H\.left:.*?(?:原调|调性)\s*([A-G][#b]?m?)/m.exec(source)?.[1];
@@ -667,7 +702,7 @@ function attachChords(input) {
     target = hit;
   }
   const inBlock = (offset) => !target || offset > target.start && offset < target.end;
-  const attachables = compiled.layout.objects.filter((o) => o.ast?.sourceSpan && temporalOf(o.ast) && Number.isFinite(beatOf(o.t)) && inBlock(o.ast.sourceSpan.start)).sort((a, b) => a.ast.sourceSpan.start - b.ast.sourceSpan.start);
+  const attachables = layoutNodes(compiled).filter((o) => o.ast?.sourceSpan && temporalOf(o.ast) && Number.isFinite(beatOf(o.t)) && inBlock(o.ast.sourceSpan.start)).sort((a, b) => a.ast.sourceSpan.start - b.ast.sourceSpan.start);
   if (attachables.length === 0) return fail("\u8C31\u9762\u4E0A\u627E\u4E0D\u5230\u53EF\u6302\u548C\u5F26\u7684\u97F3\u7B26");
   const grid = buildBarGrid({
     compiled,
@@ -678,7 +713,7 @@ function attachChords(input) {
     alignStamps: input.lyricStamps ?? null
   });
   if (!grid) return fail("\u8C31\u9762\u91CC\u627E\u4E0D\u5230\u5C0F\u8282\u7EBF\uFF0C\u6302\u4E0D\u4E86\u548C\u5F26");
-  const barlines = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start)).map((o) => ({ end: beatOf(o.t), at: o.ast.sourceSpan.start })).filter((b) => Number.isFinite(b.end)).sort((a, b) => a.end - b.end);
+  const barlines = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start)).map((o) => ({ end: beatOf(o.t), at: o.ast.sourceSpan.start })).filter((b) => Number.isFinite(b.end)).sort((a, b) => a.end - b.end);
   const barLines = barlines.map((b) => b.end);
   const atBar = (beat) => {
     let k = 0;
@@ -690,7 +725,7 @@ function attachChords(input) {
     const m = /^H\.signature:\s*1=[A-G][#b]?\s+(\d+)\/(\d+)/m.exec(source) ?? /^H\.left:\s*\{[^}]*@meter\((\d+)\s*,\s*(\d+)\)/m.exec(source);
     return m ? Number(m[1]) * 4 / Number(m[2]) : 0;
   })();
-  const meterRows = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((r) => r.qn > 0).sort((a, b) => a.at - b.at);
+  const meterRows = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((r) => r.qn > 0).sort((a, b) => a.at - b.at);
   const qnAt = (beat) => {
     let qn = headerQN;
     for (const r of meterRows) if (r.at <= beat + 1e-9) qn = r.qn;
@@ -903,8 +938,8 @@ function attachChords(input) {
     return fail(`\u6302\u5B8C\u548C\u5F26\u7F16\u8BD1\u4E0D\u8FC7\uFF08${String(e?.message ?? e).slice(0, 120)}\uFF09\uFF0C\u5DF2\u6309\u539F\u6837\u4EA4\u56DE`);
   }
   const count = (c) => ({
-    bars: c.layout.objects.filter((o) => o.ast?.constructor?.name === "BarFunction").length,
-    notes: c.layout.objects.filter((o) => o.ast && temporalOf(o.ast)).length
+    bars: layoutNodes(c).filter((o) => o.ast?.constructor?.name === "BarNode").length,
+    notes: layoutNodes(c).filter((o) => o.ast && temporalOf(o.ast)).length
   });
   const before = count(compiled);
   const after = count(checked);

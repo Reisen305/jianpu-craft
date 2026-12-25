@@ -1,15 +1,17 @@
 /**
- * 网页端「简谱脚本 → 五线谱 ABC」（`src/webstaff.ts`）的唱词回归测试。
+ * 网页端「简谱脚本 → 五线谱」（`src/webstaff.ts`）的回归测试。
  *
- * 网页的五线谱编译的是**没注入 `L:`** 的那一份脚本（`staff.map` 的跨度要能对回编辑器原文），
- * 所以唱词靠 `words` 表按「音在脚本里的起点」贴进来——这里盯住三件事：
+ * 主显示走 `@jpfun/staff` 的 SVG 页面，同时保留 ABC 文本（回退 + 脚本选区映射底稿）。
+ * `renderSource` 是带注入 `L:` 的脚本副本，只给 @jpfun/staff 排带词五线谱；
+ * `words` 表仍按「音在脚本里的起点」贴给 ABC 回退路径——这里盯住：
  *   · 一一号对上：没字的音补 `_`，休止不占词；
  *   · 延音 `-` 原样写下去（abcjs 把它接到前一个字后面）；
- *   · 没传 `words` 时产物里一个字都不该多出来（存量五线谱不受扰动）。
+ *   · 没传 `words` 时产物里一个字都不该多出来（存量五线谱不受扰动）；
+ *   · @jpfun/staff 主路能出 SVG 页面、可点击音符盒子与页尺寸。
  */
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { staffFromJp } from "../src/webstaff.ts"
+import { buildStaffSource, staffFromJp } from "../src/webstaff.ts"
 import { fromJp } from "../src/fromjp.ts"
 import { parseKey } from "../src/abc.ts"
 
@@ -44,6 +46,27 @@ test("没传唱词表时五线谱产物里不出现 w: 行", () => {
   const bare = staffFromJp(SRC, "")
   assert.ok((bare.abc ?? "").length > 0)
   assert.equal((bare.abc ?? "").split("\n").filter((l) => l.startsWith("w")).length, 0)
+})
+
+test("@jpfun/staff 主路返回 SVG 页面、页尺寸与可点击音符盒子", () => {
+  const r = staffFromJp(SRC, "")
+  assert.equal(r.error, undefined, JSON.stringify(r))
+  assert.ok((r.svgPages?.length ?? 0) > 0, "应当生成至少一页 SVG")
+  assert.match(r.svgPages?.[0] ?? "", /<svg[\s>]/)
+  assert.ok((r.pageSizes?.[0]?.w ?? 0) > 0 && (r.pageSizes?.[0]?.h ?? 0) > 0)
+  assert.ok((r.boxes?.length ?? 0) > 0, "应当收集到可点击的音符盒子")
+  const page = r.pageSizes?.[0]
+  for (const b of r.boxes ?? []) {
+    assert.ok(b.w > 0 && b.h > 0, `盒子尺寸无效：${JSON.stringify(b)}`)
+    assert.ok(b.x >= 0 && b.y >= 0 && b.x + b.w <= (page?.w ?? 0) + 1 && b.y + b.h <= (page?.h ?? 0) + 1,
+      `盒子超出页面：${JSON.stringify(b)}`)
+  }
+})
+
+test("renderSource 带 L: 时 @jpfun/staff 的 SVG 直接排出唱词", () => {
+  const r = staffFromJp(VOICED, "", [], undefined, { renderSource: `${VOICED}L: 你 好 世 界 哈 _ 喔 呵\n` })
+  assert.equal(r.error, undefined, JSON.stringify(r))
+  assert.ok(r.svgPages?.[0]?.includes("你"), "SVG 里应当出现唱词文字")
 })
 
 // 脚本里烤着 `L:` 时走的是另一条路：jpfun 1.0.0 起每个槽是富文本 runs 而不是字符串
@@ -144,4 +167,71 @@ test("转调谱的 H.left 与 key.lab 起点对不上：只认 H.left，不按�
   const fed = staffFromJp(transposed, "", [], keys)
   assert.equal((bare.abc ?? "").match(/^K:(.+)$/m)?.[1], "C")
   assert.equal(fed.abc, bare.abc, "原调 lab 不该套到转调谱上")
+})
+
+test("固定调脚本交给 @jpfun/staff 前按实际调号改写字母音名与调号声明", () => {
+  const score = fromJp(FIXED, [], KEYS)
+  assert.ok(score)
+  const transformed = buildStaffSource(FIXED, score, [])
+  assert.ok(transformed, "固定调脚本应当被改写")
+  assert.match(transformed.source, /@key\(G\)/)
+  assert.match(transformed.source, /@key\(Eb\)/)
+  assert.match(transformed.source, /\bG[#b]?\d\b/) // 字母音名带绝对八度
+  const r = staffFromJp(FIXED, "", [], KEYS)
+  assert.equal(r.error, undefined, JSON.stringify(r))
+  assert.ok((r.svgPages?.length ?? 0) > 0)
+  for (const box of r.boxes ?? []) {
+    const token = FIXED.slice(box.sp[0], box.sp[1])
+    assert.match(token, /^[#b]*[0-7][#b]*[,']*$/, `盒子应折回原数字谱 token，实际：${JSON.stringify(token)}`)
+  }
+})
+
+test("调号已和脚本 1= 一致的首调脚本不做改写", () => {
+  const r = staffFromJp(VOICED, "", [], undefined, {
+    renderSource: `${VOICED}L: 你 好 世 界 哈 _ 喔 呵\n`,
+  })
+  assert.equal(r.error, undefined, JSON.stringify(r))
+  assert.ok((r.svgPages?.length ?? 0) > 0)
+})
+
+test("N 块外的顶格 @rest(2) 纳入网格后，key.lab 转调能落到正确小节", () => {
+  const src = `H.title: 顶格前奏
+H.left: {@key(C) @meter(4,4) @text("（调性 D）")}
+H.tempo: 60
+
+@rest(2) |
+N: {
+1 2 3 4 |
+5 6 7 1' |
+}
+`
+  const warnings: string[] = []
+  const score = fromJp(src, warnings, {
+    keySegs: [{ start: 0, key: parseKey("D", []) }, { start: 4, key: parseKey("F", []) }],
+    downbeat: [0, 4, 8],
+  })
+  assert.ok(score)
+  assert.deepEqual(warnings, [])
+  assert.deepEqual(score.voices[0].bars.map((b) => b.key.tonic), ["D", "F", "F"])
+})
+
+test("转调落在整小节休止上时，@key 插在休止小节起点而不是下一颗音前", () => {
+  const src = `H.title: 休止转调
+H.left: {@key(C) @meter(4,4) @text("（调性 D）")}
+H.tempo: 60
+
+1 2 3 4 |
+@up({@rest(4)}, @mod("转F调")) |
+5 6 7 1' |
+`
+  const warnings: string[] = []
+  const score = fromJp(src, warnings, {
+    keySegs: [{ start: 0, key: parseKey("D", []) }, { start: 4, key: parseKey("F", []) }],
+    downbeat: [0, 4, 8],
+  })
+  assert.ok(score)
+  assert.deepEqual(warnings, [])
+  const transformed = buildStaffSource(src, score, [])
+  assert.ok(transformed)
+  assert.match(transformed.source, /\|\n@key\(F\) @up\(\{@rest\(4\)\}/)
 })

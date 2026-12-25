@@ -68,8 +68,24 @@ function makeSugar(def: SugarDef): AnyFunctionClass {
   }
 }
 
+const KeyFunction = findBuiltin("key")
+
+/**
+ * jpfun 1.x 的简谱生成器用 `@key(X4, size=0px)` 做「只换 1= 基准、不画调号标记」；
+ * jpfun 2.0 的 positiveLength 拒绝 0px 并回退默认 18px，会在首调谱上把隐藏调号画成
+ * 和 @mod("1=X") 重复的一枚大号标记。这里只对 @key 的 size 放行 0px，保持旧谱语义。
+ */
+class KeyNode extends KeyFunction {
+  override positiveLength(ctx: any, value: any, name = "size") {
+    if (name === "size" && ctx.length2px(value) === 0) return 0
+    return super.positiveLength(ctx, value, name)
+  }
+}
+
 /** 注册了插件的函数表，传给 `compileScore(source, { functions })` */
 export const pluginFunctions: ASTFunctionClass[] = [
-  ...(defaultFunctions as ASTFunctionClass[]),
+  ...(defaultFunctions as ASTFunctionClass[]).map((fn) =>
+    fn === KeyFunction ? (KeyNode as unknown as ASTFunctionClass) : fn,
+  ),
   ...SUGARS.map((s) => makeSugar(s) as unknown as ASTFunctionClass),
 ]

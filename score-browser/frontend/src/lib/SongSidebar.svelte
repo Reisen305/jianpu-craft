@@ -315,7 +315,6 @@
           ? `更新于 ${loadedAt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`
           : '未连接'}
       </span>
-      <a class="old-link" href="/">旧界面</a>
     </div>
   </div>
 </aside>

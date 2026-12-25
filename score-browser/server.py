@@ -31,10 +31,12 @@ from urllib.parse import urlparse, parse_qs, quote, unquote
 
 import transcribe_monitor as trmon  # 开发者用转写序列监测（只读，不改队列）
 import paths_config as pcfg  # E1b：路径/平台/双栏解析统一到纯函数层（行为保持，E1a 新增）
+import piano2jp_config as p2jcfg  # 纯钢琴双手谱环境（设置文件 / 环境变量 / 自动探测）
+from node_runtime import node_bin  # node 查找统一放在支持 JIANPU_NODE/常见安装位置的模块里
 
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
-# 新版前端（Svelte + Vite）构建产物，由 /next/ 同源只读托管；旧前端仍在 STATIC 根目录。
+# 新版前端（Svelte + Vite）构建产物，由 /next/ 同源只读托管；根路径默认跳转到新版，旧前端保留在 /legacy/。
 NEXT_STATIC = STATIC / "next"
 NEXT_MIME = {
     ".html": "text/html; charset=utf-8",
@@ -66,6 +68,11 @@ ROOT, _root_info = pcfg.effective_data_root(
     legacy_ai_root=AI_ROOT, legacy_anchor_external=_ai_env_external,
 )
 STARTUP_NOTICES = list(_root_info.get("notices", []))
+# ROOT 在进程生命周期内不变；realpath 只在启动算一次，别在每个 find_lrc / 请求里反复 resolve。
+try:
+    ROOT_REAL = ROOT.resolve()
+except (OSError, ValueError, RuntimeError):
+    ROOT_REAL = ROOT
 # 试听音色采样（FluidR3 GM：钢琴 / 口琴），随五线谱渲染器一起搬来的那份
 SOUNDFONTS = HERE.parent / "audio" / "SheetSage2" / "render_assets" / "soundfonts"
 # 五线谱预览用的 abcjs（与 render_staff.py 同一份，已在仓库里）
@@ -134,32 +141,6 @@ def _first_file(*cands) -> Path:
     return Path(sys.executable)
 
 
-def node_bin() -> str:
-    """编译/排版用的 node 可执行文件。不能只写 "node" 靠 PATH：Windows 上 node 常装在
-    `%LOCALAPPDATA%\\nodejs`，而网页服务若是从不带这条 PATH 的快捷方式/终端起的，子进程
-    直接 FileNotFoundError，症状就是「谱面编译不了」但日志里只有 WinError 2。
-    顺序：`JIANPU_NODE` → PATH → Windows 常见安装位置；全都没有才回 "node"（让报错可读）。"""
-    env = (os.environ.get("JIANPU_NODE") or "").strip()
-    if env and Path(env).is_file():
-        return env
-    found = shutil.which("node")
-    if found:
-        return found
-    local = os.environ.get("LOCALAPPDATA") or ""
-    prog = os.environ.get("ProgramFiles") or ""
-    prog86 = os.environ.get("ProgramFiles(x86)") or ""
-    appdata = os.environ.get("APPDATA") or ""
-    exe = "node.exe" if IS_WIN else "node"
-    for cand in (Path(local) / "nodejs" / exe if local else None,
-                 Path(prog) / "nodejs" / exe if prog else None,
-                 Path(prog86) / "nodejs" / exe if prog86 else None,
-                 Path(appdata) / "npm" / exe if appdata else None,
-                 Path("/usr/local/bin") / exe, Path("/opt/homebrew/bin") / exe):
-        if cand and Path(cand).is_file():
-            return str(cand)
-    return "node"
-
-
 STEMS_PY = _first_file(
     os.environ.get("STEMS_PY"),
     REFINED_PY,
@@ -201,7 +182,7 @@ BOARD_STATUSES = ("inbox", "ready", "archive")
 
 
 def _empty_board() -> dict:
-    return {"status": {}, "lists": {}, "notes": {}}
+    return {"status": {}, "lists": {}, "notes": {}, "info": {}}
 
 
 def load_board() -> dict:
@@ -214,6 +195,8 @@ def load_board() -> dict:
     b.setdefault("status", {})
     b.setdefault("lists", {})
     b.setdefault("notes", {})
+    if not isinstance(b.get("info"), dict):
+        b["info"] = {}
     return b
 
 
@@ -229,6 +212,12 @@ def _bad_name(s: str) -> bool:
     s = str(s or "").strip()
     return (not s or s in (".", "..") or "/" in s or "\\" in s
             or any(ord(c) < 32 for c in s))
+
+
+def _clean_song_info_text(value: object, limit: int = 200) -> str:
+    """曲名 / 歌手展示文本：清掉控制字符与首尾空白，限长。"""
+    s = re.sub(r"[\x00-\x1f\x7f]", " ", str(value or ""))
+    return re.sub(r"\s+", " ", s).strip()[:limit]
 
 
 def board_apply(body: dict) -> dict:
@@ -283,6 +272,17 @@ def board_apply(body: dict) -> dict:
                 notes[song] = text[:4000]
             else:
                 notes.pop(song, None)      # 清空即删，别留空串让卡片一直挂徽章
+        elif op == "song-info":
+            # 手动覆盖展示用曲名 / 歌手（不影响目录名、音频文件标签与转写结果）
+            if _bad_name(song):
+                return {"ok": False, "error": "参数不对", "board": b}
+            if not (ROOT / song).is_dir():
+                return {"ok": False, "error": "这首歌已不在曲库里", "board": b}
+            title = _clean_song_info_text(body.get("title"))
+            if not title:
+                return {"ok": False, "error": "曲名不能为空", "board": b}
+            artist = _clean_song_info_text(body.get("artist"))
+            b.setdefault("info", {})[song] = {"title": title, "artist": artist}
         else:
             return {"ok": False, "error": f"不支持的 op：{op}", "board": b}
         _save_board(b)
@@ -525,8 +525,8 @@ def _pid_alive(pid: int) -> bool:
         cmd = Path(f"/proc/{pid}/cmdline").read_bytes().decode("utf-8", "replace")
     except OSError:
         return True  # 没有 /proc（非 Linux）时只能信 kill -0
-    # 启动器、stem 驱动、以及 systemd-inhibit 包裹层都在 cmdline 里，认这三个
-    return any(x in cmd for x in ("start-sheetsage2", "stem_voices", "systemd-inhibit"))
+    # 启动器、stem 驱动、纯钢琴驱动以及 systemd-inhibit 包裹层都在 cmdline 里，认这几个
+    return any(x in cmd for x in ("start-sheetsage2", "stem_voices", "piano2hands_transcribe", "systemd-inhibit"))
 
 
 def _kill_tree(pid: int) -> None:
@@ -724,6 +724,22 @@ def _restore_queue() -> None:
             if not isinstance(j.get("flags"), list):
                 j["flags"] = []
             j["status"] = r.get("status") or "failed"
+            j["out"] = _clean_job_out(j.get("out", ""))
+            # 旧版本曾把 [HH:MM:SS] 行戳拼进产物目录名，导致 audio_sources 也记成带时间戳的坏键。
+            # 恢复队列时顺手把这类任务的源音频补记到清理后的歌名下，并移除坏键。
+            if j["status"] in ("done", "failed") and j.get("out") and j.get("audio"):
+                out_dir = Path(j["out"])
+                if out_dir.is_dir():
+                    song = out_dir.name
+                    m = load_audio_sources()
+                    if not audio_source_of(m, song):
+                        set_audio_source(m, song, j["audio"])
+                        for k in [k for k in m if k != song and _clean_job_out(k) == song]:
+                            m.pop(k, None)
+                        try:
+                            save_audio_sources(m)
+                        except Exception:
+                            pass
             if j["status"] == "running":
                 log_path = str(QUEUE_DIR / f"job-{j['id']}.log")
                 if j.get("pid") and _pid_alive(int(j["pid"])):
@@ -811,9 +827,9 @@ def _start_next_locked() -> None:
             cmd = ["cmd", "/c", str(TRANSCRIBE_CMD), j["audio"]] + j["flags"]
         else:
             cmd = ["bash", str(TRANSCRIBE_SH), j["audio"]] + j["flags"]
-        # 设置页「转写用 GPU」：只影响走启动器的任务（stem 那种自带 argv 的不动）
+        # 设置页「转写用 GPU」：影响走启动器的任务，以及自带 argv 但内部会再调启动器的纯钢琴任务
         job_env = None
-        if not j.get("argv") and settings_effective().get("transcribe_gpu"):
+        if (not j.get("argv") or j.get("kind") == "piano2hands") and settings_effective().get("transcribe_gpu"):
             job_env = dict(os.environ, REFINED_DEVICE="cuda")
             # Linux .sh 的主转写解释器默认回退 CPU/主 env（venv 或 conda sheetsage2），
             # 不会自动切 ROCm 的 sheetsage2-gpu，只透传 cuda 会把设备交给无 ROCm torch 的
@@ -853,33 +869,39 @@ def _pump_job_log(proc: subprocess.Popen, log) -> None:
 
     以前是 stdout 直接重定向到文件，日志里一行时间都没有，只能看到整首的总耗时，
     分不清是模型推理慢、还是后面排位图慢。这里逐块读、按换行切行再盖戳；
-    没有换行的尾巴（tqdm 那种回车刷新的进度）原样落盘，不盖戳也不攒着，面板照样实时。
+    没有换行的尾巴（tqdm 那种回车刷新的进度）原样落盘，不攒着，面板照样实时；
+    但只在真正的新行开头盖戳，块边界落在行中间时不插时间戳，避免把路径等正文截坏。
 
     字节原样转发、不在这里解码：Windows 的 cmd 输出是 GBK、node 输出是 UTF-8，
     整份只认一种编码会互相解坏，read_job_log() 仍按行做 utf-8→gbk 回退。"""
     def stamp() -> bytes:
         return b"[" + time.strftime("%H:%M:%S").encode("ascii") + b"] "
 
-    buf = b""
+    mid_line = False
     try:
         out = proc.stdout
         while out is not None:
             chunk = out.read1(65536)   # read1 有数据就返回，不像 read(n) 会等满
             if not chunk:
                 break
-            buf += chunk
-            while True:
-                i = buf.find(b"\n")
-                if i < 0:
+            parts: list[bytes] = []
+            data = chunk
+            while data:
+                if not mid_line:
+                    parts.append(stamp())
+                nl = data.find(b"\n")
+                if nl < 0:
+                    parts.append(data)
+                    mid_line = True
                     break
-                log.write(stamp() + buf[:i + 1])
-                buf = buf[i + 1:]
-            if buf:
-                log.write(buf)
-                buf = b""
-            log.flush()
-        if buf:
-            log.write(stamp() + buf)
+                parts.append(data[:nl + 1])
+                data = data[nl + 1:]
+                mid_line = False
+            if parts:
+                log.write(b"".join(parts))
+                log.flush()
+        if mid_line:
+            log.write(b"\n")
     except Exception as e:
         try:
             log.write(f"\n[log] 日志转发中断：{e}\n".encode("utf-8"))
@@ -915,11 +937,24 @@ def read_job_log(path: str) -> str:
     return "\n".join(lines)
 
 
+_JOB_OUT_STAMP_RE = re.compile(r"(?:\s*\[\d{1,2}:\d{2}:\d{2}\])+\s*$")
+
+
+def _clean_job_out(value: str) -> str:
+    """去掉旧日志块边界混进来的行首时间戳尾巴，只留真实产物目录。"""
+    s = (value or "").strip()
+    while True:
+        cleaned = _JOB_OUT_STAMP_RE.sub("", s).rstrip()
+        if cleaned == s:
+            return s
+        s = cleaned
+
+
 def _log_output_dir(log_path: str) -> str:
     """日志里最后一条「产物目录：」——只有启动器成功收尾才打，用它补记成败"""
     try:
         hits = re.findall(r"产物目录：(.+)", read_job_log(log_path))
-        return hits[-1].strip() if hits else ""
+        return _clean_job_out(hits[-1]) if hits else ""
     except Exception:
         return ""
 
@@ -986,8 +1021,9 @@ def job_status() -> dict:
         cur_log = current.get("logPath") if current else None
         jobs = [{"id": j["id"], "audio": j["audio"], "status": j["status"],
                  "kind": j.get("kind", "transcribe"),
-                 "out": j.get("out", ""), "rc": j.get("rc"),
-                 "reason": j.get("reason", ""), "attempts": j.get("attempts", 0)}
+                 "out": _clean_job_out(j.get("out", "")), "rc": j.get("rc"),
+                 "reason": j.get("reason", ""), "attempts": j.get("attempts", 0),
+                 "started": j.get("started"), "finished": j.get("finished")}
                 for j in JOBS]
     # 读日志可能有点慢，放到锁外面，别让入队请求跟着等
     tail = ""
@@ -1048,8 +1084,72 @@ def staff_python() -> str:
     return _staff_python
 
 
+# 纯钢琴双手谱：默认 SheetSage2 转写完成后，追加跑 Transkun V2 + PM2S 双手谱，
+# 同时输出两份独立谱组：无速度曲线的 `<歌>/固定调简谱·钢琴双手`（排前）和带
+# `@tempoCurve` 的 `<歌>/固定调简谱·钢琴双手·速度曲线`。解释器和 PM2S 仓库路径按
+# 「设置页（.settings.json）> 环境变量 PIANO2JP_PY / PIANO2JP_PM2S_REPO > 自动探测」解析；
+# 未配 PM2S 时会尝试在解释器旁找 PM2S 仓库。
+PIANO2HANDS_SCRIPT = HERE.parent / "audio" / "piano2jp" / "piano2hands_transcribe.py"
+
+
+def piano2jp_resolution() -> dict:
+    """当前生效的纯钢琴环境（设置页 / 环境变量 / 自动探测，与 doctor 同一套解析）。"""
+    return p2jcfg.resolve_piano2jp(settings=load_settings(), environ=os.environ,
+                                   platform=sys.platform)
+
+
+def piano2jp_python() -> Path | None:
+    return piano2jp_resolution()["py_path"]
+
+
+def piano2hands_pm2s_repo(py: Path | None = None) -> Path | None:
+    res = piano2jp_resolution()
+    if res["pm2s_repo_path"] is not None:
+        return res["pm2s_repo_path"]
+    if res["pm2s_repo"]:
+        return None   # 显式配置了无效路径时不做旁路猜测
+    if py is not None and py.is_file():
+        for parent in list(py.resolve().parents)[:4]:
+            cand = parent / "PM2S"
+            if (cand / "pm2s").is_dir():
+                return cand
+    return None
+
+
+def piano2hands_config() -> tuple[dict | None, str]:
+    if not PIANO2HANDS_SCRIPT.is_file():
+        return None, f"找不到纯钢琴双手谱驱动脚本：{PIANO2HANDS_SCRIPT}"
+    res = piano2jp_resolution()
+    py = res["py_path"]
+    if not py:
+        return None, (res["py_error"] or
+                      "未配置纯钢琴双手谱环境：请在设置页「纯钢琴双手谱环境」填写 Python 解释器，"
+                      "或设置环境变量 PIANO2JP_PY 指向已安装 transkun 的 Python 解释器")
+    repo = res["pm2s_repo_path"]
+    if not repo:
+        return None, (res["pm2s_repo_error"] or
+                      "未配置 PM2S 仓库：请在设置页「纯钢琴双手谱环境」填写包含 pm2s/ 的 PM2S 目录，"
+                      "或设置环境变量 PIANO2JP_PM2S_REPO")
+    if not Path(node_bin()).is_file() and not shutil.which(str(node_bin())):
+        return None, "未找到 Node.js，无法渲染纯钢琴双手谱预览"
+    return {"py": py, "pm2s_repo": repo, "node": node_bin()}, ""
+
+
+def _piano2hands_argv(audio: str, out: Path, cfg: dict | None = None) -> list[str]:
+    if cfg is None:
+        cfg, msg = piano2hands_config()
+        if not cfg:
+            raise RuntimeError(msg)
+    return [
+        str(cfg["py"]), "-u", str(PIANO2HANDS_SCRIPT),
+        "--audio", str(audio), "--out-dir", str(out),
+        "--pm2s-repo", str(cfg["pm2s_repo"]),
+        "--node", str(cfg["node"]), "--render-python", staff_python(),
+    ]
+
+
 def song_octave(song: Path) -> str:
-    """沿用现有固定调谱的八度偏移，补出来的五线谱与已有谱一致"""
+    """沿用现有固定调谱的八度偏移，补出来的派生谱与已有谱一致"""
     rep = song / "固定调简谱" / "report.json"
     try:
         return str(json.loads(rep.read_text(encoding="utf-8")).get("octaveShift", "auto"))
@@ -1058,7 +1158,7 @@ def song_octave(song: Path) -> str:
 
 
 def gen_products(song: Path, what: str, transpose: str = "") -> dict:
-    """对已转写的目录补排五线谱 / 转调谱 / 双声部——只走 lab 路径，不重跑模型。
+    """对已转写的目录补排转调谱 / 双声部——只走 lab 路径，不重跑模型。
     生成到临时目录再只搬目标子目录，绝不覆盖已有的简谱产物（可能有手工编辑）。"""
     octave = song_octave(song)
     tmp = Path(tempfile.mkdtemp(prefix="gen2jp-"))
@@ -1067,10 +1167,7 @@ def gen_products(song: Path, what: str, transpose: str = "") -> dict:
         cmd = [node_bin(), str(SHEET2JP / "dist" / "cli.mjs"), str(song), "-o", str(tmp),
                "--octave-shift", octave]
         move_prefix = ()
-        if what == "staff":
-            cmd += ["-f", "staff", "--python", staff_python()]
-            move_prefix = ("五线谱",)
-        elif what == "voices":
+        if what == "voices":
             # 模型只出一条单旋律线：Vocal 是人声段、Ins 是前奏/间奏/尾奏，两条 lab 时间互不重叠。
             # --all-voices 现在会自动检测这种「伪双声部」并合并成一条完整单旋律（前奏/间奏/尾奏
             # 不再写休止）；真 stem 双声部两条线显著重叠，仍按两行排。
@@ -1088,7 +1185,7 @@ def gen_products(song: Path, what: str, transpose: str = "") -> dict:
             cmd += ["-f", "jp,svg,je", "--notation", "fixed", "--transpose", key]
             move_prefix = ("固定调简谱",)
         else:
-            return {"error": "what 只支持 staff / transpose / voices"}
+            return {"error": "what 只支持 transpose / voices"}
         r = subprocess.run(cmd, cwd=SHEET2JP, capture_output=True, text=True,
                            encoding="utf-8", errors="replace", timeout=900)
         moved = []
@@ -1514,54 +1611,15 @@ def lyric_script_copy(group: Path, dest: Path, lyric_voice: str, replace: bool =
     return {"ok": True, "lyricLines": data.get("lyricLines")}
 
 
-def render_staff(group: Path, formats: list) -> dict:
-    """五线谱跟着 score.jp 走：<歌名>/五线谱/staff.abc + staff_NNN.png/svg + staff.pdf。
-
-    只认「固定调简谱」「首调简谱」两类谱组：
-    - 改名谱组的等音拼写是脚本口径，不该决定五线谱怎么写；而且 cli 把 .jp 旁边的目录当根，
-      会在谱组里多造一个 五线谱/（2026-11-01 在 scratch 实测到）；
-    - 带 · 的产物目录（·双声部 / ·Bb大调 转调）会把歌曲根上那一份五线谱盖掉，
-      口径不对等，先不驱动。
-    五线谱的 ABC 与网页「五线谱」标签页同一份（都走 fromJp→toabc，实测逐字相同），
-    所以这一步是「导出的五线谱 = 预览的五线谱」。
-    """
-    jp = group / "score.jp"
-    if group.name not in ("固定调简谱", "首调简谱"):
-        return {"staffNote": f"五线谱不由「{group.name}」驱动（只认 固定调简谱 / 首调简谱）"}
-    if not jp.is_file():
-        return {"staffNote": "五线谱没重排：这一组没有 score.jp"}
-    # --staff-formats：只给五线谱挑格式，免得 -f 里的 png/pdf 把简谱位图再渲一遍
-    sf = [f for f in formats if f in ("png", "pdf", "svg")] or ["png", "pdf"]
-    try:
-        r = subprocess.run([node_bin(), str(SHEET2JP / "dist" / "cli.mjs"), str(jp),
-                            "-f", "staff", "--staff-formats", ",".join(sf),
-                            "--python", staff_python()],
-                           cwd=SHEET2JP, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace", timeout=1800)
-    except Exception as e:
-        return {"staffNote": f"五线谱重排失败：{type(e).__name__}: {e}"[:200]}
-    log = (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
-    if r.returncode != 0:
-        # 脚本改坏了（排不出五线谱）不能让简谱重排算失败——简谱已经出了，这里只报原因
-        reason = next((ln.strip() for ln in log.splitlines()
-                       if "❌" in ln or "五线谱渲染失败" in ln), f"cli 退出码 {r.returncode}")
-        return {"staffNote": f"五线谱重排失败：{reason[:200]}"}
-    st = group.parent / "五线谱"
-    files = sorted(p.name for p in st.iterdir()
-                   if p.name != "report.json"
-                   and p.suffix in (".abc", ".png", ".pdf", ".svg")) if st.is_dir() else []
-    warn = next((ln.strip().lstrip("⚠️ ").strip() for ln in log.splitlines()
-                 if "五线谱渲染失败" in ln or "跳过五线谱渲染" in ln), "")
-    return {"staffFiles": files, "staffDir": "五线谱", "staffNote": warn}
 
 
-def render_group(group: Path, formats: list, lyric: bool = False,
-                 lyric_voice: str = "", staff: bool = True, solfa: bool = False) -> dict:
+def render_group(group: Path, formats: list, lyric: bool = False, lyric_voice: str = "",
+                 solfa: bool = False) -> dict:
     """按盘上的 score.jp 重排简谱位图（svg/png/pdf）：与转写时同一条渲染链，不重跑模型。
 
     lyric=True 是「带词导出」：渲染的是配好词的临时副本，产物另存 score-词-N.*，
     无词的 score-N.* 保持原样（预览里「配词」开关开着时才走这条）。
-    staff=True（默认）时顺带重排 <歌名>/五线谱/，见 render_staff。"""
+    五线谱只在网页简谱预览里实时渲染，不再额外生成独立的「五线谱」谱组。"""
     jp = group / "score.jp"
     if not jp.is_file():
         return {"error": "这一组没有 score.jp"}
@@ -1599,12 +1657,8 @@ def render_group(group: Path, formats: list, lyric: bool = False,
                    if p.name.startswith("score") and p.suffix in (".svg", ".png", ".pdf")
                    and p.name.startswith(LYRIC_PREFIX) == side)
     raster = next((ln.strip() for ln in log.splitlines() if "PNG/PDF 渲染失败" in ln), "")
-    out = {"ok": True, "files": files, "lyric": side, "rasterError": raster,
-           "log": log[-1500:]}
-    # 带词导出只补简谱 sidecar：五线谱不配词（toabc 不写字节），再渲一遍是白等 Chromium
-    if staff and not side:
-        out.update(render_staff(group, wanted))
-    return out
+    return {"ok": True, "files": files, "lyric": side, "rasterError": raster,
+            "log": log[-1500:]}
 
 
 def shift_group_octave(group: Path, shift: int) -> dict:
@@ -1640,7 +1694,8 @@ def shift_group_octave(group: Path, shift: int) -> dict:
     return {"ok": True, "shift": shift, "files": files, "rasterError": raster, "log": log[-1500:]}
 
 
-def song_summary(d: Path, sources: dict | None = None, full: bool = True) -> dict | None:
+def song_summary(d: Path, sources: dict | None = None, full: bool = True,
+                 info_map: dict | None = None, lrc_ctx: dict | None = None) -> dict | None:
     """一首歌的概览。full=False 只给组名（曲库列表用）：省下每个谱组一次
     iterdir + 3 次 exists，172 首 817 组实测 0.45s→0.18s；翻页用的文件名由
     /api/song（full=True）给，列表里没人读这些字段。"""
@@ -1664,8 +1719,8 @@ def song_summary(d: Path, sources: dict | None = None, full: bool = True) -> dic
         pages = sorted(p.name for p in sub.iterdir()
                        if (p.suffix == ".svg" or p.suffix == ".png")
                        and not p.name.startswith(LYRIC_PREFIX))
-        # 五线谱渲染失败时只有 staff.abc：照样列出来，网页端可以用 .jp 实时画
-        if not pages and not (sub / "staff.abc").exists():
+        # 旧版本留下的口琴谱 / 独立五线谱谱组照样展示（哪怕只有 staff.abc）
+        if not pages and not (sub / "staff.abc").exists() and not (sub / "score.jp").exists():
             continue
         groups[sub.name] = {
             "pages": pages,
@@ -1707,6 +1762,16 @@ def song_summary(d: Path, sources: dict | None = None, full: bool = True) -> dic
     if not title and not artist:
         guess_artist, guess_title = split_artist_title(d.name)
         title, artist = guess_title, guess_artist
+    # 手动修改的歌曲信息优先于音频标签 / 转写结果 / 目录名；存看板，不改原文件
+    if info_map is None:
+        info_map = load_board().get("info", {})
+    override = info_map.get(d.name) if isinstance(info_map, dict) else None
+    if isinstance(override, dict):
+        override_title = _clean_song_info_text(override.get("title"))
+        if override_title and "title" in override:
+            title = override_title
+        if "artist" in override:
+            artist = _clean_song_info_text(override.get("artist"))
     # 启动页用的真实元数据：最近更新时间（各组的 score.jp）+ 调性/音符数
     # lite 分支上面已经 stat 过 score.jp，直接用那份，不再跑第二趟
     updated = max(jp_mtimes, default=0.0)
@@ -1746,25 +1811,50 @@ def song_summary(d: Path, sources: dict | None = None, full: bool = True) -> dic
         "duration": duration,
         "updated": updated,
         "created": created,
-        "lyrics": lyrics_of(d.name, updated, sources),
+        "lyrics": lyrics_of(d.name, updated, sources, lrc_ctx=lrc_ctx),
         "chords": chords_of(d.name),
         "genres": genres_of(d.name),
         **meta,
     }
 
 
-def songs_index() -> list:
+_SONGS_INDEX_LOCK = threading.RLock()
+_SONGS_INDEX_CACHE: dict = {"at": 0.0, "data": None}
+_SONGS_INDEX_TTL = 30.0
+
+
+def songs_index(force: bool = False) -> list:
     """曲库列表（/api/songs）。一首歌 = 一次歌目录列举 + 每组一次 stat +
     result.json/report.json 各一次 + 若干 exists，全在等文件系统往返而不是等 CPU；
     产物攒到 817 组后串行就是半秒。4 个线程并发实测 3.3×（NTFS/fuseblk 上尤其明显）。
-    executor.map 保序，所以列表仍按目录名排。"""
-    sources = load_audio_sources()
-    dirs = [d for d in sorted(ROOT.iterdir())
-            if d.is_dir() and not d.name.startswith(".")]
-    # 跳过 . 开头的目录：.uploads/（待转写的音频）、.trash/（编辑模式删掉的谱面组）。
-    # 回收目录里的条目本身带 svg/png 子目录，不挡的话会被当成一首歌列进曲库。
-    with ThreadPoolExecutor(max_workers=4) as ex:
-        return [s for s in ex.map(lambda d: song_summary(d, sources, full=False), dirs) if s]
+    executor.map 保序，所以列表仍按目录名排。
+    结果缓存 30 秒：切页/重载页面不用每次把几百首歌的文件系统重新扫一遍；
+    页面上的「刷新曲库」和写操作后刷新会带 force=True 绕过缓存，服务启动时后台预热。"""
+    with _SONGS_INDEX_LOCK:
+        cache = _SONGS_INDEX_CACHE
+        if not force and cache["data"] is not None and time.monotonic() - cache["at"] < _SONGS_INDEX_TTL:
+            return cache["data"]
+        sources = load_audio_sources()
+        info_map = load_board().get("info", {})
+        dirs = [d for d in sorted(ROOT.iterdir())
+                if d.is_dir() and not d.name.startswith(".")]
+        # 跳过 . 开头的目录：.uploads/（待转写的音频）、.trash/（编辑模式删掉的谱面组）。
+        # 回收目录里的条目本身带 svg/png 子目录，不挡的话会被当成一首歌列进曲库。
+        lrc_ctx: dict = {}  # 单次扫描内共享：同一专辑目录只 stat 一次
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            result = [s for s in ex.map(
+                lambda d: song_summary(d, sources, full=False, info_map=info_map, lrc_ctx=lrc_ctx),
+                dirs) if s]
+        cache.update(at=time.monotonic(), data=result)
+        return result
+
+
+def warm_songs_index() -> None:
+    """服务启动后台预热曲库缓存，别让第一口 /api/songs 冻在磁盘冷读上。"""
+    try:
+        songs_index(force=True)
+    except Exception as e:
+        print(f"[songs] 预热失败（不影响使用）：{type(e).__name__}: {e}", flush=True)
 
 
 # ---- 导入外来 .jp/.jpfun（网页「📄 导入简谱」与命令行同一份实现）----
@@ -1964,57 +2054,186 @@ def key_flags(song: str, taken: list[str]) -> list[str]:
     return args
 
 
-def find_lrc(name: str) -> str | None:
+_LRC_FIND_LOCK = threading.Lock()
+_LRC_FIND_CACHE: dict = {}
+
+
+def _audio_src_key():
+    try:
+        st = AUDIO_SRC.stat()
+        return (st.st_mtime_ns, st.st_size)
+    except OSError:
+        return None
+
+
+def _cache_find_lrc(name: str, entry: dict) -> None:
+    with _LRC_FIND_LOCK:
+        if len(_LRC_FIND_CACHE) >= 4096 and name not in _LRC_FIND_CACHE:
+            _LRC_FIND_CACHE.clear()
+        _LRC_FIND_CACHE[name] = entry
+
+
+def _ctx_dir_mtime(path: Path, ctx: dict | None):
+    """同一批曲库扫描里，同一个源音频目录（专辑目录）只 stat 一次；ctx 只在单次请求内存在。"""
+    key = os.path.normcase(str(path))
+    if ctx is not None:
+        d = ctx.setdefault("dir_mtimes", {})
+        if key in d:
+            return d[key]
+    try:
+        m = path.stat().st_mtime_ns
+    except OSError:
+        m = None
+    if ctx is not None:
+        ctx["dir_mtimes"][key] = m
+    return m
+
+
+def _is_dir_link(p: Path) -> bool:
+    """symlink 或 Windows 目录联接点（junction）：两者都可能把单段子目录带到 ROOT 外，不能走免 resolve 快路。"""
+    try:
+        if p.is_symlink():
+            return True
+    except OSError:
+        return True
+    try:
+        return bool(p.is_junction())
+    except (AttributeError, OSError):
+        return False
+
+
+def find_lrc(name: str, sources: dict | None = None, ctx: dict | None = None) -> str | None:
     """找这首歌的歌词文件，顺序与 CLI 的 `--lyrics auto` 完全一致：
     ① 歌曲目录里的 `*.lrc`（取名字最小的那个）→ ② `audio_sources.json` 记的源音频同名 `.lrc`。
     `·stem双声部` 这类衍生条目在表里记的是原名，所以查表前先把后缀切掉（同样对齐 CLI）。
-    路径只在这里解析，浏览器传进来的路径一概不用——见 /api/compile。"""
+    路径只在这里解析，浏览器传进来的路径一概不用——见 /api/compile。
+    `sources` 由批处理调用方传入，避免曲库列表为每首歌重复解析 audio_sources.json。
+    曲库列表几百首歌会反复走这里，结果按（歌目录 mtime、登记表 mtime、源音频旁目录 mtime）
+    做进程内缓存；命中时仍校验 lrc 末分量不是 symlink 且在，文件被删/换链接会立刻失效。
+    `ctx` 是单次曲库扫描的临时缓存：多首歌共用同一个专辑目录时只 stat 一次。"""
     if not name:
         return None
-    root_real = ROOT.resolve()
-    d = (root_real / name).resolve()
-    if root_real not in d.parents:
-        return None
+    root_real = ROOT_REAL
+    simple = "/" not in name and "\\" not in name and name not in (".", "..")
+    if not simple or _is_dir_link(root_real / name):
+        try:
+            d = (root_real / name).resolve(strict=False)
+        except (OSError, ValueError, RuntimeError):
+            return None
+        if root_real not in d.parents:
+            return None
+        return _find_lrc_uncached(d, name, sources)
+    d = root_real / name
+    try:
+        dm = d.stat().st_mtime_ns
+    except OSError:
+        dm = None
+    akey = _audio_src_key()
+    with _LRC_FIND_LOCK:
+        ent = _LRC_FIND_CACHE.get(name)
+    if ent and ent["dm"] == dm and ent["audio_key"] == akey:
+        cached = ent["path"]
+        if cached is None:
+            # 阴性结果：如果登记了源音频目录，目录 mtime 变了（比如补了 .lrc）就重查。
+            adir = ent.get("album_dir")
+            if not adir:
+                return None
+            if _ctx_dir_mtime(Path(adir), ctx) == ent.get("album_mtime"):
+                return None
+        elif ent.get("source"):
+            try:
+                if _ctx_dir_mtime(Path(ent["album_dir"]), ctx) == ent.get("album_mtime"):
+                    lp = Path(cached)
+                    if not lp.is_symlink() and lp.is_file():
+                        return cached
+            except OSError:
+                pass
+        else:
+            lp = Path(cached)
+            if not lp.is_symlink() and lp.is_file():
+                return cached
+
     try:
         cands = sorted(p.name for p in d.iterdir() if p.suffix.lower() == ".lrc")
     except OSError:
         cands = []
     if cands:
         chosen = d / cands[0]  # 文件名最小者，选择规则不变
-        # 末分量 symlink（含指向 ROOT 外）一律拒绝；realpath 必须仍在 ROOT 内且是普通文件。
-        if chosen.is_symlink():
-            return None
-        try:
-            real = chosen.resolve(strict=False)
-        except (OSError, ValueError, RuntimeError):
-            return None
-        if root_real not in real.parents or not real.is_file():
-            return None
-        return str(real)
-    sources = load_audio_sources()
+        # 末分量 symlink（含指向 ROOT 外）一律拒绝；普通文件且父目录已解析，路径就是 realpath。
+        result = str(chosen) if (not chosen.is_symlink() and chosen.is_file()) else None
+        _cache_find_lrc(name, {"dm": dm, "audio_key": akey, "path": result,
+                               "source": False, "lrc": result, "album_dir": None,
+                               "album_mtime": None})
+        return result
+    if sources is None:
+        sources = load_audio_sources()
     src = audio_source_of(sources, name.split("·")[0]) or audio_source_of(sources, name)
+    result = None
+    album_dir = None
+    album_mtime = None
     if src:
         try:
-            src_real = Path(src).expanduser().resolve(strict=False)
+            raw_src = Path(src).expanduser()
+            # 登记音源的授权范围就是它自己 + 它所在目录（见 _audio_runtime_roots）：
+            # 只需确认 realpath 没借 symlink 逃出登记时所在目录，不必为这一首歌重算全部登记根。
+            parent_real = _ctx_parent_real(raw_src.parent, ctx)
+            album_mtime = _ctx_dir_mtime(parent_real, ctx)
+            album_dir = str(parent_real)
+            src_real = raw_src.resolve(strict=False)
         except (OSError, ValueError, RuntimeError):
+            src = ""
+        if src and src_real.parent == parent_real:
+            lrc = re.sub(r"\.[^./\\]+$", ".lrc", str(src_real))
+            lrc_path = Path(lrc)
+            # 拒绝末分量 symlink（含悬空 / 指向他处）；父目录已 realpath，普通文件路径即 realpath。
+            if not lrc_path.is_symlink() and lrc_path.is_file():
+                result = str(lrc_path)
+    _cache_find_lrc(name, {"dm": dm, "audio_key": akey, "path": result,
+                           "source": bool(result), "lrc": result,
+                           "album_dir": album_dir, "album_mtime": album_mtime})
+    return result
+
+
+def _ctx_parent_real(parent: Path, ctx: dict | None) -> Path:
+    key = os.path.normcase(str(parent))
+    if ctx is not None:
+        d = ctx.setdefault("parent_real", {})
+        if key in d:
+            return d[key]
+    real = parent.resolve(strict=False)
+    if ctx is not None:
+        ctx["parent_real"][key] = real
+    return real
+
+
+def _find_lrc_uncached(d: Path, name: str, sources: dict | None = None) -> str | None:
+    """非单段目录名 / 歌目录本身是 symlink 的少见路径：仍走逐次 resolve，不缓存。"""
+    try:
+        cands = sorted(p.name for p in d.iterdir() if p.suffix.lower() == ".lrc")
+    except OSError:
+        cands = []
+    if cands:
+        chosen = d / cands[0]
+        if chosen.is_symlink() or not chosen.is_file():
             return None
-        # 登记音源仍须在现有授权范围（静态根 / 登记文件根 / 其父目录）；不另建授权体系。
-        if not is_path_allowed(src_real):
-            return None
-        lrc = re.sub(r"\.[^./\\]+$", ".lrc", str(src_real))
-        lrc_path = Path(lrc)
-        if lrc_path.is_symlink():  # 拒绝末分量 symlink（含悬空 / 指向他处）
-            return None
-        try:
-            lrc_real = lrc_path.resolve(strict=False)
-        except (OSError, ValueError, RuntimeError):
-            return None
-        # 必须与源音频同目录、是普通文件，且 realpath 仍在现有音源授权范围内。
-        if (lrc_real.parent != src_real.parent or not lrc_real.is_file()
-                or not is_path_allowed(lrc_real)):
-            return None
-        return str(lrc_real)
-    return None
+        return str(chosen)
+    if sources is None:
+        sources = load_audio_sources()
+    src = audio_source_of(sources, name.split("·")[0]) or audio_source_of(sources, name)
+    if not src:
+        return None
+    try:
+        raw_src = Path(src).expanduser()
+        parent_real = raw_src.parent.resolve(strict=False)
+        src_real = raw_src.resolve(strict=False)
+    except (OSError, ValueError, RuntimeError):
+        return None
+    if src_real.parent != parent_real:
+        return None
+    lrc_path = Path(re.sub(r"\.[^./\\]+$", ".lrc", str(src_real)))
+    if lrc_path.is_symlink() or not lrc_path.is_file():
+        return None
+    return str(lrc_path)
 
 
 # ---- 配词体检：首页卡片「词」标记的颜色来源 ----
@@ -2153,6 +2372,9 @@ def load_settings() -> dict:
         out["tifa_rocm_site"] = s["tifa_rocm_site"].strip()
     if isinstance(s.get("transcribe_gpu"), bool):
         out["transcribe_gpu"] = s["transcribe_gpu"]
+    for key in (p2jcfg.SETTING_PY, p2jcfg.SETTING_PM2S):
+        if isinstance(s.get(key), str) and s[key].strip():
+            out[key] = s[key].strip()
     return out
 
 
@@ -2170,6 +2392,7 @@ def settings_effective() -> dict:
     env_tr_gpu = os.environ.get("TRANSCRIBE_GPU", "").strip().lower() in ("1", "true", "yes", "on")
     has_sw, has_site = "tifa_rocm" in s, "tifa_rocm_site" in s
     has_tr = "transcribe_gpu" in s
+    p2 = p2jcfg.resolve_piano2jp(settings=s, environ=os.environ, platform=sys.platform)
     return {
         "tifa_rocm": s["tifa_rocm"] if has_sw else TIFA_ROCM_ENV_ON,
         "tifa_rocm_site": s.get("tifa_rocm_site", "") if has_site else env_site,
@@ -2177,13 +2400,22 @@ def settings_effective() -> dict:
         "tifa_rocm_site_source": "settings" if has_site else ("env" if env_site else "auto"),
         "transcribe_gpu": s["transcribe_gpu"] if has_tr else env_tr_gpu,
         "transcribe_gpu_source": "settings" if has_tr else "env",
+        "piano2jp_py": p2["py"],
+        "piano2jp_py_source": p2["py_source"],
+        "piano2jp_py_error": p2["py_error"],
+        "piano2jp_pm2s_repo": p2["pm2s_repo"],
+        "piano2jp_pm2s_repo_source": p2["pm2s_repo_source"],
+        "piano2jp_pm2s_repo_error": p2["pm2s_repo_error"],
+        "piano2jp_ready": p2["ready"],
     }
 
 
 def settings_view() -> dict:
+    s = load_settings()
+    p2 = p2jcfg.resolve_piano2jp(settings=s, environ=os.environ, platform=sys.platform)
     return {
         "ok": True,
-        "settings": load_settings(),
+        "settings": s,
         "effective": settings_effective(),
         "env": {
             "platform": sys.platform,
@@ -2196,6 +2428,12 @@ def settings_view() -> dict:
             "envTifaRocmSite": os.environ.get("TIFA_ROCM_SITE", "").strip(),
             "transcribeGpuPy": str(transcribe_gpu_py() or ""),
             "envRefinedDevice": os.environ.get("REFINED_DEVICE", "").strip(),
+            "piano2jpPy": str(p2["py_path"] or ""),
+            "piano2jpPm2sRepo": str(p2["pm2s_repo_path"] or ""),
+            "envPiano2jpPy": os.environ.get(p2jcfg.PY_ENV, "").strip(),
+            "envPiano2jpPm2sRepo": (os.environ.get(p2jcfg.PM2S_ENV)
+                                    or os.environ.get(p2jcfg.PM2S_ALIAS_ENV) or "").strip(),
+            "envPiano2jpDevice": p2["device"],
             # 文件访问范围：browse / 试听 / 导入 / 打开位置的静态根（只读展示，不能在网页里改）
             "allowedRoots": [str(r) for r in ALLOWED_STATIC_ROOTS],
             "allowedRootsEnv": (os.environ.get("JP_ALLOWED_ROOTS") or "").strip(),
@@ -2238,6 +2476,26 @@ def settings_apply(body: dict) -> dict:
                     r = settings_view(); r.update(ok=False, error="transcribe_gpu 要是 true/false")
                     return r
                 s["transcribe_gpu"] = v
+            if "piano2jp_py" in body:
+                v = str(body["piano2jp_py"] or "").strip()
+                err = p2jcfg.validate_py_path(v) if v else ""
+                if err:
+                    r = settings_view(); r.update(ok=False, error=err)
+                    return r
+                if v:
+                    s[p2jcfg.SETTING_PY] = v
+                else:
+                    s.pop(p2jcfg.SETTING_PY, None)
+            if "piano2jp_pm2s_repo" in body:
+                v = str(body["piano2jp_pm2s_repo"] or "").strip()
+                err = p2jcfg.validate_pm2s_repo(v) if v else ""
+                if err:
+                    r = settings_view(); r.update(ok=False, error=err)
+                    return r
+                if v:
+                    s[p2jcfg.SETTING_PM2S] = v
+                else:
+                    s.pop(p2jcfg.SETTING_PM2S, None)
             _save_settings(s)
         elif op == "reset":
             s = {}
@@ -2291,6 +2549,42 @@ def settings_probe_refined() -> dict:
     return {"ok": True, "probe": dict(p, py=str(py))}
 
 
+def settings_probe_piano2jp() -> dict:
+    """设置页「检测纯钢琴环境」：检查解释器能运行、关键模块可导入、PM2S 目录有效。"""
+    res = piano2jp_resolution()
+    py, repo = res["py_path"], res["pm2s_repo_path"]
+    if not py:
+        return {"ok": False, "error": res["py_error"] or "未配置纯钢琴双手谱 Python 解释器"}
+    if not repo:
+        return {"ok": False, "error": res["pm2s_repo_error"] or "未配置 PM2S 仓库",
+                "py": str(py)}
+    names = ("transkun", "numpy", "mido", "pretty_midi")
+    code = ("import importlib.util as u, json; "
+            f"print(json.dumps({{m: bool(u.find_spec(m)) for m in {names!r}}}))")
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+    try:
+        r = subprocess.run([str(py), "-c", code], env=env, capture_output=True,
+                           text=True, timeout=30)
+    except Exception as e:  # noqa: BLE001 探测失败原因原样返回设置页
+        return {"ok": False, "error": f"调用纯钢琴解释器失败：{e}",
+                "py": str(py), "pm2sRepo": str(repo)}
+    if r.returncode != 0:
+        return {"ok": False, "error": (r.stderr or r.stdout or "").strip()[-300:],
+                "py": str(py), "pm2sRepo": str(repo)}
+    try:
+        modules = json.loads(r.stdout.strip().splitlines()[-1])
+    except Exception as e:  # noqa: BLE001
+        return {"ok": False, "error": f"读不出检测输出：{e}",
+                "py": str(py), "pm2sRepo": str(repo)}
+    missing = [name for name in names if not modules.get(name)]
+    probe = {"py": str(py), "pm2sRepo": str(repo), "modules": modules,
+             "device": res["device"]}
+    if missing:
+        return {"ok": False, "error": "解释器里缺少模块：" + ", ".join(missing),
+                "py": str(py), "pm2sRepo": str(repo), "probe": probe}
+    return {"ok": True, "probe": probe}
+
+
 def tifa_python() -> str | None:
     """TIFA 解释器：TIFA_PY > conda 的 tifa 环境（Linux 主力）> setup-tifa.cmd 建的独立 venv。
     Windows 上没装 conda，靠最后这项。"""
@@ -2304,23 +2598,32 @@ def tifa_python() -> str | None:
     return None
 
 
+_TSUMUGI_PY_CACHE: dict = {"key": None, "at": 0.0, "py": None}
+_TSUMUGI_PY_TTL = 30.0
+
+
 def tsumugi_python() -> str | None:
     """Tsumugi-Chords 的解释器，挑法与两个启动器同一顺序：
     TSUMUGI_PY（显式给了就只认它，指错也不替它找别的）> 安装根的 tsumugi-venv
     > ~/sheetref/tsumugi-gpu > Refined venv（install 把包 --no-deps 装在里面）
-    > conda 的 tsumugi 环境。"""
+    > conda 的 tsumugi 环境。结果短暂缓存：曲库列表里每首歌都要问一次，不能每首都去 stat 五个路径。"""
     env = os.environ.get("TSUMUGI_PY")
+    key = (env, str(REFINED_ROOT), str(REFINED_PY), str(Path.home()), IS_WIN)
+    now = time.monotonic()
+    c = _TSUMUGI_PY_CACHE
+    if c["key"] == key and now - c["at"] < _TSUMUGI_PY_TTL:
+        return c["py"]
     if env:
-        return env if Path(env).is_file() else None
-    cands = [REFINED_ROOT / "tsumugi-venv" / ("Scripts/python.exe" if IS_WIN else "bin/python"),
-             Path.home() / "sheetref" / "tsumugi-gpu" / ("Scripts/python.exe" if IS_WIN else "bin/python"),
-             REFINED_PY,
-             Path.home() / "miniconda3" / "envs" / "tsumugi" / ("Scripts/python.exe" if IS_WIN else "bin/python"),
-             Path.home() / "anaconda3" / "envs" / "tsumugi" / ("Scripts/python.exe" if IS_WIN else "bin/python")]
-    for c in cands:
-        if c.is_file():
-            return str(c)
-    return None
+        py = env if Path(env).is_file() else None
+    else:
+        cands = [REFINED_ROOT / "tsumugi-venv" / ("Scripts/python.exe" if IS_WIN else "bin/python"),
+                 Path.home() / "sheetref" / "tsumugi-gpu" / ("Scripts/python.exe" if IS_WIN else "bin/python"),
+                 REFINED_PY,
+                 Path.home() / "miniconda3" / "envs" / "tsumugi" / ("Scripts/python.exe" if IS_WIN else "bin/python"),
+                 Path.home() / "anaconda3" / "envs" / "tsumugi" / ("Scripts/python.exe" if IS_WIN else "bin/python")]
+        py = next((str(p) for p in cands if p.is_file()), None)
+    c.update(key=key, at=now, py=py)
+    return py
 
 
 def _tifa_rocm_site(py: str) -> tuple[Path | None, str]:
@@ -2506,13 +2809,26 @@ def kana_generate(song: str, force: bool) -> dict:
             "text": lab.read_text(encoding="utf-8", errors="replace")[:40000] if lab.is_file() else ""}
 
 
+_CHORD_ROWS_LOCK = threading.Lock()
+_CHORD_ROWS_CACHE: dict = {}
+
+
 def chord_lab_rows(path: Path) -> list[str]:
     """`chord.lab` 里的有效和弦行：`N`（上游的 No Chord／无和弦标记）与坏行一律丢掉。
 
     空文件、只写着 N 的文件都返回 []——这两种都算「这首歌还没有和弦」，前端该问
     「要不要现场补跑 Tsumugi-Chords」，而不是把 N 当和弦名挂上谱面（`@chord("N")`）、
     或误以为已有和弦而把提示框吞掉。与 `chords_tsumugi.py` 的 `label != "N"` 同一口径。
-    """
+    按 (path, mtime_ns, size) 缓存：曲库列表每次刷新不必把几百份 chord.lab 重新读一遍。"""
+    try:
+        st = path.stat()
+        key = (str(path), st.st_mtime_ns, st.st_size)
+    except OSError:
+        return []
+    with _CHORD_ROWS_LOCK:
+        hit = _CHORD_ROWS_CACHE.get(key)
+    if hit is not None:
+        return hit
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
@@ -2525,6 +2841,10 @@ def chord_lab_rows(path: Path) -> list[str]:
         value = parts[2].strip()
         if value and value.upper() != "N":
             rows.append(line)
+    with _CHORD_ROWS_LOCK:
+        if len(_CHORD_ROWS_CACHE) >= 4096:
+            _CHORD_ROWS_CACHE.clear()
+        _CHORD_ROWS_CACHE[key] = rows
     return rows
 
 
@@ -2577,30 +2897,47 @@ def tsumugi_genres_python() -> str | None:
     return None
 
 
+_GENRES_CACHE_LOCK = threading.Lock()
+_GENRES_CACHE: dict = {}
+
+
 def genres_of(name: str, top: int = 12) -> list[dict]:
     """读 `<歌>/genres.json` 的题材标签（Tsumugi-Genres，137 路分数）。
 
     只给前端前 `top` 路（卡片只挂前两三个，曲谱页展开看前十二），按分数降序；
     文件缺失/损坏/旧版没有 genres 数组都按「还没识别」处理，不影响曲库列表。
-    """
+    按 (path, mtime_ns, size) 缓存解析结果。"""
     if not name:
         return []
     p = ROOT / name / "genres.json"
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        st = p.stat()
+        key = (str(p), st.st_mtime_ns, st.st_size)
+    except OSError:
         return []
-    out = []
-    for g in data.get("genres") or []:
+    with _GENRES_CACHE_LOCK:
+        hit = _GENRES_CACHE.get(key)
+    if hit is None:
         try:
-            label = str(g.get("name") or "").strip()
-            score = float(g.get("score") or 0.0)
-        except (AttributeError, TypeError, ValueError):
-            continue
-        if label:
-            out.append({"name": label, "score": round(score, 4)})
-    out.sort(key=lambda g: g["score"], reverse=True)
-    return out[:top]
+            data = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        out = []
+        for g in data.get("genres") or []:
+            try:
+                label = str(g.get("name") or "").strip()
+                score = float(g.get("score") or 0.0)
+            except (AttributeError, TypeError, ValueError):
+                continue
+            if label:
+                out.append({"name": label, "score": round(score, 4)})
+        out.sort(key=lambda g: g["score"], reverse=True)
+        hit = out
+        with _GENRES_CACHE_LOCK:
+            if len(_GENRES_CACHE) >= 4096:
+                _GENRES_CACHE.clear()
+            _GENRES_CACHE[key] = hit
+    return hit[:top]
 
 
 def genres_generate(song: str) -> dict:
@@ -3094,7 +3431,7 @@ def audio_due(lrc: str | None, updated: float, au: dict | None, src_ok: bool,
 
 
 def tifa_ready(name: str, sources: dict) -> tuple:
-    lrc = find_lrc(name)
+    lrc = find_lrc(name, sources)
     src = audio_source_of(sources, name.split("·")[0]) or audio_source_of(sources, name)
     return lrc, bool(src) and Path(src).is_file()
 
@@ -3307,28 +3644,49 @@ def scan_lyrics() -> dict:
         _l_scan["running"] = False
 
 
+_LRC_JA_LOCK = threading.Lock()
+_LRC_JA_CACHE: dict = {}
+
+
 def lrc_is_japanese(path: str) -> bool:
     """歌词里有没有假名——只用来决定「字→かな」这个按钮要不要出现。
-    .lrc 编码五花八门，按 UTF-8 → Shift-JIS → GB18030 依次试，任一解出假名就算日文。"""
+    .lrc 编码五花八门，按 UTF-8 → Shift-JIS → GB18030 依次试，任一解出假名就算日文。
+    按 (path, mtime_ns, size) 缓存：曲库列表每次刷新不用把 300 多份歌词重新读一遍。"""
+    try:
+        st = Path(path).stat()
+        key = (path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return False
+    with _LRC_JA_LOCK:
+        hit = _LRC_JA_CACHE.get(key)
+    if hit is not None:
+        return hit
     try:
         raw = Path(path).read_bytes()[:20000]
     except OSError:
         return False
+    result = False
     for enc in ("utf-8-sig", "shift_jis", "gb18030"):
         try:
             text = raw.decode(enc)
         except (UnicodeDecodeError, LookupError):
             continue
         if re.search(r"[ぁ-んァ-ヶ]", text):
-            return True
-    return False
+            result = True
+            break
+    with _LRC_JA_LOCK:
+        if len(_LRC_JA_CACHE) >= 4096:
+            _LRC_JA_CACHE.clear()
+        _LRC_JA_CACHE[key] = result
+    return result
 
 
-def lyrics_of(name: str, updated: float, sources: dict | None = None) -> dict:
+def lyrics_of(name: str, updated: float, sources: dict | None = None,
+              lrc_ctx: dict | None = None) -> dict:
     """卡片标记要的字段：有没有词、有没有节拍基准、体检数字、体检之后谱或词又没动过，
     外加音频裁判（.lrc 的戳 vs 录音）那一份。路径只在这里解析一次（find_lrc），
     不暴露绝对路径给浏览器。"""
-    lrc = find_lrc(name)
+    lrc = find_lrc(name, sources, ctx=lrc_ctx)
     out = {"lrc": Path(lrc).name if lrc else None,
            "downbeat": (ROOT / name / "downbeat.lab").is_file() if name else False,
            "kana": (ROOT / name / "kana.lab").is_file() if name else False,
@@ -3367,7 +3725,7 @@ def song_detail(name: str) -> dict | None:
     if ROOT.resolve() not in d.parents or not d.is_dir():
         return None
     sources = load_audio_sources()
-    info = song_summary(d, sources)
+    info = song_summary(d, sources, info_map=load_board().get("info", {}))
     if info is None:
         return None
     # 每个谱面组的 report.json（失败就忽略——各谱组都有 report）
@@ -3731,7 +4089,13 @@ FIXED_ROOTS_FILE = STATE_HOME / "allowed_roots.txt"
 # 落 RUNTIME_HOME；E3 之前的 score-browser/.port 只作只读回退（启动器读）。
 PORT_FILE = RUNTIME_HOME / ".port"
 LEGACY_PORT_FILE = HERE / ".port"
-RESTART_LOG = RUNTIME_HOME / "server.log"
+# 桌面壳会把自己的 server.log 放在这里，重启后的新进程沿用同一份日志，
+# 免得日志一半在壳的缓存目录、一半在 RUNTIME_HOME。
+RESTART_LOG = (
+    Path(os.environ["JIANPU_DESKTOP_LOG"]).expanduser()
+    if (os.environ.get("JIANPU_DESKTOP_LOG") or "").strip()
+    else RUNTIME_HOME / "server.log"
+)
 _FIXED_HEADER = "# 固定授权目录：每行一个路径，# 或 ; 开头是注释；本机不存在的行会被跳过。\n"
 _FIXED_LOCK = threading.Lock()
 
@@ -4084,34 +4448,34 @@ def _audio_runtime_roots() -> tuple[list[Path], list[Path]]:
     曲库列表 339 首就是几十秒（/api/songs 从半秒变五十多秒的真凶）。"""
     key = _audio_roots_key()
     with _ROOTS_LOCK:
-        if key is not None and _AUDIO_ROOTS_CACHE["key"] == key:
-            return _AUDIO_ROOTS_CACHE["files"], _AUDIO_ROOTS_CACHE["dirs"]
-    files: list[Path] = []
-    dirs: list[Path] = []
-    try:
-        m = load_audio_sources()
-    except Exception:
-        m = {}
-    for name in list(m.keys()):
-        src = audio_source_of(m, name)
-        if not src:
-            continue
-        p = Path(src).expanduser()
-        try:
-            # 登记项末分量是链接就不给文件根（只留父目录 containment），与逐次判定时的口径一致
-            if not p.is_symlink():
-                files.append(p.resolve(strict=False))
-        except (OSError, ValueError, RuntimeError):
-            pass
-        try:
-            dirs.append(p.parent.resolve(strict=False))
-        except (OSError, ValueError, RuntimeError):
-            pass
-    files = _dedup_paths(files)
-    dirs = _dedup_paths(dirs)
-    with _ROOTS_LOCK:
-        _AUDIO_ROOTS_CACHE.update(key=key, files=files, dirs=dirs)
-    return files, dirs
+        if not (key is not None and _AUDIO_ROOTS_CACHE["key"] == key):
+            # 整段重算都放在锁里：曲库列表用 4 个线程，如果只锁缓存检查，
+            # 冷启动时 4 个线程会同时把几百条登记路径各 resolve 一遍。
+            files: list[Path] = []
+            dirs: list[Path] = []
+            try:
+                m = load_audio_sources()
+            except Exception:
+                m = {}
+            for name in list(m.keys()):
+                src = audio_source_of(m, name)
+                if not src:
+                    continue
+                p = Path(src).expanduser()
+                try:
+                    # 登记项末分量是链接就不给文件根（只留父目录 containment），与逐次判定时的口径一致
+                    if not p.is_symlink():
+                        files.append(p.resolve(strict=False))
+                except (OSError, ValueError, RuntimeError):
+                    pass
+                try:
+                    dirs.append(p.parent.resolve(strict=False))
+                except (OSError, ValueError, RuntimeError):
+                    pass
+            files = _dedup_paths(files)
+            dirs = _dedup_paths(dirs)
+            _AUDIO_ROOTS_CACHE.update(key=key, files=files, dirs=dirs)
+        return _AUDIO_ROOTS_CACHE["files"], _AUDIO_ROOTS_CACHE["dirs"]
 
 
 def _dedup_paths(items: list[Path]) -> list[Path]:
@@ -4797,11 +5161,12 @@ SERVER = None  # __main__ 里赋值；重启时先关掉监听口再把新进程
 
 
 def _restart_self() -> None:
-    """换进程：POSIX 用 execv 原地换；Windows 另开一个控制台跑新进程。
+    """换进程：POSIX 用 execv 原地换；Windows 另起一个进程跑新进程。
 
     不能在请求线程里直接换：响应还没发完套接字就被换掉了。
     Windows 上不能 os.execv/Popen 后直接退出——从双击的 .cmd 启动时，
     旧进程一退控制台就关，挂在同一个控制台上的子进程会被一起杀掉。
+    （由桌面壳启动时没有控制台，改用 CREATE_NO_WINDOW，避免闪出黑框。）
     """
     time.sleep(0.4)
     argv = [sys.executable, str(HERE / "server.py")] + sys.argv[1:]
@@ -4827,10 +5192,16 @@ def _restart_self() -> None:
         print(f"[restart] server.log 另开失败（{e}），新进程沿用现有输出句柄",
               flush=True)
     try:
+        # 桌面壳没有控制台可继承，且浏览器启动器那种新控制台会在桌面上闪出
+        # 一个黑框；壳会通过 JIANPU_DESKTOP_SHELL=1 声明身份，改用无窗口启动。
+        if (os.environ.get("JIANPU_DESKTOP_SHELL") or "").strip() == "1" and hasattr(subprocess, "CREATE_NO_WINDOW"):
+            creationflags = subprocess.CREATE_NO_WINDOW
+        else:
+            creationflags = subprocess.CREATE_NEW_CONSOLE
         subprocess.Popen(argv, cwd=str(HERE), stdin=subprocess.DEVNULL,
                          stdout=log, stderr=subprocess.STDOUT if log else None,
                          env=dict(os.environ, SHEET2JP_RESTARTED="1"),
-                         creationflags=subprocess.CREATE_NEW_CONSOLE)
+                         creationflags=creationflags)
     except OSError as e:
         # 拉不起来就别退：老进程继续服务，比留一个空端口好
         print(f"[restart] 拉起失败，保留当前进程：{type(e).__name__}: {e}",
@@ -5012,9 +5383,17 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_next(path)
             return
         if path in ("/", "/index.html"):
+            # 默认使用新版工作台；保留旧地址的查询参数（歌曲 / 谱组 / 视图可直接带过去）
+            loc = "/next/" + (("?" + u.query) if u.query else "")
+            self._send(302, b"", "text/plain; charset=utf-8",
+                       {"Location": loc, "Cache-Control": "no-store"})
+            return
+        if path in ("/legacy", "/legacy/", "/legacy/index.html"):
+            # 旧界面仍保留独立入口；页面是单文件（CSS / JS 全内联），同样禁止缓存
             f = STATIC / "index.html"
-            # 页面是单文件（CSS / JS 全内联），改一个字符就整页换。原先不设缓存头，浏览器按
-            # 启发式缓存旧版，会出现「一台机器看到的是新的、另一台还是旧的」；这里一律禁止缓存。
+            if not f.is_file():
+                self._json({"error": "旧界面文件不存在"}, 404)
+                return
             self._send(200, f.read_bytes(), "text/html; charset=utf-8",
                        {"Cache-Control": "no-store"})
             return
@@ -5032,7 +5411,9 @@ class Handler(BaseHTTPRequestHandler):
                         "root": str(ROOT), "here": str(HERE)})
             return
         if path == "/api/songs":
-            songs = songs_index()
+            qs = parse_qs(u.query)
+            force = (qs.get("force") or [""])[0].lower() in ("1", "true", "yes")
+            songs = songs_index(force=force)
             self._json({"root": str(ROOT), "songs": songs, "board": load_board(),
                         "features": ["restart", "lyrics-scan", "audio-scan", "audio-song", "kana", "kana-off", "board", "lyric-lines", "lyric-fix", "open-lrc", "settings", "chords", "genres", "import-jp", "download", "export-batch", "recut"]})
             return
@@ -5398,6 +5779,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(settings_probe())
                 elif op == "probe-refined":
                     self._json(settings_probe_refined())
+                elif op == "probe-piano2jp":
+                    self._json(settings_probe_piano2jp())
                 else:
                     self._json(settings_apply(body))
                 return
@@ -5470,9 +5853,22 @@ class Handler(BaseHTTPRequestHandler):
                 if not audio.is_file():
                     self._json({"error": f"音频文件不存在：{audio}"}, 400)
                     return
+                if body.get("piano2hands"):
+                    cfg, err = piano2hands_config()
+                    if not cfg:
+                        self._json({"error": err}, 400)
+                        return
+                    out_dir = ROOT / _safe_stem(audio.stem)
+                    jid = _enqueue({
+                        "audio": str(audio), "kind": "piano2hands",
+                        "argv": _piano2hands_argv(str(audio), out_dir, cfg),
+                        "flags": [], "status": "queued", "out": str(out_dir),
+                    })
+                    self._json({"ok": True, "id": jid,
+                                "queued": sum(1 for j in JOBS if j["status"] == "queued")})
+                    return
                 flags = []
-                if body.get("staff"):
-                    flags.append("--jianpu-staff")
+                # 五线谱不再单独生成谱组（预览里实时切换）；旧前端若还传 staff 也忽略
                 # 启动器默认也是「只留主旋律」，所以取消勾选必须显式传 --chords，
                 # 否则两边默认叠加，网页上勾不勾都不出和弦
                 if body.get("melodyOnly", True):
@@ -5991,7 +6387,8 @@ class Handler(BaseHTTPRequestHandler):
                     self._json({"error": f"{type(e).__name__}: {e}"[:500]}, 500)
                 return
             if u.path == "/api/render":
-                # 改了 score.jp 不必重跑转写：按盘上的脚本重排这一组的 svg/png/pdf（+ 五线谱）
+                # 改了 score.jp 不必重跑转写：按盘上的脚本重排这一组的 svg/png/pdf
+                # （五线谱只在预览里实时渲染，不落独立谱组）
                 rel = body.get("path", "")
                 target = (ROOT / rel).resolve()
                 if ROOT.resolve() not in target.parents or not target.is_dir():
@@ -6005,7 +6402,6 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(render_group(target, [str(f) for f in formats],
                                             lyric=bool(body.get("lyrics")),
                                             lyric_voice=str(body.get("lyricVoice") or ""),
-                                            staff=bool(body.get("staff", True)),
                                             solfa=body.get("solfa") is True))
                 except Exception as e:
                     self._json({"error": f"{type(e).__name__}: {e}"[:500]}, 500)
@@ -6204,6 +6600,8 @@ if __name__ == "__main__":
     threading.Thread(target=scan_lyrics, daemon=True).start()
     # 源音频标签缓存同理：换机器/换音源后的第一次不拖慢首屏
     threading.Thread(target=warm_audio_tags, daemon=True).start()
+    # 曲库索引也在后台先扫一遍：首屏 /api/songs 直接读缓存
+    threading.Thread(target=warm_songs_index, daemon=True).start()
     try:
         SERVER = _open_server()
     except OSError as e:

@@ -47,6 +47,7 @@
  */
 import { compileScore, compilePlayback, ErrorDiagnostic, performanceTimeToSeconds } from "jpfun"
 import { pluginFunctions } from "./plugin.ts"
+import { layoutNodes } from "./jpfun-layout.ts"
 import { annotation, extendTokenEnd, isRubyCall, scanCallSites, sourceUsesSugar, type CallSite } from "./jpfun-sugar.ts"
 import { decodeLrc, lyricBounds, ornamentPickups, parseKanaLab, parseLrc, planSlots, pullSectionsToPickup, pickupSounding, renderLyricLine, type LyricLine } from "./lyrics_probe.ts"
 
@@ -274,7 +275,7 @@ export function applyOctaveShift(source: string, shift: number): {
   // 八度只移一半、连音弧两端的音高就对不上了（实测《星愿》+1 时 250.37s 被拆成两音）
   const nodes = [...(compiled as any).lowering.astToTemporal.values()].flat() as any[]
   for (const node of nodes) {
-    if (node.ast?.constructor?.name !== "NoteFunction" || !node.ast.sourceSpan) continue
+    if (node.ast?.constructor?.name !== "NoteNode" || !node.ast.sourceSpan) continue
     if (/^[089]$/.test(String(node.ast.name ?? ""))) continue
     const { start, end } = node.ast.sourceSpan
     const text = source.slice(start, end)
@@ -291,8 +292,8 @@ export function applyOctaveShift(source: string, shift: number): {
 
 /** 谱面的拍号（每小节拍数）；变拍号返回 0——等分小节会算错，宁可退回速度映射 */
 function meterQN(compiled: ReturnType<typeof compileScore>, source: string): number {
-  const meters = (compiled.layout.objects as any[])
-    .filter((o) => o.ast?.constructor?.name === "MeterFunction" && o.ast?.sourceSpan)
+  const meters = layoutNodes(compiled)
+    .filter((o) => o.ast?.constructor?.name === "MeterNode" && o.ast?.sourceSpan)
   if (meters.length > 1) return 0
   const text = meters.length
     ? source.slice(meters[0].ast.sourceSpan.start, meters[0].ast.sourceSpan.end) : ""
@@ -307,7 +308,7 @@ const isVocalName = (name: string) => /vocal|人声|主唱/i.test(name)
  * 和弦／段落标注写成 `@up({b2//@t2}, @text("Fm7"))`，音符在里面的花括号里。
  */
 function noteOf(ast: any): any {
-  if (ast?.constructor?.name === "NoteFunction") return ast
+  if (ast?.constructor?.name === "NoteNode") return ast
   for (const child of ast?.children ?? []) {
     const found = noteOf(child)
     if (found) return found
@@ -431,7 +432,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   }
 
   // ---- 谱面真正发槽的节点（判据与 CLI 一致：有 ports.lyric 才占槽） ----
-  const slotNodes = compiled.layout.objects.filter(
+  const slotNodes = layoutNodes(compiled).filter(
     (o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan,
   )
   if (slotNodes.length === 0) return fail("谱面上没有占歌词槽的音符")
@@ -471,8 +472,8 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   // 单声部不按「配词区间」裁：拍→秒的小节网格要从小节 1 数到最后一个音之后，
   // 末尾的静音小节（最后一个字之后）也是 lab 里的小节（《四季折の羽》最后一个
   // `@rest(4)` 空小节就在最后一个槽之后，裁掉它 232 条线永远对不上 lab 235）。
-  let barEnds = compiled.layout.objects
-    .filter((o: any) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan
+  let barEnds = layoutNodes(compiled)
+    .filter((o: any) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan
       && (target ? inBlock(o.ast.sourceSpan.start, target) : true))
     .map((o: any) => beatOf(o.t))
     .filter((v: number) => Number.isFinite(v))
@@ -501,8 +502,8 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   // （实测《星愿》57 对 76）。还原后仍对不上就不假装对齐。
   let expandedRests = false
   if (labRaw && !fitsLab(barEnds, labRaw.length)) {
-    const meters = (compiled.layout.objects as any[])
-      .filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t)))
+    const meters = layoutNodes(compiled)
+      .filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t)))
       .map((o) => ({ at: beatOf(o.t), qn: (Number(o.ast.numerator) * 4) / Number(o.ast.denominator) }))
       .filter((m) => m.qn > 0)
       .sort((a, b) => a.at - b.at)
@@ -527,7 +528,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
       expandedRests = true
     } else {
       const qn = meterQN(compiled, source)
-      const total = Math.max(0, ...(compiled.layout.objects as any[]).map((o) => {
+      const total = Math.max(0, ...layoutNodes(compiled).map((o) => {
         const t = beatOf(o.t), d = beatOf(o.T)
         return Number.isFinite(t) && Number.isFinite(d) ? t + d : 0
       }))
@@ -575,7 +576,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
   const inTieArc = (beat: number) => tieArcs.some((arc) => beat > arc.from + 1e-9 && beat <= arc.to + 1e-9)
   const tieHeadBeats = new Set(tieArcs.map((arc) => arc.from))
   for (const beat of tieHeadBeats) if (inTieArc(beat)) tieHeadBeats.delete(beat)
-  const tempoSec = (beat: number): number => performanceTimeToSeconds(plan.events as any, beat)
+  const tempoSec = (beat: number): number => performanceTimeToSeconds(plan.tempoMap as any, beat)
   // downbeat.lab 的行数等于小节数或小节数+1 都能对上；再多就说明谱面被增删过小节
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null
   const secPerBeat = (beat: number): number => {
@@ -783,7 +784,7 @@ export function attachLyrics(input: WebLyricInput): WebLyricResult {
     return fail(`注入歌词后谱面报错（${String(hardErrors[0].message ?? "").slice(0, 120)}），已保持原样`)
   }
   // 多声部只该数目标声部那几个槽：注入后偏移整体后移，先靠插入表映射回原文坐标再判归属
-  const slotsAfter = checked.layout.objects.filter((o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
+  const slotsAfter = layoutNodes(checked).filter((o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
     && (!target || inBlock(fromAugmented(o.ast.sourceSpan.start, insertions), target))).length
 
   const report: WebLyricReport = {

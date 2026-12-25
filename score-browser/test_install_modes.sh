@@ -72,6 +72,7 @@ new_repo() {
   mkdir -p "$d/score-browser" "$d/sheet2jp" "$d/audio"
   cp "$ROOT/install.sh" "$d/install.sh"
   : > "$d/score-browser/server.py"
+  cp "$ROOT/score-browser/piano2jp_config.py" "$d/score-browser/piano2jp_config.py"
   echo '{"name":"sheet2jp"}' > "$d/sheet2jp/package.json"
   chmod +x "$d/install.sh"
 }
@@ -86,6 +87,7 @@ for _v in SHEET2JP_AI_ROOT SHEETSAGE2_OUT_ROOT \
           JIANPU_DATA_HOME JIANPU_CONFIG_HOME JIANPU_STATE_HOME JIANPU_RUNTIME_HOME JIANPU_MODELS_HOME JIANPU_CACHE_HOME \
           REFINED_ROOT REFINED_PKG REFINED_PY REFINED_MODEL REFINED_GPU_PY REFINED_ENV \
           TSUMUGI_PY TSUMUGI_GENRES_PY TSUMUGI_GENRES_MODEL TIFA_PY TIFA_MODEL \
+          PIANO2JP_PY PIANO2JP_PM2S_REPO PM2S_REPO PIANO2JP_DEVICE \
           JP_ALLOWED_ROOTS; do
   SCRUB_OPTS+=( -u "$_v" )
 done
@@ -189,6 +191,32 @@ run "$TMP/r8" -- --print-paths
 has "$TMP/AI3" "$OUT" && ok "读到 local-env.sh" || bad "未读 local-env：$OUT"
 run "$TMP/r8" "SHEET2JP_AI_ROOT=$TMP/AI4" -- --print-paths
 has "$TMP/AI4" "$OUT" && ok "外部 env 覆盖 local-env" || bad "local-env 反覆盖了外部 env"
+
+echo "== T9 --print-paths 显示纯钢琴环境（环境变量，不写盘）"
+new_repo "$TMP/r9"
+run "$TMP/r9" "PIANO2JP_PY=$TMP/p2j-py" "PIANO2JP_PM2S_REPO=$TMP/p2j-pm" -- --print-paths
+has "$TMP/p2j-py" "$OUT" && has "纯钢琴 Python" "$OUT" && ok "显示 PIANO2JP_PY" || bad "未显示纯钢琴 Python：$OUT"
+has "$TMP/p2j-pm" "$OUT" && has "纯钢琴 PM2S" "$OUT" && ok "显示 PIANO2JP_PM2S_REPO" || bad "未显示纯钢琴 PM2S：$OUT"
+[ ! -e "$TMP/home/.local/share/jianpu-craft/.settings.json" ] \
+  && ok "--print-paths 不写设置文件" || bad "--print-paths 误写设置文件"
+
+echo "== T10 --piano2jp-py / --piano2jp-pm2s：校验并写入设置文件"
+new_repo "$TMP/r10"
+printf '#!/bin/sh\nexit 0\n' > "$TMP/r10/fake-python"; chmod +x "$TMP/r10/fake-python"
+mkdir -p "$TMP/r10/PM2S/pm2s"
+run "$TMP/r10" -- --web-deps-only --piano2jp-py "$TMP/r10/fake-python" --piano2jp-pm2s "$TMP/r10/PM2S"
+has "--save-settings" "$CMDLOG" && ok "调用设置写入" || bad "未调用设置写入：$CMDLOG"
+has "$TMP/home/.local/share/jianpu-craft/.settings.json" "$CMDLOG" \
+  && ok "写入数据根 .settings.json" || bad "设置文件路径不对：$CMDLOG"
+has "$TMP/r10/fake-python" "$CMDLOG" && has "$TMP/r10/PM2S" "$CMDLOG" \
+  && ok "传入解释器与 PM2S 路径" || bad "未传入两个路径：$CMDLOG"
+has "已写入设置文件" "$OUT" && ok "输出写入提示" || bad "缺少写入提示：$OUT"
+
+echo "== T11 显式参数无效时失败且不写设置"
+run "$TMP/r10" -- --web-deps-only --piano2jp-py "$TMP/r10/no-such-python"
+[ "$RC" != 0 ] && ok "无效解释器返回非 0" || bad "无效解释器未失败"
+has "不存在" "$OUT" && ok "给出原因" || bad "缺少错误原因：$OUT"
+hasnt "--save-settings" "$CMDLOG" && ok "未写设置文件" || bad "无效参数仍调用写入"
 
 echo
 printf '通过 %d 项，失败 %d 项\n' "$PASS" "$FAIL"

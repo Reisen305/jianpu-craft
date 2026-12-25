@@ -20,9 +20,12 @@
   let tifaRocm = $state(false);
   let rocmSite = $state('');
   let transcribeGpu = $state(false);
+  let pianoPy = $state('');
+  let pianoPm2sRepo = $state('');
   let saving = $state(false);
   let probing = $state(false);
   let probingTr = $state(false);
+  let probingPiano = $state(false);
   let message = $state('');
   let messageKind = $state<'' | 'ok' | 'err'>('');
   let resetConfirm = $state(false);
@@ -30,6 +33,7 @@
   let restarting = $state(false);
   let probeRocm = $state<SettingsState | null>(null);
   let probeTr = $state<SettingsState | null>(null);
+  let probePiano = $state<SettingsState | null>(null);
   let picked = $state<PickedRootsResponse | null>(null);
   let pickedLoading = $state(false);
   let pickedError = $state('');
@@ -59,6 +63,7 @@
     if (value === 'settings') return '设置文件';
     if (value === 'env') return '环境变量';
     if (value === 'auto') return '自动探测';
+    if (value === 'unset') return '未配置';
     return textOf(value);
   }
 
@@ -88,6 +93,11 @@
           : '';
     transcribeGpu =
       'transcribe_gpu' in saved ? Boolean(saved.transcribe_gpu) : Boolean(eff.transcribe_gpu);
+    // 只回填设置文件里显式保存的值；环境变量 / 自动探测只作为「当前生效」提示，
+    // 避免保存其它设置项时把临时探测到的路径误写进设置文件。
+    pianoPy = typeof saved.piano2jp_py === 'string' ? saved.piano2jp_py : '';
+    pianoPm2sRepo =
+      typeof saved.piano2jp_pm2s_repo === 'string' ? saved.piano2jp_pm2s_repo : '';
   }
 
   function setMessage(text: string, kind: '' | 'ok' | 'err' = ''): void {
@@ -186,6 +196,8 @@
         tifa_rocm: tifaRocm,
         tifa_rocm_site: rocmSite.trim(),
         transcribe_gpu: transcribeGpu,
+        piano2jp_py: pianoPy.trim(),
+        piano2jp_pm2s_repo: pianoPm2sRepo.trim(),
       });
       if (view.ok === false || view.error) {
         setMessage(view.error || '保存失败', 'err');
@@ -216,6 +228,7 @@
       resetConfirm = false;
       probeRocm = null;
       probeTr = null;
+      probePiano = null;
       setMessage('已清掉设置文件里的值，回到环境变量默认', 'ok');
     } catch (e) {
       setMessage(errorMessage(e), 'err');
@@ -267,6 +280,29 @@
       setMessage(errorMessage(e), 'err');
     } finally {
       probingTr = false;
+    }
+  }
+
+  async function probePiano2jp(): Promise<void> {
+    if (probingPiano || probing || probingTr) return;
+    probingPiano = true;
+    setMessage('');
+    probePiano = null;
+    try {
+      const saved = await saveSettings('');
+      if (!saved) return;
+      setMessage('检测纯钢琴环境中…（只检查解释器和模块，约几秒）');
+      const res = await requestSettings({ op: 'probe-piano2jp' });
+      probePiano = res;
+      if (res.ok === false || res.error) {
+        setMessage(res.error || '检测失败', 'err');
+      } else {
+        setMessage('检测通过：纯钢琴双手谱环境可用', 'ok');
+      }
+    } catch (e) {
+      setMessage(errorMessage(e), 'err');
+    } finally {
+      probingPiano = false;
     }
   }
 
@@ -336,6 +372,15 @@
       </div>
     </div>
   {:else if data}
+    <div class="settings-card">
+      <h2>界面</h2>
+      <p class="settings-desc">新版工作台现在是默认界面，根路径会自动进入新版；旧界面仍保留在独立入口，原有功能可以继续使用。</p>
+      <div class="settings-actions">
+        <a class="btn btn-primary" href="/next/">打开新版界面</a>
+        <a class="btn btn-secondary" href="/legacy/">打开旧版界面</a>
+      </div>
+    </div>
+
     <div class="settings-card">
       <h2>音频裁判 GPU（TIFA ROCm）</h2>
       <p class="settings-desc">把 TIFA 的 CPU 轮子接到本机 ROCm torch 上，Linux + AMD 显卡用；Windows 或 NVIDIA 卡保持关闭。改完对下一次音频裁判生效。</p>
@@ -410,6 +455,64 @@
             {#if probeTr.probe.device}<span>{textOf(probeTr.probe.device)}</span>{/if}
             {#if probeTr.probe.hip}<span>HIP {textOf(probeTr.probe.hip)}</span>{/if}
             {#if probeTr.probe.py}<code>{textOf(probeTr.probe.py)}</code>{/if}
+          </div>
+        {/if}
+      {/if}
+    </div>
+
+    <div class="settings-card">
+      <h2>纯钢琴双手谱环境（可选）</h2>
+      <p class="settings-desc">用于网页转写弹窗里的「纯钢琴双手谱」。填写已安装 Transkun V2 的 Python 解释器和包含 <code>pm2s/</code> 的 PM2S 仓库；留空则按环境变量 <code>PIANO2JP_PY</code> / <code>PIANO2JP_PM2S_REPO</code> 或自动探测。改完对下一次转写生效。</p>
+      <label class="settings-field">
+        <span>Python 解释器（PIANO2JP_PY）</span>
+        <input
+          type="text"
+          spellcheck="false"
+          placeholder="例如 /path/to/piano-transkun-pm2s/.venv/bin/python；留空自动探测"
+          bind:value={pianoPy}
+          disabled={saving || probingPiano}
+        />
+        <span class="settings-source">当前生效：{textOf(effective.piano2jp_py)} · 来源：{sourceLabel(effective.piano2jp_py_source)}</span>
+        {#if effective.piano2jp_py_error}<span class="settings-source probe-bad">{textOf(effective.piano2jp_py_error)}</span>{/if}
+      </label>
+      <label class="settings-field">
+        <span>PM2S 仓库（PIANO2JP_PM2S_REPO）</span>
+        <input
+          type="text"
+          spellcheck="false"
+          placeholder="包含 pm2s/ 的目录；留空自动在解释器旁查找"
+          bind:value={pianoPm2sRepo}
+          disabled={saving || probingPiano}
+        />
+        <span class="settings-source">当前生效：{textOf(effective.piano2jp_pm2s_repo)} · 来源：{sourceLabel(effective.piano2jp_pm2s_repo_source)}</span>
+        {#if effective.piano2jp_pm2s_repo_error}<span class="settings-source probe-bad">{textOf(effective.piano2jp_pm2s_repo_error)}</span>{/if}
+      </label>
+      <div class="settings-kv">
+        <span>转写设备</span>
+        <code>{textOf(env.envPiano2jpDevice)}</code>
+      </div>
+      <div class="settings-actions">
+        <button class="btn btn-primary" type="button" disabled={saving || probingPiano} onclick={() => void saveSettings('纯钢琴双手谱环境已保存，对下一次转写生效')}>
+          {saving ? '保存中…' : '保存纯钢琴环境'}
+        </button>
+        <button class="btn btn-secondary" type="button" disabled={saving || probing || probingTr || probingPiano} onclick={() => void probePiano2jp()}>
+          {probingPiano ? '检测中…' : '检测纯钢琴环境'}
+        </button>
+      </div>
+      {#if probePiano}
+        {#if probePiano.ok === false && probePiano.error}
+          <div class="settings-probe is-error">
+            <span>{probePiano.error}</span>
+            {#if probePiano.py}<code>{probePiano.py}</code>{/if}
+          </div>
+        {:else if probePiano.probe}
+          <div class="settings-probe">
+            <span>环境可用 · 设备 {textOf(probePiano.probe.device)}</span>
+            {#if probePiano.probe.modules}
+              <span>transkun {probePiano.probe.modules.transkun ? '可用' : '缺失'}</span>
+            {/if}
+            <code>{textOf(probePiano.probe.py)}</code>
+            <code>{textOf(probePiano.probe.pm2sRepo)}</code>
           </div>
         {/if}
       {/if}
@@ -576,6 +679,8 @@
       <div class="settings-kv"><span>ROCm 叠加层</span><code>{textOf(env.rocmOverlay)}</code></div>
       <div class="settings-kv"><span>转写 GPU 解释器</span><code>{textOf(env.transcribeGpuPy)}</code></div>
       <div class="settings-kv"><span>Refined 设备</span><code>{textOf(env.envRefinedDevice)}</code></div>
+      <div class="settings-kv"><span>纯钢琴 Python</span><code>{textOf(env.piano2jpPy)}</code></div>
+      <div class="settings-kv"><span>纯钢琴 PM2S 仓库</span><code>{textOf(env.piano2jpPm2sRepo)}</code></div>
       <div class="settings-kv"><span>状态目录</span><code>{textOf(env.stateHome)}</code></div>
       <div class="settings-kv"><span>运行时目录</span><code>{textOf(env.runtimeHome)}</code></div>
       <div class="settings-kv"><span>数据目录</span><code>{textOf(env.dataHome)}</code></div>

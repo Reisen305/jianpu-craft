@@ -38,6 +38,7 @@
   let allVoices = $state(false);
   let stems = $state(false);
   let stemsDevice = $state<'auto' | 'gpu' | 'cpu'>('auto');
+  let piano2hands = $state(false);
 
   let busy = $state(false);
   let hint = $state('');
@@ -75,9 +76,13 @@
   const activeJobs = $derived(
     jobs.filter((j) => j.status === 'running' || j.status === 'queued' || j.status === 'interrupted'),
   );
-  const endedJobs = $derived(
-    jobs.filter((j) => j.status !== 'running' && j.status !== 'queued' && j.status !== 'interrupted'),
-  );
+  const endedJobs = $derived.by(() => {
+    const ended = jobs.filter(
+      (j) => j.status !== 'running' && j.status !== 'queued' && j.status !== 'interrupted',
+    );
+    // 队列 id 递增，历史记录按最新完成的排在最上面
+    return ended.sort((a, b) => b.id - a.id);
+  });
   const latestDoneJob = $derived(jobs.length ? ([...jobs].reverse().find((j) => j.status === 'done') ?? null) : null);
   const canDismiss = $derived(!busy && !nativeBusy && !uploadBusy);
 
@@ -344,6 +349,7 @@
         allVoices,
         stems,
         stemsDevice: stems ? stemsDevice : 'auto',
+        piano2hands,
       });
       if (destroyed) return;
       if (res.ok === false || res.error || res.id == null) {
@@ -387,28 +393,56 @@
   function jobLabel(job: TranscribeJob): string {
     const name = basename(job.audio);
     const isStem = job.kind === 'stems';
+    const isPiano = job.kind === 'piano2hands';
     switch (job.status) {
       case 'running':
-        return `⏳ ${isStem ? '分stem双声部中' : '转写中'}：${name}${
+        return `⏳ ${
+          isPiano ? '纯钢琴双手谱生成中' : isStem ? '分stem双声部中' : '转写中'
+        }：${name}${
           (job.attempts ?? 0) > 1 ? `（第 ${job.attempts} 次，中断后续跑）` : ''
         }`;
       case 'queued':
-        return `⋯ 排队中：${name}${isStem ? '（分stem）' : ''}`;
+        return `⋯ 排队中：${name}${
+          isPiano ? '（纯钢琴双手谱）' : isStem ? '（分stem）' : ''
+        }`;
       case 'interrupted':
         return `↻ 已中断：${name}（下次启动自动重排）`;
       case 'done':
-        return `✅ 完成：${name}${job.out ? ` → ${basename(job.out)}` : ''}`;
+        return `✅ 完成${isPiano ? '（纯钢琴双手谱）' : ''}：${name}${job.out ? ` → ${basename(job.out)}` : ''}`;
       case 'cancelled':
-        return `⊘ 已取消：${name}`;
+        return `⊘ 已取消：${name}${isPiano ? '（纯钢琴双手谱）' : ''}`;
       case 'failed':
-        return `✗ 失败${job.rc != null ? `（退出码 ${job.rc}）` : ''}：${name}`;
+        return `✗ 失败${isPiano ? '（纯钢琴双手谱）' : ''}${job.rc != null ? `（退出码 ${job.rc}）` : ''}：${name}`;
       default:
         return `${name}（${job.status}）`;
     }
   }
 
+  function jobElapsed(job: TranscribeJob): string {
+    const { started, finished } = job;
+    if (started == null || finished == null || !Number.isFinite(started) || !Number.isFinite(finished)) {
+      return '';
+    }
+    const total = Math.max(0, Math.round(finished - started));
+    if (total < 1) return '用时不到 1 秒';
+    if (total < 60) return `用时 ${total} 秒`;
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    if (minutes < 60) {
+      return seconds ? `用时 ${minutes} 分 ${seconds} 秒` : `用时 ${minutes} 分钟`;
+    }
+    const hours = Math.floor(minutes / 60);
+    const restMinutes = minutes % 60;
+    return restMinutes ? `用时 ${hours} 小时 ${restMinutes} 分` : `用时 ${hours} 小时`;
+  }
+
+  function doneOutDir(job: TranscribeJob): string {
+    // 旧日志里块边界可能把 [HH:MM:SS] 行戳插到路径末尾，显示/打开前兜底清理。
+    return (job.out || '').trim().replace(/(?:\s*\[\d{1,2}:\d{2}:\d{2}\])+\s*$/, '');
+  }
+
   function openDone(job: TranscribeJob): void {
-    const name = basename(job.out || '');
+    const name = basename(doneOutDir(job));
     if (!name) return;
     close();
     onOpenSong?.(name);
@@ -488,6 +522,7 @@
         allVoices = false;
         stems = false;
         stemsDevice = 'auto';
+        piano2hands = false;
         try {
           audioInput = localStorage.getItem('trLastAudio') || '';
         } catch {
@@ -522,6 +557,37 @@
       ondragleave={onDragLeave}
       ondrop={onDrop}
     >
+      {#snippet historyBlock()}
+        {#if endedJobs.length > 0}
+          <div class="transcribe-history">
+            <button class="link-btn" type="button" onclick={() => (showHistory = !showHistory)}>
+              {showHistory ? '▾' : '▸'} 历史记录 {endedJobs.length} 条（完成 / 失败 / 取消）
+            </button>
+            {#if showHistory}
+              <div class="transcribe-history-list">
+                {#each endedJobs as job (job.id)}
+                  <div class="transcribe-job">
+                    <div class="transcribe-job-main">
+                      <span
+                        class="transcribe-job-text"
+                        class:is-err={job.status === 'failed' || job.status === 'interrupted'}
+                        class:is-ok={job.status === 'done'}
+                      >{jobLabel(job)}</span>
+                      {#if jobElapsed(job)}
+                        <span class="transcribe-job-elapsed">{jobElapsed(job)}</span>
+                      {/if}
+                    </div>
+                    {#if job.reason}
+                      <div class="transcribe-job-why">{job.reason}</div>
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            {/if}
+          </div>
+        {/if}
+      {/snippet}
+
       <div class="import-head">
         <div>
           <div class="import-title" id="transcribe-title">🎵 转写新歌</div>
@@ -658,44 +724,65 @@
         {/if}
 
         <div class="transcribe-options">
-          <label class="transcribe-opt">
-            <span>八度</span>
-            <select bind:value={octave} disabled={busy || uploadBusy}>
-              <option value="auto">自动</option>
-              <option value="0">0</option>
-              <option value="-1">-1</option>
-              <option value="1">+1</option>
-            </select>
-          </label>
-          <label class="transcribe-check">
-            <input type="checkbox" bind:checked={melodyOnly} disabled={busy || uploadBusy} />
-            只留主旋律（无和弦）
-          </label>
-          <label class="transcribe-check">
-            <input type="checkbox" bind:checked={allVoices} disabled={busy || uploadBusy} />
-            两个声部都出
-          </label>
           <label
             class="transcribe-check"
-            title="正常跑完单声部谱之后，再用 demucs 把人声 / 伴奏剥开、各转一遍，另出一份「歌名·stem双声部」。"
+            title="只跑纯钢琴双手谱：先取结构标签，再用 Transkun V2 + PM2S 同时生成两份「固定调简谱·钢琴双手」（无速度曲线，排前）和「固定调简谱·钢琴双手·速度曲线」（按实际演奏速度回放），不排默认单旋律谱。"
           >
-            <input type="checkbox" bind:checked={stems} disabled={busy || uploadBusy} />
-            追加分stem双声部
+            <input
+              type="checkbox"
+              bind:checked={piano2hands}
+              disabled={busy || uploadBusy}
+              onchange={(e) => {
+                if ((e.currentTarget as HTMLInputElement).checked) {
+                  stems = false;
+                  allVoices = false;
+                }
+              }}
+            />
+            纯钢琴双手谱
           </label>
-          {#if stems}
+          {#if !piano2hands}
             <label class="transcribe-opt">
-              <span>分离设备</span>
-              <select bind:value={stemsDevice} disabled={busy || uploadBusy}>
+              <span>八度</span>
+              <select bind:value={octave} disabled={busy || uploadBusy}>
                 <option value="auto">自动</option>
-                <option value="gpu">GPU</option>
-                <option value="cpu">CPU</option>
+                <option value="0">0</option>
+                <option value="-1">-1</option>
+                <option value="1">+1</option>
               </select>
             </label>
+            <label class="transcribe-check">
+              <input type="checkbox" bind:checked={melodyOnly} disabled={busy || uploadBusy} />
+              只留主旋律（无和弦）
+            </label>
+            <label class="transcribe-check">
+              <input type="checkbox" bind:checked={allVoices} disabled={busy || uploadBusy} />
+              两个声部都出
+            </label>
+            <label
+              class="transcribe-check"
+              title="正常跑完单声部谱之后，再用 demucs 把人声 / 伴奏剥开、各转一遍，另出一份「歌名·stem双声部」。"
+            >
+              <input type="checkbox" bind:checked={stems} disabled={busy || uploadBusy} />
+              追加分stem双声部
+            </label>
+            {#if stems}
+              <label class="transcribe-opt">
+                <span>分离设备</span>
+                <select bind:value={stemsDevice} disabled={busy || uploadBusy}>
+                  <option value="auto">自动</option>
+                  <option value="gpu">GPU</option>
+                  <option value="cpu">CPU</option>
+                </select>
+              </label>
+            {/if}
           {/if}
         </div>
 
         <div class="transcribe-device">
-          {#if gpuKnown}
+          {#if piano2hands}
+            纯钢琴双手谱：结构标签 → Transkun V2 → PM2S 双手谱两份（无速度曲线 / 速度曲线，不排默认单旋律谱）
+          {:else if gpuKnown}
             {#if gpuOn}
               转写设备：<b>GPU（ROCm）</b> · 可在设置页关闭
             {:else}
@@ -732,6 +819,10 @@
             aria-live="polite"
           >{hint}</div>
         {/if}
+
+        <div class="transcribe-form-history">
+          {@render historyBlock()}
+        </div>
       {:else}
         <div class="transcribe-progress">
           {#if statusError}
@@ -767,31 +858,7 @@
               <div class="transcribe-empty">现在没有跑着或排队中的任务</div>
             {/if}
 
-            {#if endedJobs.length > 0}
-              <div class="transcribe-history">
-                <button class="link-btn" type="button" onclick={() => (showHistory = !showHistory)}>
-                  {showHistory ? '▾' : '▸'} 历史记录 {endedJobs.length} 条（完成 / 失败 / 取消）
-                </button>
-                {#if showHistory}
-                  <div class="transcribe-history-list">
-                    {#each endedJobs as job (job.id)}
-                      <div class="transcribe-job">
-                        <div class="transcribe-job-main">
-                          <span
-                            class="transcribe-job-text"
-                            class:is-err={job.status === 'failed' || job.status === 'interrupted'}
-                            class:is-ok={job.status === 'done'}
-                          >{jobLabel(job)}</span>
-                        </div>
-                        {#if job.reason}
-                          <div class="transcribe-job-why">{job.reason}</div>
-                        {/if}
-                      </div>
-                    {/each}
-                  </div>
-                {/if}
-              </div>
-            {/if}
+            {@render historyBlock()}
           </div>
 
           {#if status?.awake?.on}
@@ -807,7 +874,7 @@
           {#if latestDoneJob?.out}
             <div class="import-actions">
               <button class="btn btn-primary" type="button" onclick={() => openDone(latestDoneJob)}>
-                打开 {basename(latestDoneJob.out)} ▶
+                打开 {basename(doneOutDir(latestDoneJob))} ▶
               </button>
             </div>
           {/if}

@@ -102,12 +102,25 @@ const rewritePageHeight = (line, height) => {
 // 五线谱 map 的 sp 折回编辑器原文坐标（见 staffOnly 处的说明）。
 // 编造 ABC 时用的是「改写过」的副本：钩上/摘掉和弦、手动八度偏移都会移动字符位置，
 // 而正文播放事件的 sp 已经过同一张改写表折回原文——两边不折在一起，网页按 sp 配对就配不上。
-const foldStaff = (staff, backToEditor) => {
-  if (!staff?.map?.length || !backToEditor) return staff;
-  return {
-    ...staff,
-    map: staff.map.map((m) => ({ ...m, sp: [backToEditor(m.sp[0]), backToEditor(m.sp[1])] })),
+const foldStaff = (staff, backToEditor, insertions = []) => {
+  if (!staff || !backToEditor) return staff;
+  const fold = (sp, withLyric) => {
+    let a = sp[0];
+    let b = sp[1];
+    if (withLyric && insertions.length > 0 && weblyric) {
+      a = weblyric.fromAugmented(a, insertions);
+      b = weblyric.fromAugmented(b, insertions);
+    }
+    return [backToEditor(a), backToEditor(b)];
   };
+  let out = staff;
+  if (staff.map?.length) {
+    out = { ...out, map: staff.map.map((m) => ({ ...m, sp: fold(m.sp, false) })) };
+  }
+  if (staff.boxes?.length) {
+    out = { ...out, boxes: staff.boxes.map((b) => ({ ...b, sp: fold(b.sp, true) })) };
+  }
+  return out;
 };
 
 // --octave N：网页端「手动八度偏移」，只作用于这次编译的副本
@@ -286,9 +299,12 @@ process.stdin.on("end", () => {
         return weblyric && o.edits.length > 0 ? weblyric.fromEdited(c, o.edits) : c;
       };
       const lyric = runLyric(scripted);
+      const staff = webstaff.staffFromJp(scripted, "", lyric && lyric.ok ? lyric.words : [], runKeys(), {
+        renderSource: lyric && lyric.ok ? lyric.source : scripted,
+        renderInsertions: lyric && lyric.ok ? lyric.insertions : [],
+      });
       console.log(JSON.stringify({
-        staff: foldStaff(webstaff.staffFromJp(scripted, "", lyric && lyric.ok ? lyric.words : [], runKeys()),
-          backToEditor),
+        staff: foldStaff(staff, backToEditor, lyric && lyric.ok ? lyric.insertions : []),
       }));
       return;
     }
@@ -408,7 +424,7 @@ process.stdin.on("end", () => {
       return NaN;
     };
     // 统一复用引擎的时间积分，覆盖普通 tempo、tempo-ramp 渐变与其他状态缩放
-    const toSec = (beat) => performanceTimeToSeconds(plan.events, beat);
+    const toSec = (beat) => performanceTimeToSeconds(plan.tempoMap, beat);
 
     const pageList = res.layout.pages.map((p) => ({ y: p.bounds.y, h: p.bounds.h }));
     const pageOf = (b) => {
@@ -430,8 +446,8 @@ process.stdin.on("end", () => {
     };
     // 每行的整行竖向占用（供外部查看 / 行级定位使用；播放高亮改用音符局部盒子）
     const lineBands = new Map(); // `${pg}:${line}` → { pg, line, y, h }
-    for (const o of res.layout.objects) {
-      const b = o.box;
+    for (const host of res.layout.hosts) {
+      const o = host.node, b = host.box;
       if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y) || !(b.w > 0) || !(b.h > 0)) continue;
       const pg = pageOf(b), line = lineOfNode(o);
       const k = `${pg}:${line}`;
@@ -442,8 +458,10 @@ process.stdin.on("end", () => {
       lineBands.set(k, band);
     }
     const items = [];
-    for (const o of res.layout.objects) {
-      const sp = o.ast?.sourceSpan, b = o.box;
+    const lyricBoxes = [];
+    for (const host of res.layout.hosts) {
+      const o = host.node, b = host.box;
+      const sp = o.ast?.sourceSpan;
       if (!sp || !b || !Number.isFinite(b.x) || !Number.isFinite(b.y) || !(b.w > 0) || !(b.h > 0)) continue;
       const pg = pageOf(b);
       const line = lineOfNode(o);
@@ -476,8 +494,9 @@ process.stdin.on("end", () => {
     // 未固化时 `L:` 是我们注入的，mapBack 把它折回插入点（e===s）→ 整批丢弃：
     // 只有编辑器里真有这条 `L:`（固化态）才给脚本选区。
     if (weblyric?.lyricSlotSpans) {
-      // region 上的唱词：0.9.0 之前是 `text`，上游改成富文本 `runs`（样式标记只进 runs，拼回来才是那个字）
-      const regionText = (r) => (typeof r?.text === "string" ? r.text : (r?.runs ?? []).map((x) => x.text).join(""));
+      // jpfun 2.0 的 layout.attachments 只保留几何（regions 不再带 text/runs），改用 region.sourceSpan
+      // 与本行槽的绝对区间逐个对齐，校验力度不变：数量相同且每块几何落在对应槽的区间内才收。
+      // （0.9.0 之前 region 带 text，上游改成富文本 runs；2.0 连 text/runs 都移出公开布局结果。）
       let at = 0;
       const lines = [];
       for (const line of raw.split("\n")) {
@@ -494,10 +513,15 @@ process.stdin.on("end", () => {
       }
       const atts = (res.layout.attachments ?? []).filter((a) => {
         const r = a?.regions ?? [];
-        return r.length > 1 && r.some((x) => regionText(x) !== "");
+        // 2.0 起布局结果只留实际出字的 region（空槽不产 region），不再带可判空的文本字段；
+        // 沿用原来的「至少两个 region」过滤，避免把只有歌词行名称的附件当成正文。
+        return r.length > 1;
       });
       const matched = (regions, slots) =>
-        regions.length === slots.length && regions.every((r, i) => regionText(r) === slots[i].text);
+        regions.length === slots.length && regions.every((r, i) => {
+          const sp = r?.sourceSpan, slot = slots[i];
+          return !!(sp && slot && sp.start >= slot.s && sp.end <= slot.e);
+        });
       const pairs = [];
       for (const L of lines) {
         const a = atts.find((x) => L.ends.includes(x?.sourceSpan?.end));
@@ -511,12 +535,16 @@ process.stdin.on("end", () => {
         for (let i = 0; i < slots.length; i += 1) {
           const t = slots[i], b = regions[i];
           if (!Number.isFinite(b.x) || !Number.isFinite(b.y) || !(b.w > 0) || !(b.h > 0)) continue;
+          const pg = pageOf(b), line = b.line ?? 0;
+          const x = Math.round(b.x * 10) / 10, y = Math.round(b.y * 10) / 10;
+          const w = Math.round(b.w * 10) / 10, h = Math.round(b.h * 10) / 10;
+          // 词行面板 ↔ 谱面定位：即使 L: 是网页注入的（脚本里没有这个字、s===e），
+          // 渲染出来的唱词小字也有盒子；单独给一份，点击词行槽/谱面字都用它。
+          lyricBoxes.push({ pg, line, i: t.i, t: t.text, x, y, w, h });
           const s = mapBack(t.s), e = mapBack(t.e);
           if (!(e > s)) continue; // 注入的 L:：折回插入点就是零宽，脚本里没有这个字
           items.push({
-            s, e, pg: pageOf(b), line: b.line ?? 0, ly: 1, i: t.i, t: t.raw,
-            x: Math.round(b.x * 10) / 10, y: Math.round(b.y * 10) / 10,
-            w: Math.round(b.w * 10) / 10, h: Math.round(b.h * 10) / 10,
+            s, e, pg, line, ly: 1, i: t.i, t: t.raw, x, y, w, h,
             ta: null, tb: null,
           });
         }
@@ -556,7 +584,7 @@ process.stdin.on("end", () => {
     notes.sort((a, b) => a.t - b.t);
     console.log(JSON.stringify({
       pages,
-      map: { pages: pageList, items, lines: [...lineBands.values()] },
+      map: { pages: pageList, items, lines: [...lineBands.values()], lyrics: lyricBoxes },
       diagnostics,
       lyrics: lyricOut,
       chords: chordOut,
@@ -564,8 +592,10 @@ process.stdin.on("end", () => {
       duration: Math.round(Number(plan.durationSeconds) * 100) / 100,
       noteCount: notes.length,
       notes,
-      staff: foldStaff(webstaff.staffFromJp(staffScript, "", lyric && lyric.ok ? lyric.words : [], runKeys()),
-        backToEditor),
+      staff: foldStaff(webstaff.staffFromJp(staffScript, "", lyric && lyric.ok ? lyric.words : [], runKeys(), {
+        renderSource: lyric && lyric.ok ? lyric.source : staffScript,
+        renderInsertions: lyric && lyric.ok ? lyric.insertions : [],
+      }), backToEditor, lyric && lyric.ok ? lyric.insertions : []),
     }));
   } catch (e) {
     fail(e?.message ?? e);

@@ -35,6 +35,7 @@
  */
 import { compileScore } from "jpfun"
 import { pluginFunctions } from "./plugin.ts"
+import { layoutNodes } from "./jpfun-layout.ts"
 import { annotation, extendTokenEnd, isChordCall, scanCallSites, sourceUsesSugar, type CallSite } from "./jpfun-sugar.ts"
 import { beatOf, buildBarGrid, findVoiceBlocks } from "./webbars.ts"
 import { parseKey, type KeyInfo } from "./abc.ts"
@@ -117,12 +118,12 @@ function temporalOf(ast: any): any {
   }
   // 休止不发声音，但整小节只有休止时它仍是生成器的落点（`@up({@rest(8)}, @chord("Dm7"))`），
   // 所以找不到发声音就退回 `0`／`@rest`——退回后两者都要认，否则补出来的空小节会丢和弦
-  return find(ast, "NoteFunction") ?? find(ast, "RestFunction")
+  return find(ast, "NoteNode") ?? find(ast, "RestNode")
 }
 
 /** 休止（裸 `0` 或整小节 `@rest(4)`）只当兜底落点 */
 function isRestTemporal(n: any): boolean {
-  return n?.constructor?.name === "RestFunction" || n?.name === "0"
+  return n?.constructor?.name === "RestNode" || n?.name === "0"
 }
 
 /**
@@ -199,7 +200,7 @@ export function attachChords(input: WebChordInput): WebChordResult {
   }
   const inBlock = (offset: number) => !target || (offset > target.start && offset < target.end)
 
-  const attachables = compiled.layout.objects
+  const attachables = layoutNodes(compiled)
     .filter((o: any) => o.ast?.sourceSpan && temporalOf(o.ast) && Number.isFinite(beatOf(o.t)) && inBlock(o.ast.sourceSpan.start))
     .sort((a: any, b: any) => a.ast.sourceSpan.start - b.ast.sourceSpan.start)
   if (attachables.length === 0) return fail("谱面上找不到可挂和弦的音符")
@@ -212,8 +213,8 @@ export function attachChords(input: WebChordInput): WebChordResult {
   if (!grid) return fail("谱面里找不到小节线，挂不了和弦")
 
   // ---- 谱面小节线（不做休止折叠还原）：和弦的落点按这一份小节数来数 ----
-  const barlines = compiled.layout.objects
-    .filter((o: any) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start))
+  const barlines = layoutNodes(compiled)
+    .filter((o: any) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start))
     .map((o: any) => ({ end: beatOf(o.t), at: o.ast.sourceSpan.start as number }))
     .filter((b: any) => Number.isFinite(b.end))
     .sort((a: any, b: any) => a.end - b.end)
@@ -237,8 +238,8 @@ export function attachChords(input: WebChordInput): WebChordResult {
       ?? /^H\.left:\s*\{[^}]*@meter\((\d+)\s*,\s*(\d+)\)/m.exec(source)
     return m ? (Number(m[1]) * 4) / Number(m[2]) : 0
   })()
-  const meterRows = (compiled.layout.objects as any[])
-    .filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t)))
+  const meterRows = layoutNodes(compiled)
+    .filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t)))
     .map((o) => ({ at: beatOf(o.t), qn: (Number(o.ast.numerator) * 4) / Number(o.ast.denominator) }))
     .filter((r) => r.qn > 0)
     .sort((a, b) => a.at - b.at)
@@ -507,8 +508,8 @@ export function attachChords(input: WebChordInput): WebChordResult {
   // 会把后面的偏移整体推后——按原边界数会把尾部小节/音符当成丢了（实测 4→2、15→9）。
   // 全文计数与坐标无关，够用来把「剪断脚本」这类事故挡在门外。
   const count = (c: ReturnType<typeof compileScore>) => ({
-    bars: c.layout.objects.filter((o: any) => o.ast?.constructor?.name === "BarFunction").length,
-    notes: c.layout.objects.filter((o: any) => o.ast && temporalOf(o.ast)).length,
+    bars: layoutNodes(c).filter((o: any) => o.ast?.constructor?.name === "BarNode").length,
+    notes: layoutNodes(c).filter((o: any) => o.ast && temporalOf(o.ast)).length,
   })
   const before = count(compiled)
   const after = count(checked)

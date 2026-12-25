@@ -27,7 +27,7 @@ if str(HERE) not in sys.path:
 import mido  # noqa: E402
 
 from build_jpfun import build_jpfun, load_score_data  # noqa: E402
-from tempo_curve import extract_tempo_anchors  # noqa: E402
+from tempo_curve import extract_tempo_anchors, fit_tempo_curve  # noqa: E402
 
 
 def _json_print(obj: dict) -> None:
@@ -127,8 +127,58 @@ def midi_to_musicxml(
     return {"musicxml": str(out), "fixed_midi": str(fixed), "musescore": str(exe)}
 
 
+def _curve_beats_in_qn(summary: dict) -> tuple[list[float], float]:
+    """把 summary 中的逐拍时间换算到 QN 速度曲线锚点。
+
+    ref_quantize 的 beats 按拍号分母计数（6/8 是八分拍、2/2 是二分拍），
+    而 jpFun 的 @tempoCurve 始终以四分音符为时间单位，因此这里先在拍点时间上
+    插值出等距 QN 锚点，并返回真实 QN 跨度，避免 6/8 曲线被拉长一倍、BPM 翻倍。
+    """
+    beats = [float(x) for x in summary.get("beats") or []]
+    if len(beats) < 2:
+        raise ValueError("curve 摘要里缺少 beats（至少需要 2 个拍点）")
+    meter = summary.get("meter")
+    total_bars = summary.get("total_bars")
+    if not meter or not total_bars:
+        return fit_tempo_curve(beats), float(len(beats) - 1)
+
+    num, den = (int(x) for x in str(meter).replace(" ", "").split("/"))
+    beat_qn = 4.0 / den
+    total_qn = float(total_bars) * num * beat_qn
+    positions = [i * beat_qn for i in range(len(beats))]
+    if abs(beat_qn - 1.0) < 1e-9 and len(beats) == int(round(total_qn)) + 1:
+        return fit_tempo_curve(beats), total_qn
+
+    import numpy as np
+
+    # 新版 jpFun 的连续速度曲线没有 512 点上限，锚点间隔不必强撑到 1 QN：
+    # 6/8 等八分拍乐曲按 0.5 QN 采样，才能保留拍内速度突变（否则拟合会把
+    # 拍内 rubato 抹平，尾部位置可差出 1 秒以上）。
+    spacing = min(1.0, beat_qn)
+    intervals = max(1, int(round(total_qn / spacing)))
+    qn_points = np.linspace(0.0, total_qn, intervals + 1)
+    times = np.interp(qn_points, positions, beats)
+    interval_qn = total_qn / intervals
+    bpms = [bpm * interval_qn for bpm in fit_tempo_curve(list(times))]
+    return bpms, total_qn
+
+
 def _resolve_curve(args: argparse.Namespace) -> dict | None:
-    """根据参数和 MusicXML 的小节起拍位置构造 build_jpfun 需要的 curve。"""
+    """根据参数、拍点摘要或 MusicXML 小节位置构造 build_jpfun 需要的 curve。"""
+    curve_summary = getattr(args, "curve_summary", None)
+    if curve_summary:
+        summary = json.loads(Path(curve_summary).read_text(encoding="utf-8"))
+        if len(summary.get("beats") or []) < 2:
+            raise ValueError("curve 摘要里缺少 beats（至少需要 2 个拍点）")
+        beat_values, span_qn = _curve_beats_in_qn(summary)
+        return {
+            "start_bar": 1,
+            "start_qn": 0.0,
+            "end_qn": span_qn,
+            "span_qn": span_qn,
+            "bpms": beat_values,
+            "text": args.curve_text,
+        }
     if not args.curve_start_bar and args.curve_start_qn is None:
         return None
     if not args.score_midi:
@@ -201,19 +251,26 @@ def _add_curve_args(p: argparse.ArgumentParser) -> None:
         default=None,
         help="首锚点 BPM；默认用 --tempo，避免小节边界硬跳",
     )
-    group.add_argument("--curve-text", default="rit.", help="谱面显示文字，默认 rit.")
+    group.add_argument("--curve-text", default="rit.", help="谱面显示文字，默认 rit.；空字符串表示不显示")
+    group.add_argument(
+        "--curve-summary",
+        default=None,
+        help="用 ref_quantize.py 生成的 summary.json 里的 beats 拟合全曲速度曲线",
+    )
 
 
 def _add_build_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--musicxml", required=True, help="PM2S 量化后经 MuseScore 导出的 MusicXML")
+    p.add_argument("--musicxml", required=True, help="MusicXML 或量化后的 score.mid（双手谱推荐直接给 score.mid）")
     p.add_argument("--out", required=True, help="输出 .jp 路径")
     p.add_argument("--score-midi", default=None, help="PM2S 量化 score.mid（提供调号/拍号/速度曲线）")
     p.add_argument("--title", default="", help="谱面标题")
     p.add_argument("--subtitle", default="", help="副标题")
+    p.add_argument("--comment", action="append", default=None, help="写入 .jp 顶部的注释（可重复，按 % 注释行输出，不上谱面）")
     p.add_argument("--tempo", type=float, default=75.0, help="谱头显示的基准速度 BPM，默认 75")
     p.add_argument("--key", default=None, help="覆盖调性，如 Ab；默认读 score.mid")
+    p.add_argument("--key-changes", default=None, help='中途调号变化，如 "37:E"；多个用逗号分隔')
     p.add_argument("--meter", default=None, help="覆盖拍号，如 2/4；默认读 score.mid")
-    p.add_argument("--bars-per-line", type=int, default=6, help="每行小节数，默认 6")
+    p.add_argument("--bars-per-line", type=int, default=None, help="每行最多小节数；缺省按密度自适应（最多 6 小节），显式给 N 则固定每行 N 小节")
     p.add_argument("--page-width", type=int, default=794, help="A4 页宽（px），默认 794")
     p.add_argument("--page-height", type=int, default=1123, help="A4 页高（px），默认 1123")
     _add_curve_args(p)
@@ -272,8 +329,10 @@ def cmd_jp(args: argparse.Namespace) -> int:
         args.out,
         title=args.title,
         subtitle=args.subtitle,
+        comments=args.comment,
         tempo=args.tempo,
         key=args.key,
+        key_changes=args.key_changes,
         meter=args.meter,
         score_midi=args.score_midi,
         curve=curve,
@@ -320,8 +379,10 @@ def cmd_all(args: argparse.Namespace) -> int:
         out_jp,
         title=args.title,
         subtitle=args.subtitle,
+        comments=args.comment,
         tempo=args.tempo,
         key=args.key,
+        key_changes=args.key_changes,
         meter=args.meter,
         score_midi=score_mid,
         curve=curve,
@@ -388,10 +449,11 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--musescore", default=None)
     p.add_argument("--title", default="", help="谱面标题")
     p.add_argument("--subtitle", default="", help="副标题")
+    p.add_argument("--comment", action="append", default=None, help="写入 .jp 顶部的注释（可重复，按 %% 注释行输出，不上谱面）")
     p.add_argument("--tempo", type=float, default=75.0, help="谱头基准速度 BPM，默认 75")
     p.add_argument("--key", default=None)
     p.add_argument("--meter", default=None)
-    p.add_argument("--bars-per-line", type=int, default=6)
+    p.add_argument("--bars-per-line", type=int, default=None, help="每行最多小节数；缺省按密度自适应（最多 6 小节），显式给 N 则固定")
     p.add_argument("--page-width", type=int, default=794)
     p.add_argument("--page-height", type=int, default=1123)
     _add_curve_args(p)

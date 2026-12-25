@@ -33,6 +33,7 @@
   import JianpuPreview from './JianpuPreview.svelte';
   import ScriptEditor from './ScriptEditor.svelte';
   import StaffPreview from './StaffPreview.svelte';
+  import StaffSvgPreview from './StaffSvgPreview.svelte';
 
   let {
     song,
@@ -79,7 +80,7 @@
   let downloadData = $state<DownloadListResponse | null>(null);
   let downloadSeq = 0;
   let deriveOpen = $state(false);
-  let deriveBusy = $state<'' | 'staff' | 'voices' | 'transpose'>('');
+  let deriveBusy = $state<'' | 'voices' | 'transpose'>('');
   let deriveMessage = $state('');
   let deriveError = $state('');
   let transposeKey = $state('');
@@ -97,6 +98,12 @@
   let noteEditing = $state(false);
   let noteDraft = $state('');
   let infoOpen = $state(false);
+  let infoEditing = $state(false);
+  let infoTitleDraft = $state('');
+  let infoArtistDraft = $state('');
+  let infoBusy = $state(false);
+  let infoError = $state('');
+  let infoSaved = $state('');
   let audioSourceOpen = $state(false);
   let noteBusy = $state(false);
   let noteError = $state('');
@@ -110,12 +117,14 @@
   let bigOpen = $state(false);
   let bigKind = $state<'pages' | 'jianpu' | 'staff'>('pages');
   let bigInitial = $state(0);
+  let editorBigSignal = $state(0);
 
   let staffLoading = $state(false);
   let staffError = $state('');
   let staffAbc = $state('');
   let staffWarnings = $state<string[]>([]);
   let staffMeta = $state<StaffPayload | null>(null);
+  const hasStaffContent = $derived(Boolean(staffAbc || (staffMeta?.svgPages?.length ?? 0) > 0));
   let staffNotes = $state<CompileNote[]>([]);
   let staffMode = $state<'abc' | 'live' | ''>('');
   let staffLoadedKey = '';
@@ -133,6 +142,7 @@
   const hasJp = $derived(Boolean(group?.hasJp));
   const isStaffGroup = $derived(activeGroup === '五线谱');
   const jpGroups = $derived(groupNames.filter((name) => song.groups[name]?.hasJp));
+  // 旧版本留下的独立「五线谱」谱组：没有自己的 score.jp，用已有简谱组实时生成五线谱
   const liveStaffSource = $derived.by(() => {
     if (!isStaffGroup || hasJp) return '';
     return (
@@ -155,12 +165,11 @@
       Boolean(song.groups?.['固定调简谱']),
   );
   const hasFixedGroup = $derived(Boolean(song.groups?.['固定调简谱']));
-  const canGenStaff = $derived(!song.groups?.['五线谱']);
   const canGenVoices = $derived(
     hasFixedGroup && !groupNames.some((name) => name.endsWith('·完整单旋律') || name.endsWith('·双声部')),
   );
   const canGenTranspose = $derived(hasFixedGroup);
-  const canDerive = $derived(canGenStaff || canGenVoices || canGenTranspose);
+  const canDerive = $derived(canGenVoices || canGenTranspose);
   const canGenres = $derived(features.includes('genres'));
   const hasGenres = $derived((song.genres ?? []).length > 0);
   const canOpenLrc = $derived(features.includes('open-lrc') && Boolean(song.lyrics?.lrc));
@@ -257,7 +266,8 @@
   const canOpenBigView = $derived(
     (view === 'pages' && pages.length > 0) ||
       (view === 'jianpu' && hasJp && liveJianpuPages.length > 0) ||
-      (view === 'staff' && Boolean(staffAbc)),
+      (view === 'staff' && hasStaffContent) ||
+      (view === 'edit' && hasJp),
   );
   const bigItems = $derived.by((): BigViewItem[] => {
     if (!bigOpen) return [];
@@ -273,11 +283,14 @@
       ];
     }
     if (bigKind === 'staff') {
-      if (!staffAbc) return [];
+      if (!hasStaffContent) return [];
       return [
         {
           kind: 'staff' as const,
-          abc: staffAbc,
+          abc: staffAbc || undefined,
+          svgPages: staffMeta?.svgPages,
+          pageSizes: staffMeta?.pageSizes,
+          boxes: staffMeta?.boxes,
           song: song.name,
           group: activeGroup,
           staffMap: staffMeta?.map,
@@ -294,13 +307,18 @@
 
   function sortGroups(names: string[]): string[] {
     const order = ['固定调简谱', '首调简谱', '五线谱'];
+    const pianoPlain = '固定调简谱·钢琴双手';
+    const pianoCurve = '固定调简谱·钢琴双手·速度曲线';
     const rank = (name: string) => {
       const hit = order.findIndex((prefix) => name === prefix || name.startsWith(`${prefix}·`));
       return hit >= 0 ? hit : order.length;
     };
     return [...names].sort((a, b) => {
       const diff = rank(a) - rank(b);
-      return diff !== 0 ? diff : a.localeCompare(b, 'zh-CN');
+      if (diff !== 0) return diff;
+      if (a === pianoPlain && b === pianoCurve) return -1;
+      if (a === pianoCurve && b === pianoPlain) return 1;
+      return a.localeCompare(b, 'zh-CN');
     });
   }
 
@@ -329,14 +347,8 @@
     setGroup(preferred, initial.view);
   }
 
-  function confirmLeaveEditor(): boolean {
-    if (view !== 'edit' || !editorDirty) return true;
-    return window.confirm('脚本编辑中还有未保存的改动，离开后会丢失。继续离开吗？');
-  }
-
   function setGroup(name: string, desiredView: string | null = null): void {
     if (name === activeGroup && !desiredView) return;
-    if (name !== activeGroup && !confirmLeaveEditor()) return;
     staffSeq += 1;
     if (name !== activeGroup) {
       octave = 0;
@@ -377,11 +389,12 @@
     let nextView: ViewMode;
     initialEditorSheet = 'jianpu';
     if (hasJpGroup) {
-      // 有 score.jp 的谱组统一进双栏工作台：预览里的简谱 / 五线谱切换已覆盖看谱需求，
-      // 不再单列只读派生视图；旧的 view=jianpu / pages / staff 地址都回落到这里
+      // 有 score.jp 的谱组统一进双栏工作台：预览里的简谱 / 五线谱切换已覆盖看谱需求；
+      // 旧的 view=jianpu / pages / staff 地址都回落到这里
       nextView = 'edit';
       if (desiredView === 'staff') initialEditorSheet = 'staff';
     } else if (name === '五线谱') {
+      // 旧版本留下的独立五线谱谱组：保留入口，用已有简谱组实时排五线谱
       nextView = 'staff';
     } else if (hasPages) {
       nextView = 'pages';
@@ -399,7 +412,6 @@
     if (next === 'pages' && !canPages) return;
     if (next === 'staff' && !canStaff) return;
     if (next === 'edit' && !canEdit) return;
-    if (!confirmLeaveEditor()) return;
     if (view === 'staff' && next !== 'staff' && staffLoading) {
       staffSeq += 1;
       staffLoading = false;
@@ -628,12 +640,12 @@
     }
   }
 
-  async function runDerive(what: 'staff' | 'voices' | 'transpose'): Promise<void> {
+  async function runDerive(what: 'voices' | 'transpose'): Promise<void> {
     if (deriveBusy) return;
     deriveBusy = what;
     deriveError = '';
     deriveMessage = '';
-    const label = what === 'staff' ? '五线谱' : what === 'voices' ? '完整单旋律' : '转调谱';
+    const label = what === 'voices' ? '完整单旋律' : '转调谱';
     deriveMessage = `正在从已有转写标注重排：${label}…（不重跑模型）`;
     try {
       const res =
@@ -654,6 +666,65 @@
       deriveError = `生成失败：${errorMessage(e)}`;
     } finally {
       deriveBusy = '';
+    }
+  }
+
+  function toggleInfoPanel(): void {
+    if (infoOpen) closeInfoPanel();
+    else {
+      infoOpen = true;
+      infoSaved = '';
+    }
+  }
+
+  function closeInfoPanel(): void {
+    if (infoBusy) return;
+    infoOpen = false;
+    infoEditing = false;
+    infoError = '';
+  }
+
+  function startInfoEdit(): void {
+    infoOpen = true;
+    infoTitleDraft = song.title;
+    infoArtistDraft = song.artist || '';
+    infoError = '';
+    infoSaved = '';
+    infoEditing = true;
+  }
+
+  function cancelInfoEdit(): void {
+    if (infoBusy) return;
+    infoEditing = false;
+    infoError = '';
+  }
+
+  async function saveSongInfo(): Promise<void> {
+    if (infoBusy) return;
+    const title = infoTitleDraft.trim();
+    const artist = infoArtistDraft.trim();
+    if (!title) {
+      infoError = '曲名不能为空';
+      return;
+    }
+    infoBusy = true;
+    infoError = '';
+    infoSaved = '';
+    try {
+      const res = await applyBoard({ op: 'song-info', song: song.name, title, artist });
+      if (res.ok === false) throw new Error(res.error || '歌曲信息没写进去');
+      onBoardChange?.(res.board);
+      infoEditing = false;
+      infoSaved = '歌曲信息已保存';
+      try {
+        await onSaved?.();
+      } catch {
+        // 刷新详情失败时保留保存结果提示
+      }
+    } catch (e) {
+      infoError = errorMessage(e);
+    } finally {
+      infoBusy = false;
     }
   }
 
@@ -863,9 +934,9 @@
         if (!payload) throw new Error('五线谱接口没有返回 staff 数据');
         staffWarnings = payload.warnings ?? [];
         if (payload.error) throw new Error(payload.error);
-        if (!payload.abc) throw new Error('五线谱没有生成 ABC 文本');
+        if (!payload.abc && !payload.svgPages?.length) throw new Error('五线谱没有生成 SVG 或 ABC 文本');
         staffMeta = payload;
-        staffAbc = payload.abc;
+        staffAbc = payload.abc ?? '';
         staffMode = 'live';
         const notesSeq = mySeq;
         void loadCompileBundle(songName, sourceGroup, withLyrics, { octave })
@@ -905,12 +976,16 @@
   }
 
   function openBigView(): void {
+    if (view === 'edit') {
+      editorBigSignal += 1;
+      return;
+    }
     if (view === 'jianpu') {
       if (!hasJp || liveJianpuPages.length === 0) return;
       bigKind = 'jianpu';
       bigInitial = 0;
     } else if (view === 'staff') {
-      if (!staffAbc) return;
+      if (!hasStaffContent) return;
       bigKind = 'staff';
       bigInitial = 0;
     } else if (view === 'pages') {
@@ -953,7 +1028,7 @@
 
 {#snippet songInfoMeta()}
     <span class="eyebrow">歌曲</span>
-    <span class="code-name">{song.name}</span>
+    <span class="song-meta-title">{song.title}</span>
     <span class="hero-sep">·</span>
     {#if song.artist}
       <span class="hero-artist">{song.artist}</span>
@@ -1005,6 +1080,78 @@
   {/snippet}
 
   {#snippet songInfoDetails()}
+    <div class="song-info-edit" aria-label="修改歌曲信息">
+      {#if infoEditing}
+        <form
+          class="song-info-form"
+          onsubmit={(event) => {
+            event.preventDefault();
+            void saveSongInfo();
+          }}
+        >
+          <label class="song-info-field">
+            <span>曲名</span>
+            <input
+              type="text"
+              maxlength="200"
+              aria-label="曲名"
+              placeholder="展示用曲名；留空不可保存"
+              bind:value={infoTitleDraft}
+              disabled={infoBusy}
+              onkeydown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  cancelInfoEdit();
+                }
+              }}
+            />
+          </label>
+          <label class="song-info-field">
+            <span>歌手</span>
+            <input
+              type="text"
+              maxlength="200"
+              aria-label="歌手"
+              placeholder="歌手 / 作者；可留空"
+              bind:value={infoArtistDraft}
+              disabled={infoBusy}
+              onkeydown={(event) => {
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  cancelInfoEdit();
+                }
+              }}
+            />
+          </label>
+          <div class="song-info-form-actions">
+            <button class="btn btn-primary btn-small" type="submit" disabled={infoBusy}>
+              {infoBusy ? '保存中…' : '保存信息'}
+            </button>
+            <button class="btn btn-secondary btn-small" type="button" disabled={infoBusy} onclick={cancelInfoEdit}>
+              取消
+            </button>
+            {#if infoError}
+              <span class="song-info-error" role="alert">{infoError}</span>
+            {/if}
+          </div>
+          <div class="song-info-dir" title={song.name}>曲库目录：{song.name}（只改展示信息，不改目录名）</div>
+        </form>
+      {:else}
+        <div class="song-info-actions">
+          <button
+            class="btn btn-quiet btn-small"
+            type="button"
+            title="修改歌曲展示用的曲名与歌手（不改目录名和音频标签）"
+            onclick={startInfoEdit}
+          >
+            ✎ 修改歌曲信息
+          </button>
+          {#if infoSaved}
+            <span class="song-info-saved" role="status">{infoSaved}</span>
+          {/if}
+        </div>
+      {/if}
+    </div>
     {#if hasGenres || canGenres}
       <div class="genre-row" aria-label="题材">
         {#each (song.genres ?? []).slice(0, 5) as genre}
@@ -1080,8 +1227,8 @@
         class="btn btn-quiet btn-small hero-details-toggle"
         type="button"
         aria-expanded={infoOpen}
-        title="展开 / 收起题材与歌曲备注"
-        onclick={() => (infoOpen = !infoOpen)}
+        title="展开 / 收起歌曲信息（曲名、歌手、题材与备注）"
+        onclick={toggleInfoPanel}
       >
         {#if infoOpen}
           收起信息 ▴
@@ -1127,8 +1274,8 @@
           type="button"
           aria-expanded={infoOpen}
           aria-haspopup="dialog"
-          title="展开 / 收起歌曲信息（题材与备注）"
-          onclick={() => (infoOpen = !infoOpen)}
+          title="展开 / 收起歌曲信息（曲名、歌手、题材与备注）"
+          onclick={toggleInfoPanel}
         >
           歌曲信息{songNote ? ' · 有备注' : ''} {infoOpen ? '▴' : '▾'}
         </button>
@@ -1137,7 +1284,7 @@
             class="popover-backdrop"
             type="button"
             aria-label="关闭歌曲信息"
-            onclick={() => (infoOpen = false)}
+            onclick={closeInfoPanel}
           ></button>
           <div class="song-info-dropdown" role="dialog" aria-label="歌曲信息">
             <div class="hero-compact-row">
@@ -1212,7 +1359,9 @@
                 ? '全屏查看当前简谱预览（← / → 翻页、缩放与拖动平移，Esc 关闭）'
                 : view === 'staff'
                   ? '全屏查看当前五线谱预览（缩放、拖动平移与播放控制，Esc 关闭）'
-                  : '全屏查看当前谱面图（← / → 翻页、缩放与拖动平移，Esc 关闭）'}
+                  : view === 'edit'
+                    ? '全屏查看当前工作台预览（← / → 翻页、缩放与拖动平移，Esc 关闭）'
+                    : '全屏查看当前谱面图（← / → 翻页、缩放与拖动平移，Esc 关闭）'}
               onclick={openBigView}
             >
               <span aria-hidden="true">⛶</span>
@@ -1292,7 +1441,7 @@
               type="button"
               aria-pressed={deriveOpen}
               disabled={recutBusy || Boolean(deriveBusy)}
-              title="从已有转写标注重排派生谱：补五线谱 / 补完整单旋律 / 生成转调谱（不重跑模型）；原谱组不动"
+              title="从已有转写标注重排派生谱：补完整单旋律 / 生成转调谱（不重跑模型）；原谱组不动"
               onclick={toggleDerive}
             >
               🧩 派生谱
@@ -1405,17 +1554,6 @@
             </button>
           </div>
           <div class="gm-actions derive-actions">
-            {#if canGenStaff}
-              <button
-                class="btn btn-secondary"
-                type="button"
-                disabled={Boolean(deriveBusy)}
-                title="从已有转写标注补排五线谱（ABC + abcjs 渲染）；不重跑模型，原简谱组不动"
-                onclick={() => void runDerive('staff')}
-              >
-                {deriveBusy === 'staff' ? '⏳ 正在补五线谱…' : '➕ 补五线谱'}
-              </button>
-            {/if}
             {#if canGenVoices}
               <button
                 class="btn btn-secondary"
@@ -1784,7 +1922,7 @@
                 {/if}
               </div>
             </div>
-          {:else if staffAbc}
+          {:else if hasStaffContent}
             {#if staffWarnings.length > 0}
               <div class="warn-box" role="status">
                 <span class="warn-title">排版提示</span>
@@ -1792,13 +1930,24 @@
               </div>
             {/if}
             <div class="staff-paper">
-              <StaffPreview
-                abc={staffAbc}
-                song={song.name}
-                group={activeGroup}
-                staffMap={staffMeta?.map}
-                notes={staffNotes}
-              />
+              {#if staffMeta?.svgPages?.length}
+                <StaffSvgPreview
+                  svgPages={staffMeta.svgPages}
+                  pageSizes={staffMeta.pageSizes ?? []}
+                  boxes={staffMeta.boxes ?? []}
+                  song={song.name}
+                  group={activeGroup}
+                  notes={staffNotes}
+                />
+              {:else}
+                <StaffPreview
+                  abc={staffAbc}
+                  song={song.name}
+                  group={activeGroup}
+                  staffMap={staffMeta?.map}
+                  notes={staffNotes}
+                />
+              {/if}
             </div>
           {:else}
             <div class="state-box">没有可显示的五线谱。</div>
@@ -1816,6 +1965,7 @@
             onDirtyChange={onEditorDirtyChange}
             onRequestLyrics={setLyrics}
             onOctaveChange={setOctave}
+            openBigSignal={editorBigSignal}
           />
         {/key}
       {:else}

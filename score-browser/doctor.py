@@ -32,6 +32,8 @@ import subprocess
 from pathlib import Path
 
 import paths_config as pcfg
+import piano2jp_config as p2jcfg
+from node_runtime import node_available, node_bin
 
 HERE = Path(__file__).resolve().parent
 IS_WIN = pcfg.is_windows_platform()
@@ -232,8 +234,8 @@ def check_auth(rep: Report) -> None:
 
 def check_runtime(rep: Report) -> None:
     rep.section = "运行时"
-    node = shutil.which("node")
-    rep.ok("node", node or "PATH 中未找到", "" if node else "编译/排版需要 node（winget / apt 安装）")
+    node = node_bin() if node_available() else None
+    rep.ok("node", node or "PATH 中未找到", "" if node else "编译/排版需要 node（winget / apt 安装，或设 JIANPU_NODE）")
     npm = shutil.which("npm")
     rep.skip("npm", npm or "未找到（只在重装 sheet2jp 时需要）")
 
@@ -318,6 +320,69 @@ def check_runtime(rep: Report) -> None:
         rep.ok("TIFA（可选）", _fmt(tifa["model"] if tifa["model"].is_file() else tifa["repo"]))
     else:
         rep.skip("TIFA（可选）", "未安装：只影响人声/伴奏分离相关的进阶功能")
+
+
+def _p2j_source(src: str) -> str:
+    return {"settings": "设置文件", "env": "环境变量", "auto": "自动探测"}.get(src, src or "未配置")
+
+
+def check_piano2jp(rep: Report, root: Path) -> None:
+    """纯钢琴双手谱环境（可选）：设置文件 > 环境变量 > 自动探测，与 server 同一套解析。"""
+    rep.section = "纯钢琴双手谱环境（可选）"
+    settings = p2jcfg.read_settings_file(root / ".settings.json")
+    res = p2jcfg.resolve_piano2jp(settings=settings, environ=os.environ, platform=sys.platform)
+    if res["py_source"] == "unset" and res["pm2s_repo_source"] == "unset":
+        rep.skip("纯钢琴双手谱环境", "未配置（仅影响网页「纯钢琴双手谱」转写）",
+                 "可在设置页填写，或用 install --piano2jp-py / --piano2jp-pm2s，"
+                 "或设 PIANO2JP_PY / PIANO2JP_PM2S_REPO")
+        return
+
+    py = res["py_path"]
+    if py is not None:
+        names = ("transkun", "numpy", "mido", "pretty_midi")
+        code = ("import importlib.util as u, json; "
+                f"print(json.dumps({{m: bool(u.find_spec(m)) for m in {names!r}}}))")
+        probe_env = dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8",
+                         PYTHONDONTWRITEBYTECODE="1")
+        try:
+            r = subprocess.run([str(py), "-c", code], capture_output=True, timeout=30,
+                               env=probe_env)
+            if r.returncode != 0:
+                rep.warn("纯钢琴 Python 环境", f"{py}（{_p2j_source(res['py_source'])}）无法运行："
+                         + (_tail(_dec(r.stderr)) or f"rc={r.returncode}"),
+                         "确认 PIANO2JP_PY 指向可用解释器，重新安装 transkun")
+            else:
+                out = _dec(r.stdout).strip().splitlines()
+                mods = json.loads(out[-1]) if out else {}
+                missing = [n for n in names if not mods.get(n)]
+                if missing:
+                    rep.warn("纯钢琴 Python 环境",
+                             f"{py}（{_p2j_source(res['py_source'])}）缺少模块："
+                             + ", ".join(missing),
+                             "在该解释器里安装 transkun（以及 numpy / mido / pretty_midi）")
+                else:
+                    rep.ok("纯钢琴 Python 环境",
+                           f"{py}（{_p2j_source(res['py_source'])}）· transkun / numpy / mido / pretty_midi 可导入")
+        except Exception as e:  # noqa: BLE001 只读探测
+            rep.warn("纯钢琴 Python 环境", f"{py} 探测失败：{e}",
+                     "确认解释器未被删除，或改设 PIANO2JP_PY")
+    else:
+        rep.warn("纯钢琴 Python 解释器", res["py_error"] or "未配置",
+                 "在设置页填写，或用 install --piano2jp-py，或设 PIANO2JP_PY")
+
+    if res["pm2s_repo_path"] is not None:
+        rep.ok("纯钢琴 PM2S 仓库",
+               f"{res['pm2s_repo_path']}（{_p2j_source(res['pm2s_repo_source'])}）")
+    elif res["pm2s_repo"]:
+        rep.warn("纯钢琴 PM2S 仓库", res["pm2s_repo_error"] or "路径无效",
+                 "在设置页填写包含 pm2s/ 的 PM2S 目录，或用 install --piano2jp-pm2s，"
+                 "或设 PIANO2JP_PM2S_REPO")
+    elif py is not None:
+        rep.warn("纯钢琴 PM2S 仓库", "未找到 PM2S 仓库",
+                 "在设置页填写包含 pm2s/ 的 PM2S 目录，或用 install --piano2jp-pm2s，"
+                 "或设 PIANO2JP_PM2S_REPO")
+    else:
+        rep.skip("纯钢琴 PM2S 仓库", "未配置")
 
 
 def check_hf(rep: Report) -> None:
@@ -413,6 +478,7 @@ def build_report(port: "int | None" = None) -> Report:
     check_env(rep, Path(root), info)
     check_auth(rep)
     check_runtime(rep)
+    check_piano2jp(rep, Path(root))
     check_hf(rep)
     check_port(rep, port)
     check_native_pick(rep)

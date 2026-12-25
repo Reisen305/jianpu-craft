@@ -236,8 +236,10 @@ function splitMeasured(text: string, charWeights: number[], japanese: boolean): 
   const weights: number[] = []
   const stretch: boolean[] = []
   const push = (slot: string, weight: number, canStretch: boolean) => {
-    // 日文小写假名并进前一个槽：`きょ` 一个 mora，不能拆成两个音
-    if (japanese && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
+    // 日文小写假名并进前一个槽：`きょ` 一个 mora，不能拆成两个音。
+    // 只并单字符的小写假名；`しゅ`/`きょ` 这种从汉字读音拆出的整 mora 已经是完整一槽，
+    // 再按 SMALL_KANA 匹配就会糊进前一个槽（`この瞬間` → `のしゅ`）。
+    if (japanese && slot.length === 1 && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
       slots[slots.length - 1] += slot
       return
     }
@@ -330,7 +332,8 @@ function kanaMeasured(text: string, readings: (string | undefined)[]): {
   const stretch: boolean[] = []
   const ruby: (string | undefined)[] = []
   const push = (slot: string, weight: number, canStretch: boolean, mark?: string) => {
-    if (SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
+    // 只并单字符的小写假名；`しゅ` 这类整 mora 不能糊进前一个槽
+    if (slot.length === 1 && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
       slots[slots.length - 1] += slot
       return
     }
@@ -422,14 +425,14 @@ export function decodeLrc(bytes: Uint8Array): string {
  * 繁体（作詞／編曲）和日文写法在真实 .lrc 里很常见，和简体一起认。
  */
 const CREDIT_LEAD = /^[\s►▶▸●○◆◇■□★☆♪♫·・\-–—_|/／※]+/
-const CREDIT_ROLE = /^(作詞|作词|作歌|作曲|編曲|编曲|混縮|混缩|混音|母帶|母带|製作人|制作人|製作團隊|制作团队|製作公司|制作公司|製作組|制作组|製作|制作|監製|监制|出品人|出品|發行公司|发行公司|發行|发行|原曲|原唱|翻唱|調教|调教|錄音棚|录音棚|錄音師|录音师|錄音|录音|曲繪|曲绘|繪圖|绘图|後期|后期|配唱|演唱|和聲編寫|和声编写|和聲|和声|伴唱|伴奏|扒譜|扒谱|壓制|压制|剪輯|剪辑|美工|封面|翻譯|翻译|校對|校对|協力|协力|鳴謝|鸣谢|特別感謝|特别感谢|字幕|動畫|动画|視頻|视频|PV)/
+const CREDIT_ROLE = /^(作詞|作词|作歌|作曲|編曲|编曲|混縮|混缩|混音|母帶|母带|製作人|制作人|製作團隊|制作团队|製作公司|制作公司|製作組|制作组|製作|制作|監製|监制|出品人|出品|發行公司|发行公司|發行|发行|原曲|原唱|翻唱|調教|调教|錄音棚|录音棚|錄音師|录音师|錄音|录音|曲繪|曲绘|繪圖|绘图|後期|后期|配唱|演唱|和聲編寫|和声编写|和聲|和声|伴唱|伴奏|扒譜|扒谱|壓制|压制|剪輯|剪辑|編輯|编辑|美工|封面|翻譯|翻译|校對|校对|協力|协力|鳴謝|鸣谢|特別感謝|特别感谢|字幕|動畫|动画|視頻|视频|PV)/
 const CREDIT_AMBIG = /^(製作|制作|演唱|和聲|和声|伴唱|伴奏|視頻|视频|字幕|封面|美工|動畫|动画|PV)/
 const CREDIT_TAIL_VERB = /^[着了過过出起得地中里时時在是我你他她它也都就要會会不没沒很最更之语語]/
 /** 绘画类职务词也是普通名词的开头（绘图板…），后面直接接汉字的是唱词，不当名单 */
 const CREDIT_ART = /^(曲繪|曲绘|繪圖|绘图)$/
 /** 单字栏必须带分隔符才认：「词：杨千嬅」是名单，「词不达意」是唱词。`呗` 是 `唄` 的简体写法
  * （《上弦之月》的 `.lrc` 就是 `呗:赤ティン`，漏了它那一句会被当成唱词摊到引子的音上） */
-const CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|词曲|詞曲|演唱者)\s*[:：]/
+const CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|唱|歌手|词曲|詞曲|演唱者)\s*[:：]/
 /**
  * 斜杠链名单：`词/曲/编/调：COP`、`曲／編曲：松本文紀`、`詞·曲:黒うさ`——从行首到冒号只有职务字
  * 和分隔符。`·` 也算分隔（《上弦之月》实际就是 `詞·曲:黒うさ`，漏了它这行 8 个字照样进配词）。
@@ -437,6 +440,10 @@ const CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|词曲|詞曲|演唱者)\s*[:：
  */
 const CREDIT_CHAIN = /^(?:[词詞曲歌唄编編调調混縮缩]|作词|作曲|編曲|编曲|調教|调教)(?:\s*[/／、|，,·・]\s*(?:[词詞曲歌唄编編调調混縮缩]|作词|作曲|編曲|编曲|調教|调教|制作|製作))+\s*[:：]/
 const CREDIT_EN = /^(lyrics?|words|music|composer?|compose[rd]?|arrange[rd]?|arrangement|arranger|vocal|mixing|mixed|mastering|mastered|producer?|produced|publishers?|published|licen[cs]ed|guitar|bass|drums?|piano|strings|chorus|recording|recorded)\s*[:：]/i
+/** 上传 / 翻译 / 压制者署名：`by:草帽仔`、`编辑:LZH` 这类带冒号的常见写法。没有冒号的 `by the way` 是唱词 */
+const CREDIT_UPLOADER = /^(?:by|credit|credits|upload(?:ed)?|uploader|edit(?:ed)?|editor|lrc\s*(?:by|make[rd]?)|qq|q群|微信群?)\s*[:：]/i
+/** 无冒号的 QQ / 群号水印：`QQ465190996`、`Q群123456789`；纯数字够长，不会误伤「QQ里的消息」 */
+const CREDIT_QQ = /^(?:qq|q群|qq群|微信号?|wechat)\s*[:：]?\s*\d{5,}\b/i
 /** 纯占位：`~ Music ~`、`-Music-`、`Music...`、`END` 这类整行标记，没有可唱的字；`終わり` 是常见唱词，不认 */
 const CREDIT_PLACEHOLDER = /^(?:[\s~～\-–—>»<«()（）[\]【】·・]*\s*(music|instrumental|inst\.?|off ?vocal|karaoke|间奏|間奏)\s*[\s~～\-–—>»<«()（）[\]【】·・.…!！]*|(end|fin|完|终|終)\.?)$/i
 /**
@@ -458,6 +465,7 @@ function isCreditLine(spaced: string, text: string): boolean {
   if (CREDIT_SYMBOL.test(text)) return true
   const lead = spaced.replace(CREDIT_LEAD, "")
   if (CREDIT_FIELD.test(lead) || CREDIT_CHAIN.test(lead) || CREDIT_EN.test(lead) || CREDIT_MADE.test(lead)
+    || CREDIT_UPLOADER.test(lead) || CREDIT_QQ.test(lead)
     || CREDIT_PLACEHOLDER.test(lead) || CREDIT_INSTRUMENTAL.test(lead) || CREDIT_THANKS_AUTH.test(lead)) return true
   const role = lead.match(CREDIT_ROLE)?.[0]
   if (role) {
@@ -467,6 +475,66 @@ function isCreditLine(spaced: string, text: string): boolean {
     if (!CREDIT_TAIL_VERB.test(tail)) return true
   }
   return CREDIT_NAME_MADE.test(lead) && lead.length <= 24
+}
+
+/** `.lrc` 的元数据标签：`[ti:]` / `[al:]` / `[by:]` 常被原样再打上时间戳贴进歌词开头或结尾 */
+function readLrcMeta(source: string): Record<string, string> {
+  const meta: Record<string, string> = {}
+  for (const raw of source.split(/\r?\n/)) {
+    const m = raw.match(/^\s*\[([a-zA-Z#]+)\s*:\s*([^\]]*)\]\s*$/)
+    if (!m) continue
+    const key = m[1].toLowerCase()
+    const value = m[2].trim()
+    if (value && !meta[key]) meta[key] = value
+  }
+  return meta
+}
+
+const metaSquash = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+
+/** 归一化时记下每个有效字符在原文里的位置，好把标题前缀之后的原文切出来看 */
+function metaSquashIndexed(s: string): { text: string; at: number[] } {
+  let text = ""
+  const at: number[] = []
+  for (let i = 0; i < s.length; i++) {
+    const n = s[i].toLowerCase()
+    if (/[\p{L}\p{N}]/u.test(n)) {
+      text += n
+      at.push(i)
+    }
+  }
+  return { text, at }
+}
+
+/**
+ * 标题 / 专辑 / 上传者水印行不是歌词。
+ * - `[ti:]`、`[al:]` 只认开头 15 秒内的行，且只接受「整行等于标题」或「标题后面只跟括号补充、
+ *   插曲/片尾曲之类标注、歌手名」；真正唱到歌名的副歌（如 17 秒处）和「乌合之众的梦」这类
+ *   以歌名开头的唱词保持不动。
+ * - `[by:]` 的署名去掉符号后完全相等时整行丢（`草帽仔^_^`），不管出现在开头还是片尾。
+ */
+function isMetaHeaderLine(spaced: string, at: number, meta: Record<string, string>): boolean {
+  const raw = spaced.trim()
+  const uploader = metaSquash(meta.by ?? "")
+  const text = metaSquash(raw)
+  if (!text) return false
+  if (uploader && uploader.length >= 2 && text === uploader) return true
+  if (!Number.isFinite(at) || at > 15) return false
+  const artist = metaSquash(meta.ar ?? "")
+  const indexed = metaSquashIndexed(raw)
+  const looksLikeHeader = (target: string): boolean => {
+    if (!target || target.length < 2) return false
+    if (text === target) return true
+    if (!indexed.text.startsWith(target)) return false
+    const rest = raw.slice(indexed.at[target.length] ?? raw.length).trim()
+    if (!rest) return true
+    if (/^[（(\[【「『]/.test(rest)) return true
+    const tail = metaSquash(rest)
+    if (tail.length <= 10 && /(?:插曲|主题曲|主題曲|片头曲|片頭曲|片尾曲|ost|ed|op|bgm|原声|原聲)$/i.test(tail)) return true
+    if (artist && tail === artist) return true
+    return false
+  }
+  return looksLikeHeader(metaSquash(meta.ti ?? "")) || looksLikeHeader(metaSquash(meta.al ?? ""))
 }
 
 /** 拉丁词：`I've`、`don’t`、`rock-n-roll` 各算一个词（与 DECOR_CHAR 的口径一致） */
@@ -510,6 +578,83 @@ function latinColumnCut(text: string): number {
 function isEchoOfHead(tail: string, head: string): boolean {
   const seen = new Set((head.match(LATIN_WORD) ?? []).map((w) => w.toLowerCase()))
   return (tail.match(LATIN_WORD) ?? []).every((w) => seen.has(w.toLowerCase()))
+}
+
+/** 中文译文的常见简体字 / 虚词（日文原词里的汉字几乎不用这些写法） */
+const ZH_TRANSLATION_HINT = /[这那们吗呢吧啊呀哦哟啦嘛呐么为会说还过没给让把被从对着里泪梦风阳阴谁时爱]/g
+
+/**
+ * 两个以上空格作译文分栏的整首开关。
+ * 日文原词常用多空格做词组停顿（`開けちゃダメ  玉手箱`），不能逐行见到多空格就切；
+ * 只有整首里这种「日文前半段＋带中文虚词/简体字的译文」出现 ≥2 行且占候选行一半以上，
+ * 才把多空格当栏分隔符。《いつでも微笑みを》整首都是这种写法；普通日文歌里偶尔的多空格
+ * 不会触发。
+ */
+function japaneseSpaceColumnEnabled(source: string): boolean {
+  let mixed = 0
+  let hits = 0
+  for (const raw of source.split(/\r?\n/)) {
+    const stamps = [...raw.matchAll(TIME_TAG)]
+    if (stamps.length === 0) continue
+    const text = raw.replace(TIME_TAG, "").replace(WORD_TAG, "").replace(BRACKET, "").trim()
+    if (!KANA.test(text) || /[\/／,，]/.test(text)) continue
+    for (const m of text.matchAll(/[ \t]{2,}/g)) {
+      const head = text.slice(0, m.index ?? 0)
+      const tail = text.slice((m.index ?? 0) + m[0].length).trim()
+      if (!KANA.test(head) || !tail || KANA.test(tail) || hanChars(tail) < 1) continue
+      mixed += 1
+      if (new RegExp(ZH_TRANSLATION_HINT.source).test(tail)) hits += 1
+      break
+    }
+  }
+  return hits >= 2 && hits * 2 >= mixed
+}
+
+/**
+ * 日文原词＋中文翻译挤在同一行时的切断位置；不是这个形状返回 -1。
+ * 常见写法有三种：`原文/译文`、`原文,译文`（原来的规则）、以及原文和译文之间隔着
+ * 两个以上半角空格。斜杠只认「前栏有假名（或原文带注音）、后栏有汉字且完全没有假名」；
+ * 多空格仅在整首通过 japaneseSpaceColumnEnabled 投票后才启用。
+ * 斜杠和逗号优先于多空格：日文原词自己可能带多空格停顿（`開けちゃダメ  玉手箱`），
+ * 逗号后面的译文才是真正的分界（`原文  continue,译文`）。
+ */
+function japaneseInlineCut(text: string, hasFurigana: boolean, useSpaceColumn: boolean): number {
+  const jpHead = (head: string) => KANA.test(head) || (hasFurigana && KANJI.test(head))
+  const translationTail = (tail: string) => {
+    const t = tail.trim()
+    return Boolean(t) && !KANA.test(t) && hanChars(t) > 0
+  }
+  let best = -1
+  const consider = (cut: number) => {
+    if (cut > 0 && (best < 0 || cut < best)) best = cut
+  }
+  for (const m of text.matchAll(/[\/／]/g)) {
+    const cut = m.index ?? -1
+    if (cut > 0 && jpHead(text.slice(0, cut)) && translationTail(text.slice(cut + 1))) consider(cut)
+  }
+  // 原来的「首个逗号」规则：没有斜杠分界时照旧；有斜杠分界时，逗号后到斜杠之间
+  // 若还是日文（如 `時々に いや,毎日/译文` 的 `毎日`）就归原词，交给斜杠切；
+  // 若只剩标点（`原文,*/译文`）或中文译文（`ねえ/ねえ,（梅莉：）呐/译文`）才切逗号。
+  if (KANA.test(text)) {
+    const comma = text.search(/[,，]/)
+    if (comma > 0) {
+      let useComma = best < 0
+      if (!useComma && comma < best) {
+        const between = text.slice(comma + 1, best)
+        const core = between.replace(/[\s\p{P}\p{S}]/gu, "")
+        useComma = core === "" || (!KANA.test(between) && new RegExp(ZH_TRANSLATION_HINT.source).test(core))
+      }
+      if (useComma) consider(comma)
+    }
+  }
+  if (best >= 0) return best
+  if (useSpaceColumn) {
+    for (const m of text.matchAll(/[ \t]{2,}/g)) {
+      const cut = m.index ?? -1
+      if (cut > 0 && jpHead(text.slice(0, cut)) && translationTail(text.slice(cut + m[0].length))) return cut
+    }
+  }
+  return -1
 }
 
 /**
@@ -625,32 +770,57 @@ export function parseLrc(source: string, readings?: Map<number, string[]>): Lyri
   }
   const pending: Pending[] = []
   const speakers = new Map<string, number>()
+  const meta = readLrcMeta(source)
+  /** 被认作标题/专辑/水印元数据的起唱时间：同一时间戳下的译文行（如标题的翻译）一并丢掉 */
+  const metaStarts = new Set<number>()
+  const useSpaceColumn = japaneseSpaceColumnEnabled(source)
   for (const raw of source.split(/\r?\n/)) {
     const stamps = [...raw.matchAll(TIME_TAG)]
     if (stamps.length === 0) continue // [ti:] [ar:] 之类
+    const at = Math.min(...stamps.map((m) => Number(m[1]) * 60 + Number(m[2])).filter(Number.isFinite))
     const furi = extractFurigana(
       foldDakuten(raw.replace(TIME_TAG, "").replace(WORD_TAG, "").replace(BRACKET, "")),
     )
-    let text = furi.text
-    let charWeights = furi.weights
-    let charReadings = furi.readings
-    if (KANA.test(text) && /[,，]/.test(text)) {
-      const cut = text.search(/[,，]/)
-      text = text.slice(0, cut)
-      charWeights = charWeights.slice(0, cut)
-      charReadings = charReadings.slice(0, cut)
-    }
+    const rawText = furi.text
     // 名单判定要看分隔符（`词：`），所以在去装饰标点之前留一份；正文仍走原来的清洗顺序
-    const forCredit = text.replace(/\s+/g, " ").trim()
-    const cleaned = cleanMeasured(text, charWeights, charReadings)
-    text = cleaned.text
+    const forCredit = rawText.replace(/\s+/g, " ").trim()
+    const cleaned = cleanMeasured(rawText, furi.weights, furi.readings)
+    let text = cleaned.text
     if (!text) continue
     if (isCreditLine(forCredit, text)) continue
+    if (isMetaHeaderLine(forCredit, at, meta)) {
+      if (Number.isFinite(at)) metaStarts.add(at)
+      continue
+    }
+    // 日文原词＋中文翻译同一行：先过制作名单 / 元数据判定，再切掉译文栏并重新清洗
+    let finalWeights = cleaned.weights
+    let finalReadings = cleaned.readings
+    const inlineCut = japaneseInlineCut(rawText, furi.has, useSpaceColumn)
+    if (inlineCut > 0) {
+      // `【原文,】/译文`：切在逗号时把紧跟着的右括号捡回来，别留下半截括号
+      let cutText = rawText.slice(0, inlineCut)
+      let cutWeights = furi.weights.slice(0, inlineCut)
+      let cutReadings = furi.readings.slice(0, inlineCut)
+      const close = rawText.slice(inlineCut).match(/^[,，]\s*([】」）)]+)/)
+      if (close) {
+        const start = inlineCut + close[0].length - close[1].length
+        const end = inlineCut + close[0].length
+        cutText += rawText.slice(start, end)
+        cutWeights = [...cutWeights, ...furi.weights.slice(start, end)]
+        cutReadings = [...cutReadings, ...furi.readings.slice(start, end)]
+      }
+      const cutCleaned = cleanMeasured(cutText, cutWeights, cutReadings)
+      text = cutCleaned.text
+      finalWeights = cutCleaned.weights
+      finalReadings = cutCleaned.readings
+      if (!text) continue
+    }
     const instr = text.match(CREDIT_INSTR)?.[0]
     // 乐器名后面只剩人名（没有一个中日韩字）才算名单；「吉他弦断了」这种是唱词
     if (instr && !/[\u3040-\u30ff\u3400-\u9fff]/.test(text.slice(instr.length))) continue
     let speaker: string | null = null
-    const pm = forCredit.match(SPEAKER_PREFIX) ?? forCredit.match(SPEAKER_BRACKET)
+    const speakerSource = inlineCut > 0 ? rawText.slice(0, inlineCut).replace(/\s+/g, " ").trim() : forCredit
+    const pm = speakerSource.match(SPEAKER_PREFIX) ?? speakerSource.match(SPEAKER_BRACKET)
     if (pm) {
       const key = speakerKey(pm[1])
       // 标记后还得有至少 2 个字，且清洗后的行文本确实以这个名字开头才认前缀
@@ -662,13 +832,14 @@ export function parseLrc(source: string, readings?: Map<number, string[]>): Lyri
     for (const m of stamps) {
       const start = Number(m[1]) * 60 + Number(m[2])
       if (!Number.isFinite(start)) continue
-      pending.push({ start, text, weights: cleaned.weights, charReadings: cleaned.readings, furigana: furi.has, speaker })
+      pending.push({ start, text, weights: finalWeights, charReadings: finalReadings, furigana: furi.has, speaker })
     }
   }
   const out: LyricLine[] = []
   // 行内「英文原词,中文翻译」：先整首投票，通过了才逐行切
   const useColumn = latinColumnEnabled(pending.map((p) => p.text))
   for (const p of pending) {
+    if (metaStarts.has(p.start)) continue
     let text = p.text
     let weights = p.weights
     let charReadings = p.charReadings

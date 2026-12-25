@@ -366,15 +366,15 @@ var ONSET = /^(bl|br|ch|cl|cr|dr|fl|fr|gh|gl|gr|ph|pl|pr|sh|sl|sp|st|th|tr|tw|wh
 function splitMeasured(text, charWeights, japanese) {
   const slots = [];
   const weights = [];
-  const stretch = [];
+  const stretch2 = [];
   const push = (slot, weight, canStretch) => {
-    if (japanese && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
+    if (japanese && slot.length === 1 && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
       slots[slots.length - 1] += slot;
       return;
     }
     slots.push(slot);
     weights.push(Math.max(1, weight));
-    stretch.push(canStretch);
+    stretch2.push(canStretch);
   };
   let run = "";
   const flush = () => {
@@ -400,7 +400,7 @@ function splitMeasured(text, charWeights, japanese) {
     push(ch, SMALL_KANA.test(ch) ? 1 : w, KANJI.test(ch));
   }
   flush();
-  return { slots, weights, stretch };
+  return { slots, weights, stretch: stretch2 };
 }
 function cleanMeasured(text, weights, readings) {
   let out = "";
@@ -448,16 +448,16 @@ function splitKanaMorae(reading) {
 function kanaMeasured(text, readings) {
   const slots = [];
   const weights = [];
-  const stretch = [];
+  const stretch2 = [];
   const ruby = [];
   const push = (slot, weight, canStretch, mark) => {
-    if (SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
+    if (slot.length === 1 && SMALL_KANA.test(slot) && slots.length > 0 && KANA.test(slots[slots.length - 1])) {
       slots[slots.length - 1] += slot;
       return;
     }
     slots.push(slot);
     weights.push(Math.max(1, weight));
-    stretch.push(canStretch);
+    stretch2.push(canStretch);
     ruby.push(mark);
   };
   let run = "";
@@ -510,7 +510,7 @@ function kanaMeasured(text, readings) {
     push(ch, 1, false);
   }
   flush();
-  return { slots, weights, stretch, ruby };
+  return { slots, weights, stretch: stretch2, ruby };
 }
 var LRC_ENCODINGS = ["utf-8", "gbk", "gb18030", "big5", "euc-kr", "shift_jis"];
 function decodeLrc(bytes) {
@@ -532,13 +532,15 @@ function decodeLrc(bytes) {
   return (best ?? new TextDecoder("utf-8").decode(bytes)).replace(/\uFFFD/g, "").replace(/^\uFEFF/, "");
 }
 var CREDIT_LEAD = /^[\s►▶▸●○◆◇■□★☆♪♫·・\-–—_|/／※]+/;
-var CREDIT_ROLE = /^(作詞|作词|作歌|作曲|編曲|编曲|混縮|混缩|混音|母帶|母带|製作人|制作人|製作團隊|制作团队|製作公司|制作公司|製作組|制作组|製作|制作|監製|监制|出品人|出品|發行公司|发行公司|發行|发行|原曲|原唱|翻唱|調教|调教|錄音棚|录音棚|錄音師|录音师|錄音|录音|曲繪|曲绘|繪圖|绘图|後期|后期|配唱|演唱|和聲編寫|和声编写|和聲|和声|伴唱|伴奏|扒譜|扒谱|壓制|压制|剪輯|剪辑|美工|封面|翻譯|翻译|校對|校对|協力|协力|鳴謝|鸣谢|特別感謝|特别感谢|字幕|動畫|动画|視頻|视频|PV)/;
+var CREDIT_ROLE = /^(作詞|作词|作歌|作曲|編曲|编曲|混縮|混缩|混音|母帶|母带|製作人|制作人|製作團隊|制作团队|製作公司|制作公司|製作組|制作组|製作|制作|監製|监制|出品人|出品|發行公司|发行公司|發行|发行|原曲|原唱|翻唱|調教|调教|錄音棚|录音棚|錄音師|录音师|錄音|录音|曲繪|曲绘|繪圖|绘图|後期|后期|配唱|演唱|和聲編寫|和声编写|和聲|和声|伴唱|伴奏|扒譜|扒谱|壓制|压制|剪輯|剪辑|編輯|编辑|美工|封面|翻譯|翻译|校對|校对|協力|协力|鳴謝|鸣谢|特別感謝|特别感谢|字幕|動畫|动画|視頻|视频|PV)/;
 var CREDIT_AMBIG = /^(製作|制作|演唱|和聲|和声|伴唱|伴奏|視頻|视频|字幕|封面|美工|動畫|动画|PV)/;
 var CREDIT_TAIL_VERB = /^[着了過过出起得地中里时時在是我你他她它也都就要會会不没沒很最更之语語]/;
 var CREDIT_ART = /^(曲繪|曲绘|繪圖|绘图)$/;
-var CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|词曲|詞曲|演唱者)\s*[:：]/;
+var CREDIT_FIELD = /^(词|詞|曲|歌|唄|呗|唱|歌手|词曲|詞曲|演唱者)\s*[:：]/;
 var CREDIT_CHAIN = /^(?:[词詞曲歌唄编編调調混縮缩]|作词|作曲|編曲|编曲|調教|调教)(?:\s*[/／、|，,·・]\s*(?:[词詞曲歌唄编編调調混縮缩]|作词|作曲|編曲|编曲|調教|调教|制作|製作))+\s*[:：]/;
 var CREDIT_EN = /^(lyrics?|words|music|composer?|compose[rd]?|arrange[rd]?|arrangement|arranger|vocal|mixing|mixed|mastering|mastered|producer?|produced|publishers?|published|licen[cs]ed|guitar|bass|drums?|piano|strings|chorus|recording|recorded)\s*[:：]/i;
+var CREDIT_UPLOADER = /^(?:by|credit|credits|upload(?:ed)?|uploader|edit(?:ed)?|editor|lrc\s*(?:by|make[rd]?)|qq|q群|微信群?)\s*[:：]/i;
+var CREDIT_QQ = /^(?:qq|q群|qq群|微信号?|wechat)\s*[:：]?\s*\d{5,}\b/i;
 var CREDIT_PLACEHOLDER = /^(?:[\s~～\-–—>»<«()（）[\]【】·・]*\s*(music|instrumental|inst\.?|off ?vocal|karaoke|间奏|間奏)\s*[\s~～\-–—>»<«()（）[\]【】·・.…!！]*|(end|fin|完|终|終)\.?)$/i;
 var CREDIT_INSTRUMENTAL = /^[\p{P}\p{S}\s]*(?:(?:此|本|这|這|该|該)(?:首|曲|歌曲|首歌)[\p{P}\p{S}\s]*(?:为|為|是)?[\p{P}\p{S}\s]*)?(?:纯|純|轻|輕)(?:音乐|音樂)(?:[\p{P}\p{S}\s]*(?:[A-Za-z]{1,10})?[\p{P}\p{S}\s]*(?:敬请|敬請)?(?:请欣赏|請欣賞|请聆听|請聆聽))?[\p{P}\p{S}\s]*$/u;
 var CREDIT_MADE = /(?:^|[\s/／|])(?:lrc|lyric|lyrics|歌词|歌詞)\s*制作/i;
@@ -549,7 +551,7 @@ var CREDIT_INSTR = /^(吉他|贝斯|鼓|钢琴|弦乐|Guitar|Bass|Drums|Piano|St
 function isCreditLine(spaced, text) {
   if (CREDIT_SYMBOL.test(text)) return true;
   const lead = spaced.replace(CREDIT_LEAD, "");
-  if (CREDIT_FIELD.test(lead) || CREDIT_CHAIN.test(lead) || CREDIT_EN.test(lead) || CREDIT_MADE.test(lead) || CREDIT_PLACEHOLDER.test(lead) || CREDIT_INSTRUMENTAL.test(lead) || CREDIT_THANKS_AUTH.test(lead)) return true;
+  if (CREDIT_FIELD.test(lead) || CREDIT_CHAIN.test(lead) || CREDIT_EN.test(lead) || CREDIT_MADE.test(lead) || CREDIT_UPLOADER.test(lead) || CREDIT_QQ.test(lead) || CREDIT_PLACEHOLDER.test(lead) || CREDIT_INSTRUMENTAL.test(lead) || CREDIT_THANKS_AUTH.test(lead)) return true;
   const role = lead.match(CREDIT_ROLE)?.[0];
   if (role) {
     if (CREDIT_ART.test(role) && /^[\u3400-\u9fff]/.test(lead.slice(role.length))) return false;
@@ -558,6 +560,53 @@ function isCreditLine(spaced, text) {
     if (!CREDIT_TAIL_VERB.test(tail)) return true;
   }
   return CREDIT_NAME_MADE.test(lead) && lead.length <= 24;
+}
+function readLrcMeta(source) {
+  const meta = {};
+  for (const raw of source.split(/\r?\n/)) {
+    const m = raw.match(/^\s*\[([a-zA-Z#]+)\s*:\s*([^\]]*)\]\s*$/);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const value = m[2].trim();
+    if (value && !meta[key]) meta[key] = value;
+  }
+  return meta;
+}
+var metaSquash = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function metaSquashIndexed(s) {
+  let text = "";
+  const at = [];
+  for (let i = 0; i < s.length; i++) {
+    const n = s[i].toLowerCase();
+    if (/[\p{L}\p{N}]/u.test(n)) {
+      text += n;
+      at.push(i);
+    }
+  }
+  return { text, at };
+}
+function isMetaHeaderLine(spaced, at, meta) {
+  const raw = spaced.trim();
+  const uploader = metaSquash(meta.by ?? "");
+  const text = metaSquash(raw);
+  if (!text) return false;
+  if (uploader && uploader.length >= 2 && text === uploader) return true;
+  if (!Number.isFinite(at) || at > 15) return false;
+  const artist = metaSquash(meta.ar ?? "");
+  const indexed = metaSquashIndexed(raw);
+  const looksLikeHeader = (target) => {
+    if (!target || target.length < 2) return false;
+    if (text === target) return true;
+    if (!indexed.text.startsWith(target)) return false;
+    const rest = raw.slice(indexed.at[target.length] ?? raw.length).trim();
+    if (!rest) return true;
+    if (/^[（(\[【「『]/.test(rest)) return true;
+    const tail = metaSquash(rest);
+    if (tail.length <= 10 && /(?:插曲|主题曲|主題曲|片头曲|片頭曲|片尾曲|ost|ed|op|bgm|原声|原聲)$/i.test(tail)) return true;
+    if (artist && tail === artist) return true;
+    return false;
+  };
+  return looksLikeHeader(metaSquash(meta.ti ?? "")) || looksLikeHeader(metaSquash(meta.al ?? ""));
 }
 var LATIN_WORD = /[A-Za-z]+(?:['’-][A-Za-z]+)*/g;
 var COLUMN_SEP = /[,，;；|｜]/g;
@@ -580,15 +629,70 @@ function isEchoOfHead(tail, head) {
   const seen = new Set((head.match(LATIN_WORD) ?? []).map((w) => w.toLowerCase()));
   return (tail.match(LATIN_WORD) ?? []).every((w) => seen.has(w.toLowerCase()));
 }
+var ZH_TRANSLATION_HINT = /[这那们吗呢吧啊呀哦哟啦嘛呐么为会说还过没给让把被从对着里泪梦风阳阴谁时爱]/g;
+function japaneseSpaceColumnEnabled(source) {
+  let mixed = 0;
+  let hits2 = 0;
+  for (const raw of source.split(/\r?\n/)) {
+    const stamps = [...raw.matchAll(TIME_TAG)];
+    if (stamps.length === 0) continue;
+    const text = raw.replace(TIME_TAG, "").replace(WORD_TAG, "").replace(BRACKET, "").trim();
+    if (!KANA.test(text) || /[\/／,，]/.test(text)) continue;
+    for (const m of text.matchAll(/[ \t]{2,}/g)) {
+      const head = text.slice(0, m.index ?? 0);
+      const tail = text.slice((m.index ?? 0) + m[0].length).trim();
+      if (!KANA.test(head) || !tail || KANA.test(tail) || hanChars(tail) < 1) continue;
+      mixed += 1;
+      if (new RegExp(ZH_TRANSLATION_HINT.source).test(tail)) hits2 += 1;
+      break;
+    }
+  }
+  return hits2 >= 2 && hits2 * 2 >= mixed;
+}
+function japaneseInlineCut(text, hasFurigana, useSpaceColumn) {
+  const jpHead = (head) => KANA.test(head) || hasFurigana && KANJI.test(head);
+  const translationTail = (tail) => {
+    const t = tail.trim();
+    return Boolean(t) && !KANA.test(t) && hanChars(t) > 0;
+  };
+  let best = -1;
+  const consider = (cut) => {
+    if (cut > 0 && (best < 0 || cut < best)) best = cut;
+  };
+  for (const m of text.matchAll(/[\/／]/g)) {
+    const cut = m.index ?? -1;
+    if (cut > 0 && jpHead(text.slice(0, cut)) && translationTail(text.slice(cut + 1))) consider(cut);
+  }
+  if (KANA.test(text)) {
+    const comma = text.search(/[,，]/);
+    if (comma > 0) {
+      let useComma = best < 0;
+      if (!useComma && comma < best) {
+        const between = text.slice(comma + 1, best);
+        const core = between.replace(/[\s\p{P}\p{S}]/gu, "");
+        useComma = core === "" || !KANA.test(between) && new RegExp(ZH_TRANSLATION_HINT.source).test(core);
+      }
+      if (useComma) consider(comma);
+    }
+  }
+  if (best >= 0) return best;
+  if (useSpaceColumn) {
+    for (const m of text.matchAll(/[ \t]{2,}/g)) {
+      const cut = m.index ?? -1;
+      if (cut > 0 && jpHead(text.slice(0, cut)) && translationTail(text.slice(cut + m[0].length))) return cut;
+    }
+  }
+  return -1;
+}
 function latinColumnEnabled(lines) {
   let mixed = 0;
-  let hits = 0;
+  let hits2 = 0;
   for (const text of lines) {
     if (latinWords(text) < 2 || hanChars(text) < 1) continue;
     mixed += 1;
-    if (latinColumnCut(text) >= 0) hits += 1;
+    if (latinColumnCut(text) >= 0) hits2 += 1;
   }
-  return hits >= 3 && hits * 2 >= mixed;
+  return hits2 >= 3 && hits2 * 2 >= mixed;
 }
 function dropTranslations(lines) {
   const rank = (text) => KANA.test(text) ? 0 : KANJI.test(text) ? 2 : /[A-Za-z]/.test(text) ? 1 : 2;
@@ -642,30 +746,52 @@ function speakerCut(text, key) {
 function parseLrc(source, readings) {
   const pending = [];
   const speakers = /* @__PURE__ */ new Map();
+  const meta = readLrcMeta(source);
+  const metaStarts = /* @__PURE__ */ new Set();
+  const useSpaceColumn = japaneseSpaceColumnEnabled(source);
   for (const raw of source.split(/\r?\n/)) {
     const stamps = [...raw.matchAll(TIME_TAG)];
     if (stamps.length === 0) continue;
+    const at = Math.min(...stamps.map((m) => Number(m[1]) * 60 + Number(m[2])).filter(Number.isFinite));
     const furi = extractFurigana(
       foldDakuten(raw.replace(TIME_TAG, "").replace(WORD_TAG, "").replace(BRACKET, ""))
     );
-    let text = furi.text;
-    let charWeights = furi.weights;
-    let charReadings = furi.readings;
-    if (KANA.test(text) && /[,，]/.test(text)) {
-      const cut = text.search(/[,，]/);
-      text = text.slice(0, cut);
-      charWeights = charWeights.slice(0, cut);
-      charReadings = charReadings.slice(0, cut);
-    }
-    const forCredit = text.replace(/\s+/g, " ").trim();
-    const cleaned = cleanMeasured(text, charWeights, charReadings);
-    text = cleaned.text;
+    const rawText = furi.text;
+    const forCredit = rawText.replace(/\s+/g, " ").trim();
+    const cleaned = cleanMeasured(rawText, furi.weights, furi.readings);
+    let text = cleaned.text;
     if (!text) continue;
     if (isCreditLine(forCredit, text)) continue;
+    if (isMetaHeaderLine(forCredit, at, meta)) {
+      if (Number.isFinite(at)) metaStarts.add(at);
+      continue;
+    }
+    let finalWeights = cleaned.weights;
+    let finalReadings = cleaned.readings;
+    const inlineCut = japaneseInlineCut(rawText, furi.has, useSpaceColumn);
+    if (inlineCut > 0) {
+      let cutText = rawText.slice(0, inlineCut);
+      let cutWeights = furi.weights.slice(0, inlineCut);
+      let cutReadings = furi.readings.slice(0, inlineCut);
+      const close = rawText.slice(inlineCut).match(/^[,，]\s*([】」）)]+)/);
+      if (close) {
+        const start = inlineCut + close[0].length - close[1].length;
+        const end = inlineCut + close[0].length;
+        cutText += rawText.slice(start, end);
+        cutWeights = [...cutWeights, ...furi.weights.slice(start, end)];
+        cutReadings = [...cutReadings, ...furi.readings.slice(start, end)];
+      }
+      const cutCleaned = cleanMeasured(cutText, cutWeights, cutReadings);
+      text = cutCleaned.text;
+      finalWeights = cutCleaned.weights;
+      finalReadings = cutCleaned.readings;
+      if (!text) continue;
+    }
     const instr = text.match(CREDIT_INSTR)?.[0];
     if (instr && !/[\u3040-\u30ff\u3400-\u9fff]/.test(text.slice(instr.length))) continue;
     let speaker = null;
-    const pm = forCredit.match(SPEAKER_PREFIX) ?? forCredit.match(SPEAKER_BRACKET);
+    const speakerSource = inlineCut > 0 ? rawText.slice(0, inlineCut).replace(/\s+/g, " ").trim() : forCredit;
+    const pm = speakerSource.match(SPEAKER_PREFIX) ?? speakerSource.match(SPEAKER_BRACKET);
     if (pm) {
       const key = speakerKey(pm[1]);
       if (key && speakerKey(pm[2]).length >= 2 && speakerCut(text, key) >= 0) {
@@ -676,12 +802,13 @@ function parseLrc(source, readings) {
     for (const m of stamps) {
       const start = Number(m[1]) * 60 + Number(m[2]);
       if (!Number.isFinite(start)) continue;
-      pending.push({ start, text, weights: cleaned.weights, charReadings: cleaned.readings, furigana: furi.has, speaker });
+      pending.push({ start, text, weights: finalWeights, charReadings: finalReadings, furigana: furi.has, speaker });
     }
   }
   const out = [];
   const useColumn = latinColumnEnabled(pending.map((p) => p.text));
   for (const p of pending) {
+    if (metaStarts.has(p.start)) continue;
     let text = p.text;
     let weights = p.weights;
     let charReadings = p.charReadings;
@@ -1205,7 +1332,7 @@ var LYRIC_SPAN_OVER = 8;
 var LYRIC_SPAN_EMPTY = 4;
 var LYRIC_SPAN_SQUEEZE = 6;
 var LYRIC_SPAN_SLACK = 8;
-function weightedSpans(targets, sung, weights, stretch) {
+function weightedSpans(targets, sung, weights, stretch2) {
   const S = weights.length;
   const U = sung.length;
   const start = new Array(S).fill(0);
@@ -1231,7 +1358,7 @@ function weightedSpans(targets, sung, weights, stretch) {
     for (let q = p + 1; q < p + n; q += 1) {
       if (cont[q]) c += LYRIC_SPAN_CONT;
       else if (q - p < weights[i]) c += 0;
-      else c += stretch[i] ? LYRIC_SPAN_STRETCH : LYRIC_SPAN_OVER;
+      else c += stretch2[i] ? LYRIC_SPAN_STRETCH : LYRIC_SPAN_OVER;
     }
     return c;
   };
@@ -2395,36 +2522,35 @@ function markShortBars(score, dir, warnings2) {
   if (!existsSync2(beatPath)) return 0;
   const beats = readBeats(beatPath);
   if (beats.length < 8) return 0;
-  const hits = [];
+  const hits2 = [];
   for (const voice of score.voices) {
     for (let i = 1; i < voice.bars.length - 1; i += 1) {
       const bar = voice.bars[i];
       if (!bar.meter || typeof bar.startSec !== "number" || typeof bar.endSec !== "number") continue;
       const measured = beats.filter((r) => r.time >= bar.startSec - 0.05 && r.time < bar.endSec - 0.05).length;
-      if (measured > 0 && measured < bar.meter[0] && !hits.some((h) => h.no === i + 1)) {
-        hits.push({ bar, no: i + 1 });
+      if (measured > 0 && measured < bar.meter[0] && !hits2.some((h) => h.no === i + 1)) {
+        hits2.push({ bar, no: i + 1 });
       }
     }
   }
-  if (hits.length === 0) return 0;
+  if (hits2.length === 0) return 0;
   const bars = Math.max(...score.voices.map((v) => v.bars.length), 0);
-  const share = bars > 0 ? hits.length / bars : 0;
+  const share = bars > 0 ? hits2.length / bars : 0;
   if (share > SHORT_BAR_SHARE_LIMIT) {
     warnings2.push(
-      `\u62CD\u53F7\u7559\u767D\uFF1A\u5B9E\u6D4B\u504F\u77ED ${hits.length}/${bars} \u5C0F\u8282\uFF08${Math.round(share * 100)}%\uFF09\uFF0C\u8D85\u8FC7 ${Math.round(SHORT_BAR_SHARE_LIMIT * 100)}% \u4E0A\u9650\u2014\u2014\u8FD9\u662F\u6574\u6761\u5C0F\u8282\u7F51\u683C\u9519\u4F4D\u800C\u4E0D\u662F\u4E2A\u522B\u5C0F\u8282\u591A\u5207\u4E00\u5200\uFF0C\u672C\u66F2\u4E0D\u6539\u52A8`
+      `\u62CD\u53F7\u7559\u767D\uFF1A\u5B9E\u6D4B\u504F\u77ED ${hits2.length}/${bars} \u5C0F\u8282\uFF08${Math.round(share * 100)}%\uFF09\uFF0C\u8D85\u8FC7 ${Math.round(SHORT_BAR_SHARE_LIMIT * 100)}% \u4E0A\u9650\u2014\u2014\u8FD9\u662F\u6574\u6761\u5C0F\u8282\u7F51\u683C\u9519\u4F4D\u800C\u4E0D\u662F\u4E2A\u522B\u5C0F\u8282\u591A\u5207\u4E00\u5200\uFF0C\u672C\u66F2\u4E0D\u6539\u52A8`
     );
     return 0;
   }
-  for (const h of hits) h.bar.noPad = true;
-  const shown = hits.slice(0, 6).map((h) => h.no).join("\u3001") + (hits.length > 6 ? "\u2026" : "");
+  for (const h of hits2) h.bar.noPad = true;
+  const shown = hits2.slice(0, 6).map((h) => h.no).join("\u3001") + (hits2.length > 6 ? "\u2026" : "");
   warnings2.push(
-    `\u62CD\u53F7\u7559\u767D\uFF1A${hits.length} \u4E2A\u5C0F\u8282\uFF08\u7B2C ${shown} \u5C0F\u8282\uFF09\u7684\u62CD\u7F51\u683C\u5B9E\u6D4B\u6BD4\u58F0\u660E\u62CD\u53F7\u5C11\u51E0\u62CD\uFF0C\u5C3E\u90E8\u4E0D\u8865\u4F11\u6B62\uFF08\u8865\u4E86\u4F1A\u628A\u8FDE\u8D2F\u4E50\u53E5\u622A\u65AD\uFF1BjpFun \u4F1A\u5BF9\u8FD9\u4E9B\u5C0F\u8282\u62A5\u6B20\u62CD\u8B66\u544A\uFF09`
+    `\u62CD\u53F7\u7559\u767D\uFF1A${hits2.length} \u4E2A\u5C0F\u8282\uFF08\u7B2C ${shown} \u5C0F\u8282\uFF09\u7684\u62CD\u7F51\u683C\u5B9E\u6D4B\u6BD4\u58F0\u660E\u62CD\u53F7\u5C11\u51E0\u62CD\uFF0C\u5C3E\u90E8\u4E0D\u8865\u4F11\u6B62\uFF08\u8865\u4E86\u4F1A\u628A\u8FDE\u8D2F\u4E50\u53E5\u622A\u65AD\uFF1BjpFun \u4F1A\u5BF9\u8FD9\u4E9B\u5C0F\u8282\u62A5\u6B20\u62CD\u8B66\u544A\uFF09`
   );
-  return hits.length;
+  return hits2.length;
 }
 
 // node_modules/jpfun/dist/diagnostic.js
-var PLACEHOLDER_RE = /\{(\w+)\}/g;
 var Diagnostic = class _Diagnostic {
   /** 诊断代码 */
   code;
@@ -2436,7 +2562,7 @@ var Diagnostic = class _Diagnostic {
   params;
   // 多语言支持：仅需要替换此函数
   static format(code, message, params) {
-    return params ? message.replace(PLACEHOLDER_RE, (match, k) => Object.hasOwn(params, k) ? params[k] : match) : message;
+    return params ? message.replace(/\{(\w+)\}/g, (match, k) => Object.hasOwn(params, k) ? params[k] : match) : message;
   }
   constructor(code, message, span, params) {
     this.code = code;
@@ -2448,6 +2574,28 @@ var Diagnostic = class _Diagnostic {
       this.params = dict;
     }
     this.message = _Diagnostic.format(code, message, this.params);
+  }
+  toString() {
+    return `${this.code}: ${this.message}`;
+  }
+  #diagnostics;
+  /** 编译中断时包含此前已收集的诊断（末尾是自身）；单独创建时只含自身 */
+  get diagnostics() {
+    return this.#diagnostics ?? [this];
+  }
+  /**
+   * 运行编译阶段：抛出诊断时挂上此前已收集的诊断（以最近一次捕获为准），其他异常原样抛出
+   * @param span 栈溢出兜底的位置；不传则不转换栈溢出
+   */
+  static capture(diagnostics, run, span) {
+    try {
+      return run();
+    } catch (e) {
+      const err = span && isStackOverflow(e) ? _Diagnostic.error.ExpansionTooDeep(span) : e;
+      if (err instanceof _Diagnostic)
+        err.#diagnostics = [...diagnostics, err];
+      throw err;
+    }
   }
   toLineCol(lineStarts) {
     const start = _Diagnostic.offsetToLineCol(this.span.start, lineStarts);
@@ -2482,42 +2630,59 @@ var Diagnostic = class _Diagnostic {
       column: target - lineStart + 1
     };
   }
-  static error;
-  static warning;
 };
-var formatArg = (arg) => typeof arg === "number" ? `[${arg}]` : `"${arg}"`;
+var formatArg = (arg, name) => typeof arg === "string" ? `\u53C2\u6570 "${arg}"` : `\u7B2C ${arg + 1} \u4E2A\u53C2\u6570${name ? `\uFF08${name}\uFF09` : ""}`;
+var briefRef = (ref) => {
+  const s = ref.replace(/\s+/g, " ");
+  return s.length > 30 ? `${s.slice(0, 29)}\u2026` : s;
+};
 var ErrorDiagnostic = class extends Diagnostic {
 };
 var WarningDiagnostic = class extends Diagnostic {
 };
+function isStackOverflow(e) {
+  return e instanceof Error && /call stack size|too much recursion/.test(e.message);
+}
 var errors = {
-  Bug: (message, span) => new ErrorDiagnostic("E_BUG", "\u89E3\u6790\u5668\u9519\u8BEF: {message}\uFF0C\u8BF7\u8054\u7CFB\u5F00\u53D1\u8005\u4FEE\u590D\u8FD9\u4E2A\u95EE\u9898", span, { message }),
-  MissingArg: (functionName, argumentName, span) => new ErrorDiagnostic("E_MISSING_REQUIRED_ARG", "\u51FD\u6570@{fn} \u7F3A\u5C11\u5FC5\u9700\u7684\u53C2\u6570 {arg}", span, { fn: functionName, arg: formatArg(argumentName) }),
-  PosAfterNamedArg: (functionName, span) => new ErrorDiagnostic("E_POSARG_AFTER_KWARG", "\u51FD\u6570 @{fn} \u7684\u4F4D\u7F6E\u53C2\u6570\u51FA\u73B0\u5728\u547D\u540D\u53C2\u6570\u4E4B\u540E\uFF0C\u8FD9\u662F\u4E0D\u5141\u8BB8\u7684", span, { fn: functionName }),
-  EmptyContent: (functionName, argumentName, span) => new ErrorDiagnostic("E_EMPTY_CONTENT", "\u51FD\u6570 @{fn} \u7684\u53C2\u6570 {arg} \u5185\u5BB9\u4E3A\u7A7A(\u6216\u65E0\u53EF\u7528\u5185\u5BB9)\uFF1B\u8BF7\u63D0\u4F9B\u6709\u6548\u5185\u5BB9", span, { fn: functionName, arg: formatArg(argumentName) }),
-  UnterminatedCall: (functionName, span) => new ErrorDiagnostic("E_UNTERMINATED_CALL", "\u51FD\u6570\u8C03\u7528\u672A\u95ED\u5408: @{fn}(...)", span, { fn: functionName }),
-  UnknownFunction: (functionName, span) => new ErrorDiagnostic("E_UNKNOWN_FUNCTION", "\u672A\u77E5\u51FD\u6570: @{fn}\uFF0C\u8BF7\u68C0\u67E5\u62FC\u5199", span, { fn: functionName }),
-  UnknownLabel: (labelName, span) => new ErrorDiagnostic("E_UNKNOWN_LABEL", '\u672A\u77E5\u6807\u7B7E: "{label}"', span, { label: labelName }),
+  MissingArg: (functionName, argumentName, span, name) => new ErrorDiagnostic("E_MISSING_REQUIRED_ARG", "@{fn} \u7F3A\u5C11\u5FC5\u9700\u7684{arg}", span, { fn: functionName, arg: formatArg(argumentName, name) }),
+  PosAfterNamedArg: (functionName, span) => new ErrorDiagnostic("E_POSARG_AFTER_KWARG", "@{fn} \u7684\u4F4D\u7F6E\u53C2\u6570\u51FA\u73B0\u5728\u547D\u540D\u53C2\u6570\u4E4B\u540E\uFF0C\u8FD9\u662F\u4E0D\u5141\u8BB8\u7684", span, { fn: functionName }),
+  EmptyContent: (functionName, argumentName, span) => new ErrorDiagnostic("E_EMPTY_CONTENT", "@{fn} \u7684{arg}\u5185\u5BB9\u4E3A\u7A7A\uFF08\u6216\u65E0\u53EF\u7528\u5185\u5BB9\uFF09\uFF1B\u8BF7\u63D0\u4F9B\u6709\u6548\u5185\u5BB9", span, { fn: functionName, arg: formatArg(argumentName) }),
+  UnterminatedCall: (functionName, span) => new ErrorDiagnostic("E_UNTERMINATED_CALL", "\u51FD\u6570\u8C03\u7528\u672A\u95ED\u5408\uFF1A@{fn}(...)", span, { fn: functionName }),
+  UnknownFunction: (functionName, span) => new ErrorDiagnostic("E_UNKNOWN_FUNCTION", "\u672A\u77E5\u51FD\u6570\uFF1A@{fn}\uFF0C\u8BF7\u68C0\u67E5\u62FC\u5199", span, { fn: functionName }),
+  NotAFunction: (name, span) => new ErrorDiagnostic("E_NOT_A_FUNCTION", "@{name} \u4E0D\u662F\u51FD\u6570\uFF0C\u4E0D\u80FD\u8C03\u7528\uFF1B\u8BFB\u53D6\u8BF7\u5728\u53C2\u6570\u4E2D\u5199 @{name}", span, { name }),
+  ValueType: (ref, actual, expected, span) => new ErrorDiagnostic("E_VALUE_TYPE", "{ref} \u7684\u7C7B\u578B\u662F {actual}\uFF0C\u6B64\u5904\u9700\u8981 {expected}", span, { ref: briefRef(ref), actual, expected }),
+  UnknownLabel: (labelName, span) => new ErrorDiagnostic("E_UNKNOWN_LABEL", '\u672A\u77E5\u6807\u7B7E\uFF1A"{label}"', span, { label: labelName }),
+  ExpansionTooDeep: (span) => new ErrorDiagnostic("E_EXPANSION_TOO_DEEP", "\u5D4C\u5957\u8FC7\u6DF1\uFF0C\u8C03\u7528\u6808\u5DF2\u8017\u5C3D\uFF0C\u53EF\u80FD\u662F\u9012\u5F52\u6CA1\u6709\u7EC8\u6B62", span),
+  BudgetExceeded: (max, span) => new ErrorDiagnostic("E_BUDGET_EXCEEDED", "\u8C03\u7528\u51FD\u6570\u4E0E\u5C55\u5F00\u4E50\u8C31\u5171\u8D85\u8FC7 {max} \u6B65\uFF0C\u53EF\u80FD\u662F\u9012\u5F52\u6CA1\u6709\u7EC8\u6B62", span, { max }),
+  FunParam: (name, span) => new ErrorDiagnostic("E_FUN_PARAM", '\u5F62\u53C2\u540D "{name}" \u65E0\u6548\uFF1A\u987B\u4EE5\u5B57\u6BCD\u6216\u4E0B\u5212\u7EBF\u5F00\u5934\uFF0C\u53EA\u542B\u5B57\u6BCD\u3001\u6570\u5B57\u548C\u4E0B\u5212\u7EBF\uFF0C\u4E14\u4E0D\u80FD\u4E0E\u5185\u7F6E\u51FD\u6570\u3001\u7CFB\u7EDF\u53D8\u91CF\u6216\u5176\u4ED6\u5F62\u53C2\u540C\u540D', span, { name: briefRef(name) }),
+  ExprSyntax: (token, span) => new ErrorDiagnostic("E_EXPR_SYNTAX", '"{token}" \u5904\u8BED\u6CD5\u65E0\u6548\uFF1A\u53EF\u80FD\u7F3A\u5C11\u8FD0\u7B97\u7B26\u3001\u6587\u5B57\u672A\u52A0\u5F15\u53F7\uFF0C\u6216\u5185\u90E8\u5F15\u53F7\u672A\u5199 \\"', span, { token }),
+  ExprIncomplete: (span) => new ErrorDiagnostic("E_EXPR_INCOMPLETE", "\u8868\u8FBE\u5F0F\u4E0D\u5B8C\u6574\uFF1A\u7F3A\u5C11\u64CD\u4F5C\u6570\uFF0C\u6216\u62EC\u53F7\u3001\u5F15\u53F7\u672A\u95ED\u5408", span),
+  UndefinedName: (name, span) => new ErrorDiagnostic("E_UNDEFINED_NAME", "@{name} \u672A\u5B9A\u4E49\uFF1B\u53D8\u91CF\u8BF7\u5148 @set\uFF0C\u6587\u5B57\u8BF7\u52A0\u5F15\u53F7", span, { name }),
+  OperandType: (op, types, span) => new ErrorDiagnostic("E_OPERAND_TYPE", "{op} \u4E0D\u80FD\u7528\u4E8E {types}", span, { op, types }),
+  InvalidResult: (span) => new ErrorDiagnostic("E_INVALID_RESULT", "\u8FD0\u7B97\u7ED3\u679C\u4E0D\u662F\u6709\u9650\u6570\uFF08\u9664\u4EE5\u96F6\u6216\u6EA2\u51FA\uFF09", span),
+  InvalidLength: (value, span) => new ErrorDiagnostic("E_INVALID_LENGTH", '\u65E0\u6548\u7684\u957F\u5EA6\u503C\uFF1A"{value}"\uFF1B\u5355\u4F4D\u4EC5\u652F\u6301 px \u548C em', span, { value }),
   BreakInsideEvent: (span) => new ErrorDiagnostic("E_BREAK_INSIDE_EVENT", "\u6362\u884C\u6216\u6362\u9875\u5207\u65AD\u4E86\u4E00\u4E2A\u4ECD\u5728\u6301\u7EED\u7684\u4E8B\u4EF6\uFF1B\u8BF7\u628A\u957F\u97F3\u5199\u6210\u591A\u4E2A\u4E8B\u4EF6\uFF0C\u6216\u8C03\u6574\u6362\u884C\u3001\u6362\u9875\u7684\u4F4D\u7F6E", span),
   PageOverflow: (required, available, span) => new ErrorDiagnostic("E_PAGE_OVERFLOW", "\u8C31\u9762\u884C\u9700\u8981 {required}px \u9AD8\u5EA6\uFF0C\u4F46\u9875\u9762\u5185\u5BB9\u533A\u53EA\u6709 {available}px", span, { required, available })
 };
 var warnings = {
   InvalidUnicodeEscape: (span) => new WarningDiagnostic("W_STRING_INVALID_UNICODE_ESCAPE", "\u65E0\u6548\u7684 Unicode \u8F6C\u4E49\uFF1A\u8BF7\u4F7F\u7528 \\uXXXX\uFF08\u56DB\u4F4D\u5341\u516D\u8FDB\u5236\u6570\u5B57\uFF09\uFF1B\u5C06\u4FDD\u7559\u8BE5\u5B57\u7B26\u4E32\u539F\u6587", span),
-  UnknownFunction: (functionName, span) => new WarningDiagnostic("W_UNKNOWN_FUNCTION", "\u672A\u77E5\u51FD\u6570: @{fn}\uFF0C\u5C06\u88AB\u5F53\u4F5C\u666E\u901A\u6587\u672C\u5904\u7406", span, { fn: functionName }),
-  TooManyPosArgs: (functionName, expected, actual, span) => new WarningDiagnostic("W_TOO_MANY_POS_ARGS", "\u51FD\u6570 @{fn} \u63A5\u6536\u4E86\u8FC7\u591A\u7684\u4F4D\u7F6E\u53C2\u6570\uFF0C\u671F\u671B {expected} \u4E2A\u4F46\u5F97\u5230\u4E86 {actual} \u4E2A", span, { fn: functionName, expected, actual }),
-  InvalidNumber: (value, span) => new WarningDiagnostic("W_INVALID_NUMBER", '\u65E0\u6548\u7684\u6570\u5B57: "{value}"\uFF1B\u5C06\u4F7F\u7528\u9ED8\u8BA4\u503C(\u82E5\u5B58\u5728)', span, { value }),
-  InvalidBoolean: (value, span) => new WarningDiagnostic("W_INVALID_BOOL", `\u65E0\u6548\u7684\u5E03\u5C14\u503C: "{value}": \u5E94\u4E3A 'true' \u6216 'false'\uFF1B\u5C06\u4F7F\u7528\u9ED8\u8BA4\u503C(\u82E5\u5B58\u5728)`, span, { value }),
-  InvalidLength: (value, span) => new WarningDiagnostic("W_INVALID_LENGTH", '\u65E0\u6548\u7684\u957F\u5EA6\u503C: "{value}"\uFF1B\u8BF7\u63D0\u4F9B\u6709\u6548\u7684\u957F\u5EA6\u503C\uFF0C\u4F8B\u5982 "10px" \u6216 "2em"\uFF1B\u5C06\u4F7F\u7528\u9ED8\u8BA4\u503C(\u82E5\u5B58\u5728)', span, { value }),
-  InvalidLengthUnit: (unit, span) => new WarningDiagnostic("W_INVALID_LENGTH_UNIT", '\u65E0\u6548\u7684\u957F\u5EA6\u5355\u4F4D: "{unit}"\uFF1B\u4EC5\u652F\u6301 "px" \u548C "em"\uFF1B\u8BF7\u68C0\u67E5\u51FD\u6570\u53C2\u6570\u6216\u53D8\u91CF\u5B9A\u4E49\uFF1B\u5C06\u4F7F\u7528\u9ED8\u8BA4\u503C(\u82E5\u5B58\u5728)', span, { unit }),
-  InvalidContent: (span) => new WarningDiagnostic("W_INVALID_CONTENT", "\u5185\u5BB9\u89E3\u6790\u5931\u8D25\uFF0C\u9519\u8BEF\u539F\u56E0\u89C1\u4E0A\uFF1B\u5C06\u4F7F\u7528\u9ED8\u8BA4\u503C(\u4F46\u5F80\u5F80\u4E0D\u5B58\u5728\uFF0C\u6781\u6709\u53EF\u80FD\u5BFC\u81F4\u9519\u8BEF)", span),
-  UnmatchedBrace: (span) => new WarningDiagnostic("W_UNMATCHED_BRACE", "\u672A\u5339\u914D\u7684\u5927\u62EC\u53F7: \u7F3A\u5C11\u53F3\u5927\u62EC\u53F7'}'\uFF1B\u5C06\u5C1D\u8BD5\u81EA\u52A8\u4FEE\u590D", span),
+  UnknownFunction: (functionName, span) => new WarningDiagnostic("W_UNKNOWN_FUNCTION", "\u672A\u77E5\u51FD\u6570\uFF1A@{fn}\uFF0C\u5C06\u88AB\u5FFD\u7565", span, { fn: functionName }),
+  NotAFunction: (name, span) => new WarningDiagnostic("W_NOT_A_FUNCTION", "@{name} \u4E0D\u662F\u51FD\u6570\uFF0C\u5C06\u88AB\u5FFD\u7565\uFF1B\u8BFB\u53D6\u8BF7\u5728\u53C2\u6570\u4E2D\u5199 @{name}", span, { name }),
+  TooManyPosArgs: (functionName, expected, actual, span) => new WarningDiagnostic("W_TOO_MANY_POS_ARGS", "@{fn} \u63A5\u6536\u4E86\u8FC7\u591A\u7684\u4F4D\u7F6E\u53C2\u6570\uFF0C\u671F\u671B\u4E0D\u8D85\u8FC7 {expected} \u4E2A\uFF0C\u4F46\u5F97\u5230\u4E86 {actual} \u4E2A", span, { fn: functionName, expected, actual }),
+  UnknownArg: (functionName, argumentName, span) => new WarningDiagnostic("W_UNKNOWN_ARG", '@{fn} \u6CA1\u6709\u540D\u4E3A "{arg}" \u7684\u53C2\u6570\uFF1B\u8BE5\u53C2\u6570\u5C06\u88AB\u5FFD\u7565', span, { fn: functionName, arg: argumentName }),
+  UnusedValue: (type, span) => new WarningDiagnostic("W_UNUSED_VALUE", "\u8C03\u7528\u5F97\u5230 {type} \u7C7B\u578B\u7684\u503C\uFF0C\u4E50\u8C31\u4E2D\u53EA\u80FD\u653E content\uFF1B\u8BE5\u503C\u5C06\u88AB\u5FFD\u7565", span, { type }),
+  UnmatchedBrace: (span) => new WarningDiagnostic("W_UNMATCHED_BRACE", "\u672A\u5339\u914D\u7684\u5927\u62EC\u53F7\uFF1A\u7F3A\u5C11\u53F3\u5927\u62EC\u53F7 '}'\uFF1B\u5C06\u5C1D\u8BD5\u81EA\u52A8\u4FEE\u590D", span),
+  InvalidLabelName: (labelName, span) => new WarningDiagnostic("W_INVALID_LABEL_NAME", '\u6807\u7B7E\u540D "{label}" \u4E0D\u80FD\u4EE5 "@" \u5F00\u5934\uFF1B\u6807\u7B7E\u5C06\u88AB\u5FFD\u7565', span, { label: labelName }),
   LabelWithoutTarget: (labelName, span) => new WarningDiagnostic("W_LABEL_WITHOUT_TARGET", '\u6807\u7B7E "{label}" \u6CA1\u6709\u53EF\u7ED1\u5B9A\u7684\u76EE\u6807\uFF1B\u6807\u7B7E\u5C06\u88AB\u5FFD\u7565', span, { label: labelName }),
   TargetAlreadyLabeled: (newLabel, oldLabel, span) => new WarningDiagnostic("W_TARGET_ALREADY_LABELED", '\u76EE\u6807\u5DF2\u6807\u6CE8\u4E3A "{oldLabel}"\uFF0C"{newLabel}" \u5C06\u88AB\u5FFD\u7565', span, { oldLabel, newLabel }),
+  UnknownLabel: (labelName, span) => new WarningDiagnostic("W_UNKNOWN_LABEL", '\u672A\u77E5\u6807\u7B7E\uFF1A"{label}"\uFF0C\u8BE5\u8C03\u7528\u5C06\u88AB\u5FFD\u7565', span, { label: labelName }),
   UnresolvedEndpoint: (functionName, span) => new WarningDiagnostic("W_UNRESOLVED_ENDPOINT", "@{fn} \u6709\u7AEF\u70B9\u627E\u4E0D\u5230\u5BF9\u5E94\u7684\u8C31\u9762\u5BF9\u8C61\uFF1B\u8BE5\u5173\u7CFB\u5C06\u88AB\u5FFD\u7565", span, { fn: functionName }),
-  ZeroTimeTrack: (span, trackOrder) => new WarningDiagnostic("W_ZERO_TIME_TRACK", "\u7B2C{track}\u4E2A\u5B50\u8F68\u9053\u7684\u65F6\u957F\u4E3A0", span, { track: trackOrder })
+  ZeroTimeTrack: (span, trackOrder) => new WarningDiagnostic("W_ZERO_TIME_TRACK", "\u7B2C {track} \u4E2A\u5B50\u8F68\u9053\u7684\u65F6\u957F\u4E3A 0", span, { track: trackOrder })
 };
-Diagnostic.error = errors;
-Diagnostic.warning = warnings;
+Object.defineProperties(Diagnostic, {
+  error: { value: Object.freeze(errors), enumerable: true },
+  warning: { value: Object.freeze(warnings), enumerable: true }
+});
 
 // node_modules/jpfun/dist/functions/ASTtypes.js
 function functionAddonKey(name) {
@@ -2607,11 +2772,47 @@ function resolveArgDef(def, name, index) {
   }
   return void 0;
 }
-function resolveArgType(def, name, index) {
-  return resolveArgDef(def, name, index)?.type ?? (!name && def.allowExtraArgs ? def.extraArgType : void 0);
+function resolveArgType(def, name, index, arg = resolveArgDef(def, name, index)) {
+  return arg?.type ?? (def.extraArgs ? name ? "raw" : def.extraArgs : void 0);
 }
 function primaryName(def) {
   return Array.isArray(def.name) ? def.name[0] : def.name;
+}
+function isSettableArg(arg) {
+  return Boolean(arg.name) && arg.type !== "content" && arg.type !== "label" && arg.type !== "raw";
+}
+function resolveSetting(functions, name) {
+  const dot = name.lastIndexOf(".");
+  const def = dot > 0 ? functions.get(name.slice(0, dot))?.def : void 0;
+  if (!def)
+    return void 0;
+  const argName = name.slice(dot + 1), arg = resolveArgDef(def, argName, -1);
+  if (!arg || !isSettableArg(arg))
+    return void 0;
+  return [`${primaryName(def)}.${argName}`.toLowerCase(), arg];
+}
+function argValues(def, args, ctx, fn, span) {
+  const out = new Array(def.args.length);
+  let prefix;
+  for (let i = 0, position = 0, left = args.size; i < def.args.length; i++) {
+    const argDef = def.args[i];
+    const index = argDef.namedOnly ? void 0 : position++;
+    const name = argDef.name?.toLowerCase();
+    let supplied;
+    if (left > 0 && name && args.has(name)) {
+      supplied = args.get(name);
+      left--;
+    } else if (left > 0 && index !== void 0 && args.has(index)) {
+      supplied = args.get(index);
+      left--;
+    } else if (name && isSettableArg(argDef))
+      supplied = ctx.variables[(prefix ??= `${fn.toLowerCase()}.`) + name];
+    const value = supplied ?? argDef.default;
+    if (value === null)
+      throw Diagnostic.error.MissingArg(fn, index ?? argDef.name, span, argDef.name);
+    out[i] = value;
+  }
+  return out;
 }
 var ASTFunctionNode = class _ASTFunctionNode extends ASTNodeBase {
   label;
@@ -2627,25 +2828,20 @@ var ASTFunctionNode = class _ASTFunctionNode extends ASTNodeBase {
   get callName() {
     return this.def ? primaryName(this.def) : "";
   }
-  // 去糖函数 详见 ParserContext 中 deSugarAtomFns 和 deSugarRelationFns 的定义
-  static deSugarAtom = () => null;
-  // 默认没有去糖，子类只需要定义static deSugarAtom方法即可
-  static deSugarRelation = () => null;
-  // 按声明顺序取值，位置编号独立于仅命名参数
   getArgValue(args, ctx) {
     const def = this.def;
-    if (!def)
-      return [];
-    const prefix = primaryName(def);
-    let position = 0;
-    return def.args.map((argDef, declaredIndex) => {
-      const index = argDef.namedOnly ? void 0 : position++;
-      const name = argDef.name?.toLowerCase();
-      const value = (name ? args.get(name) : void 0) ?? (index === void 0 ? void 0 : args.get(index)) ?? (name ? ctx.variables[`${prefix}.${name}`.toLowerCase()] : void 0) ?? argDef.default;
-      if (value === null)
-        throw Diagnostic.error.MissingArg(prefix, argDef.name || (index ?? declaredIndex), this.sourceSpan);
-      return value;
-    });
+    return def ? argValues(def, args, ctx, primaryName(def), this.sourceSpan) : [];
+  }
+  /** 需要正长度的参数，若非法则回退为默认值 */
+  positiveLength(ctx, value, name = "size") {
+    const px2 = ctx.length2px(value);
+    if (px2 > 0 && Number.isFinite(px2))
+      return px2;
+    const msg = '@{fn} \u7684\u53C2\u6570 "{arg}" \u5FC5\u987B\u662F\u6B63\u957F\u5EA6', params = { fn: this.callName, arg: name };
+    if (ctx.variables.strict)
+      throw new ErrorDiagnostic("E_INVALID_SIZE", msg, this.sourceSpan, params);
+    ctx.diagnostics.push(new WarningDiagnostic("W_INVALID_SIZE", `${msg}\uFF0C\u5DF2\u56DE\u9000\u4E3A\u9ED8\u8BA4\u503C`, this.sourceSpan, params));
+    return ctx.length2px(resolveArgDef(this.def, name, -1).default);
   }
   toString(source) {
     const name = this.callName;
@@ -2659,6 +2855,25 @@ var ASTFunctionNode = class _ASTFunctionNode extends ASTNodeBase {
    * addon 中的 `@key` 标志会使用该装饰
    */
   static layoutDecorationHandler;
+  /**
+   * 表达式语境调用的默认行为：返回调用原文的惰性内容值，放置时才解析参数、构造节点
+   * 调用哪个函数在此刻选定，这一点与 `{@f(…)}` 不同（后者展开时才查找 f）：经变量调用时把此刻的节点类记进 params，之后改绑变量不影响
+   */
+  static evaluate(ctx, call) {
+    const content = ctx.quote(call.span);
+    const name = call.name.toLowerCase();
+    if (!ctx.functions.has(name))
+      content.params = { ...content.params, [name]: this };
+    return content;
+  }
+  /** 乐谱语境调用：按声明解析参数并将 content 槽位展开为节点后再构造；已类型化的语法糖直接传入 args */
+  static parse(ctx, call) {
+    const Ctor = this;
+    const args = call.typed ? call.args : ctx.resolveArgs(Ctor.def, call);
+    if (!args)
+      return new _ASTFunctionNode(call.span, null);
+    return new Ctor(call.span, args, ctx, null, call.typed ? void 0 : call);
+  }
   /**
    * 在子树里找标签承载者
    * 未实现 labelable = 透明，继续下潜；实现了就采信它的返回值，null 即拒绝，不再往里找。
@@ -2678,6 +2893,388 @@ var ASTFunctionNode = class _ASTFunctionNode extends ASTNodeBase {
   }
 };
 
+// node_modules/jpfun/dist/freeze.js
+function deepFreeze(value) {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Reflect.ownKeys(value))
+      deepFreeze(value[key]);
+  }
+  return value;
+}
+
+// node_modules/jpfun/dist/layout/types.js
+function isLayoutAttachment(attachment) {
+  return typeof attachment.createGeometry === "function";
+}
+
+// node_modules/jpfun/dist/layout/host.js
+function createScratch() {
+  const values = /* @__PURE__ */ new Map();
+  return (owner, init) => {
+    if (!values.has(owner))
+      values.set(owner, init());
+    return values.get(owner);
+  };
+}
+var DRAFT = /* @__PURE__ */ Symbol("layout.draft");
+var BOUNDS = /* @__PURE__ */ Symbol("layout.bounds");
+var CONTENT = /* @__PURE__ */ Symbol("layout.content");
+var NO_RELATIONS = Object.freeze([]);
+var ADJUSTMENT = /* @__PURE__ */ Symbol("layout.adjustment");
+function adjustLayout(target, delta) {
+  const adjustment = target[ADJUSTMENT] ??= { left: 0, right: 0, top: 0, bottom: 0, x: 0, y: 0 };
+  adjustment.left += delta.left ?? 0;
+  adjustment.right += delta.right ?? 0;
+  adjustment.top += delta.top ?? 0;
+  adjustment.bottom += delta.bottom ?? 0;
+  adjustment.x += delta.x ?? 0;
+  adjustment.y += delta.y ?? 0;
+}
+var STILL = Object.freeze({ x: 0, y: 0 });
+function offsetOf(target) {
+  return target[ADJUSTMENT] ?? STILL;
+}
+function getLayoutBounds(host, contentOnly = false) {
+  const { box } = host;
+  const { x, y, w, h } = localBounds(host, contentOnly);
+  return { x: box.x + x, y: box.y + y, w, h };
+}
+function reserveHost(host, reach) {
+  const extended = host;
+  if (extended[BOUNDS] !== null)
+    throw new Error("Layout space must be reserved while the host is being prepared");
+  const draft = draftOf(host);
+  const reserved = draft.reach ??= { left: -Infinity, right: -Infinity, top: -Infinity, bottom: -Infinity };
+  const { top } = reach;
+  reserved.left = Math.max(reserved.left, reach.left ?? -Infinity);
+  reserved.right = Math.max(reserved.right, reach.right ?? -Infinity);
+  reserved.top = Math.max(reserved.top, top ?? -Infinity);
+  reserved.bottom = Math.max(reserved.bottom, reach.bottom ?? -Infinity);
+  if (extended[CONTENT] && top !== void 0)
+    draft.contentTop = Math.min(draft.contentTop ?? Infinity, host.box.visualAxis - top);
+}
+var draftOf = (host) => host[DRAFT] ??= {};
+function getEnclosingBounds(host, scope) {
+  const boxes = [getLayoutBounds(host, true)];
+  const inks = host[DRAFT]?.ink;
+  if (inks)
+    for (const [attachment, ink] of inks) {
+      if (scope.has(attachment))
+        boxes.push({ ...ink, x: host.box.x + ink.x, y: host.box.y + ink.y });
+    }
+  return enclose(boxes);
+}
+function enclose(boxes) {
+  const bounds = { x: 0, y: 0, w: 0, h: 0 };
+  return unionLayoutBoxes(bounds, boxes.filter((box) => box.w > 0 || box.h > 0)) ? bounds : void 0;
+}
+function localBounds(host, contentOnly = false) {
+  return (contentOnly ? host[CONTENT] : host[BOUNDS]) ?? measureBounds(host, contentOnly);
+}
+function measureBounds(host, contentOnly, resize) {
+  const { w, h, anchor, visualAxis } = host.box;
+  const reach = contentOnly ? void 0 : host[DRAFT]?.reach;
+  const top = host[DRAFT]?.contentTop ?? 0;
+  const body = host[CONTENT] ?? { x: 0, y: top, w, h: h - top };
+  if (!reach && !resize)
+    return body;
+  const left = distance(anchor - body.x, resize?.left, reach?.left);
+  const right = distance(body.x + body.w - anchor, resize?.right, reach?.right);
+  const above = distance(visualAxis - body.y, resize?.top, reach?.top);
+  const below = distance(body.y + body.h - visualAxis, resize?.bottom, reach?.bottom);
+  return { x: anchor - left, y: visualAxis - above, w: left + right, h: above + below };
+}
+function distance(side, delta = 0, reach = -Infinity) {
+  return Math.max(side + delta, Math.min(side, 0), reach);
+}
+function unionLayoutBoxes(target, boxes) {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const box of boxes) {
+    left = Math.min(left, box.x);
+    top = Math.min(top, box.y);
+    right = Math.max(right, box.x + box.w);
+    bottom = Math.max(bottom, box.y + box.h);
+  }
+  if (!Number.isFinite(left)) {
+    target.x = target.y = target.w = target.h = 0;
+    return false;
+  }
+  target.x = left;
+  target.y = top;
+  target.w = right - left;
+  target.h = bottom - top;
+  return true;
+}
+function relationEndpoints(attachment) {
+  if (!isLayoutAttachment(attachment) || attachment.reads)
+    return;
+  const { endPoints } = attachment;
+  if (endPoints && endPoints.length > 1 && endPoints.every((node) => node.order !== void 0))
+    return endPoints;
+}
+var contentReads = ({ nodes, attachments }) => [...nodes.filter((node) => node.visual), ...attachments.filter(isLayoutAttachment)];
+function getContentBounds(context, content) {
+  const { line } = context;
+  const boxes = [];
+  for (const node of content.nodes) {
+    if (node.visual && context.lineOf(node) === line)
+      boxes.push(getLayoutBounds(context.hostOf(node), true));
+  }
+  for (const attachment of content.attachments) {
+    if (isLayoutAttachment(attachment))
+      boxes.push(...context.regionsOf(attachment) ?? []);
+  }
+  return enclose(boxes);
+}
+var ABSENT = Object.freeze({ prepareLayout() {
+} });
+function createHost(node, painter) {
+  const host = {
+    node,
+    painter,
+    addon: node.addon,
+    box: { x: 0, y: 0, w: 0, h: 0, anchor: 0, visualAxis: 0 },
+    // 六个键齐全，各种主体的弹簧参数形状一致；画法就地改写各键
+    springConfig: { alpha_L: void 0, alpha_R: void 0, mu_L: void 0, mu_R: void 0, beta_L: void 0, beta_R: void 0 },
+    ports: {},
+    decorations: [],
+    members: void 0,
+    data: void 0,
+    [DRAFT]: void 0,
+    [BOUNDS]: void 0,
+    [CONTENT]: void 0
+  };
+  return host;
+}
+function prepareLayoutHost(host, context, query, relations = NO_RELATIONS, inColumn = false) {
+  if (host[BOUNDS] !== void 0)
+    throw new Error("Layout host is prepared twice");
+  const { painter, decorations } = host;
+  if (painter === ABSENT) {
+    settleBox(host);
+    return 0;
+  }
+  host[BOUNDS] = null;
+  painter.prepareLayout(host, context);
+  const { addon } = host;
+  if (addon) {
+    for (const key in addon) {
+      const decoration = context.decorationHandlers.get(key)?.(host, addon[key], query);
+      if (decoration)
+        decorations.push(decoration);
+    }
+  }
+  arrangeDecorations(host);
+  const content = host[CONTENT] = measureBounds(host, true, host.node[ADJUSTMENT]);
+  let inkTop = content.y, reservedTop = content.y;
+  for (const { attachment, painter: painter2 } of relations) {
+    if (host[DRAFT])
+      host[DRAFT].contentTop = content.y;
+    const ink = painter2.reserve(host, query, inColumn);
+    if (!ink || !painter2.createGeometry)
+      continue;
+    const draft = draftOf(host);
+    (draft.ink ??= /* @__PURE__ */ new Map()).set(attachment, ink);
+    inkTop = Math.min(inkTop, ink.y);
+    reservedTop = Math.min(reservedTop, draft.contentTop ?? content.y);
+  }
+  const full = host[BOUNDS] = host[DRAFT]?.reach ? measureBounds(host, false) : content;
+  const top = Math.max(inkTop, reservedTop);
+  host[DRAFT] = !inColumn && top < content.y ? { contentTop: top } : void 0;
+  settleMembers(host);
+  host.box.x = -full.x;
+  return full.w;
+}
+function isSettled(host) {
+  return host[BOUNDS] != null;
+}
+function settleBox(host, content) {
+  const full = host[BOUNDS] = measureBounds(host, false);
+  host[CONTENT] = content ? { ...full, y: content.top, h: content.bottom - content.top } : full;
+}
+function settleMembers({ members }) {
+  if (members)
+    for (const { host } of members) {
+      const member = host;
+      member[DRAFT] = void 0;
+      if (member[BOUNDS] !== void 0)
+        continue;
+      settleBox(host);
+      settleMembers(host);
+    }
+}
+function liftHost(outer, inner, { x, y }) {
+  outer.springConfig = { ...inner.springConfig };
+  for (const name in inner.ports) {
+    const port = inner.ports[name];
+    outer.ports[name] = { ...port, x: x + port.x, y: y + port.y };
+  }
+}
+function composeHost(outer, members) {
+  outer.members = members;
+  liftHost(outer, members[0].host, members[0]);
+  let top = Infinity;
+  for (const { host, y } of members) {
+    const edge = host[DRAFT]?.contentTop ?? localBounds(host, true).y;
+    top = Math.min(top, y + edge);
+  }
+  if (top > 0) {
+    draftOf(outer).contentTop = top;
+    reserveHost(outer, { top: outer.box.visualAxis });
+  }
+}
+function placeHost(host, axis) {
+  host.box.y = axis - host.box.visualAxis;
+  placeMembers(host);
+}
+function placeMembers({ box, members }) {
+  if (!members)
+    return;
+  for (const { host, x, y } of members) {
+    host.box.x = box.x + x;
+    host.box.y = box.y + y;
+    placeMembers(host);
+  }
+}
+function arrangeDecorations(host) {
+  if (host.decorations.length === 0)
+    return;
+  let contentTop = 0;
+  let contentBottom = -Infinity;
+  for (const side of ["above", "below"]) {
+    const above = side === "above";
+    const decorations = host.decorations.length === 1 ? host.decorations : host.decorations.filter((item) => item[side]);
+    if (decorations.length > 1)
+      decorations.sort((left, right) => left[side].order - right[side].order);
+    let cursor = above ? 0 : host.ports["decoration.below"]?.y ?? host.box.h;
+    let sideBottom = -Infinity;
+    for (const decoration of decorations) {
+      const item = decoration[side];
+      if (!item)
+        continue;
+      const height = Math.max(0, item.height ?? 0);
+      const y = above ? cursor - (item.gap ?? 0) - height : cursor + (item.gap ?? 0);
+      item.place?.(y);
+      cursor = above ? y : y + height;
+      contentTop = Math.min(contentTop, y);
+      sideBottom = Math.max(sideBottom, y + height);
+    }
+    contentBottom = Math.max(contentBottom, !above && sideBottom === -Infinity ? host.box.h : sideBottom);
+  }
+  host.box.h = contentBottom;
+  if (contentTop !== 0)
+    draftOf(host).contentTop = contentTop;
+}
+
+// node_modules/jpfun/dist/functions/adjust/index.js
+var AdjustNode = class extends ASTFunctionNode {
+  static def = {
+    name: ["adjust", "adj"],
+    description: "\u5FAE\u8C03\u76EE\u6807\u7684\u7ED8\u5236\u4F4D\u7F6E\u4E0E\u6392\u7248\u5360\u4F4D",
+    details: `~~~jpfun
+@adjust(1, dx=2px, dy=-1px, dl=0.1em, dr=0.1em)
+~~~
+
+\u4F4D\u7F6E\u504F\u79FB\u5728\u6392\u7248\u540E\u5E94\u7528\uFF0C\u76F8\u90BB\u5BF9\u8C61\u4FDD\u6301\u539F\u4F4D\uFF1B\u56DB\u8FB9\u7684\u5C3A\u5BF8\u589E\u51CF\u5728\u6392\u7248\u524D\u5E94\u7528\uFF0C\u76F8\u90BB\u5BF9\u8C61\u968F\u4E4B\u8BA9\u5F00\uFF0C\u6846\u4E5F\u968F\u4E4B\u5305\u4F4F\uFF0C\u76EE\u6807\u81EA\u8EAB\u7684\u56FE\u5F62\u4E0D\u53D8\u3002\u5173\u7CFB\u5BF9\u8C61\u968F\u5B83\u8BFB\u5230\u7684\u5BF9\u8C61\u79FB\u52A8\uFF1B\u4F5C\u7528\u57DF\u91CC\u6CA1\u6709\u53EF\u89C1\u5BF9\u8C61\u65F6\u5E73\u79FB\u5173\u7CFB\u5BF9\u8C61\u672C\u8EAB\u3002`,
+    args: [
+      {
+        type: "content",
+        description: "\u8981\u5FAE\u8C03\u7684\u5185\u5BB9\u6216\u5173\u7CFB\u5BF9\u8C61",
+        default: null
+      },
+      {
+        name: "dx",
+        description: "\u6392\u7248\u540E\u7684\u6C34\u5E73\u504F\u79FB\uFF0C\u6B63\u503C\u5411\u53F3\uFF0C\u4E0D\u6539\u53D8\u5360\u4F4D",
+        type: "length",
+        default: { px: 0, em: 0 }
+      },
+      {
+        name: "dy",
+        description: "\u6392\u7248\u540E\u7684\u5782\u76F4\u504F\u79FB\uFF0C\u6B63\u503C\u5411\u4E0B\uFF0C\u4E0D\u6539\u53D8\u5360\u4F4D",
+        type: "length",
+        default: { px: 0, em: 0 }
+      },
+      {
+        name: "dl",
+        description: "\u589E\u51CF\u5DE6\u4FA7\u5C3A\u5BF8\uFF0C\u6B63\u503C\u5411\u5916\uFF0C\u5185\u7F29\u4E0D\u8D8A\u8FC7\u951A\u70B9",
+        type: "length",
+        default: { px: 0, em: 0 }
+      },
+      {
+        name: "dr",
+        description: "\u589E\u51CF\u53F3\u4FA7\u5C3A\u5BF8\uFF0C\u6B63\u503C\u5411\u5916\uFF0C\u5185\u7F29\u4E0D\u8D8A\u8FC7\u951A\u70B9",
+        type: "length",
+        default: { px: 0, em: 0 }
+      },
+      {
+        name: "dt",
+        description: "\u589E\u51CF\u4E0A\u65B9\u5C3A\u5BF8\uFF0C\u6B63\u503C\u5411\u5916\uFF0C\u5185\u7F29\u4E0D\u8D8A\u8FC7\u89C6\u89C9\u8F74",
+        type: "length",
+        default: { px: 0, em: 0 }
+      },
+      {
+        name: "db",
+        description: "\u589E\u51CF\u4E0B\u65B9\u5C3A\u5BF8\uFF0C\u6B63\u503C\u5411\u5916\uFF0C\u5185\u7F29\u4E0D\u8D8A\u8FC7\u89C6\u89C9\u8F74",
+        type: "length",
+        default: { px: 0, em: 0 }
+      }
+    ]
+  };
+  target;
+  dx;
+  dy;
+  resize;
+  get children() {
+    return [this.target];
+  }
+  /** 微调不创建时间事件，只收集作用域内的可见对象与关系对象 */
+  loweringEnter(ctx) {
+    const group = {
+      temporals: 0,
+      attachments: [],
+      onTemporal: (node) => {
+        if (!node.visual)
+          return;
+        group.temporals++;
+        adjustLayout(node, { ...this.resize, x: this.dx, y: this.dy });
+      },
+      onAttachment: (attachment) => {
+        if (isLayoutAttachment(attachment))
+          group.attachments.push(attachment);
+      }
+    };
+    ctx.beginLoweringGroup(this, group);
+    return [];
+  }
+  loweringExit(ctx) {
+    const { temporals, attachments } = ctx.endLoweringGroup(this);
+    if (temporals === 0 && attachments.length === 0) {
+      ctx.diagnostics.push(new WarningDiagnostic("W_ADJUST_NO_TARGET", "@adjust \u6CA1\u6709\u627E\u5230\u53EF\u8C03\u6574\u7684\u5BF9\u8C61", this.sourceSpan));
+    } else if (temporals === 0) {
+      for (const attachment of attachments)
+        adjustLayout(attachment, { x: this.dx, y: this.dy });
+    }
+    return [];
+  }
+  constructor(sourceSpan, args, ctx, parent = null) {
+    super(sourceSpan, parent);
+    const [tgt, dx, dy, dl, dr, dt, db] = this.getArgValue(args, ctx);
+    tgt.parent = this;
+    this.target = tgt;
+    this.dx = ctx.length2px(dx);
+    this.dy = ctx.length2px(dy);
+    this.resize = { left: ctx.length2px(dl), right: ctx.length2px(dr), top: ctx.length2px(dt), bottom: ctx.length2px(db) };
+  }
+  toString(source) {
+    const { left, right, top, bottom } = this.resize;
+    return `@adjust(${this.target.toString(source)}, dx=${this.dx}px, dy=${this.dy}px, dl=${left}px, dr=${right}px, dt=${top}px, db=${bottom}px)`;
+  }
+};
+
 // node_modules/jpfun/dist/fraction.js
 function gcd2(a, b) {
   while (b !== 0) {
@@ -2688,6 +3285,7 @@ function gcd2(a, b) {
   return a;
 }
 var Fraction = class _Fraction {
+  static ONE = Object.freeze(new _Fraction(1));
   _numerator = 0;
   _denominator = 1;
   constructor(numerator = 0, denominator = 1) {
@@ -2725,9 +3323,9 @@ var Fraction = class _Fraction {
   }
   add(value, denominator = 1) {
     let numerator;
-    if (typeof value === "number") {
+    if (typeof value === "number")
       numerator = value;
-    } else {
+    else {
       numerator = value._numerator;
       denominator = value._denominator;
     }
@@ -2735,9 +3333,9 @@ var Fraction = class _Fraction {
   }
   sub(value, denominator = 1) {
     let numerator;
-    if (typeof value === "number") {
+    if (typeof value === "number")
       numerator = value;
-    } else {
+    else {
       numerator = value._numerator;
       denominator = value._denominator;
     }
@@ -2745,9 +3343,9 @@ var Fraction = class _Fraction {
   }
   mul(value, denominator = 1) {
     let numerator;
-    if (typeof value === "number") {
+    if (typeof value === "number")
       numerator = value;
-    } else {
+    else {
       numerator = value._numerator;
       denominator = value._denominator;
     }
@@ -2755,9 +3353,9 @@ var Fraction = class _Fraction {
   }
   div(value, denominator = 1) {
     let numerator;
-    if (typeof value === "number") {
+    if (typeof value === "number")
       numerator = value;
-    } else {
+    else {
       numerator = value._numerator;
       denominator = value._denominator;
     }
@@ -2780,9 +3378,9 @@ var Fraction = class _Fraction {
   }
   compare(value, denominator = 1) {
     let numerator;
-    if (typeof value === "number") {
+    if (typeof value === "number")
       numerator = value;
-    } else {
+    else {
       numerator = value._numerator;
       denominator = value._denominator;
     }
@@ -2806,1784 +3404,16 @@ var Fraction = class _Fraction {
   }
 };
 
-// node_modules/jpfun/dist/functions/temporal.js
-var DEFAULT_BPM = 120;
-var DEFAULT_VELOCITY = 80;
-var DEFAULT_TONALITY = "C4";
-var DEFAULT_PROGRAM = 0;
-var ANCHOR_KEY = -Infinity;
-var DEFAULT_KEY = Infinity;
-var TemporalNodeBase = class {
-  // 下面这批字段统一由 LoweringContext.initEvent 原地补全
-  // 横向 layout 要用的三个属性
-  t = new Fraction();
-  // 事件发生的时间点
-  T = new Fraction();
-  // 事件的持续时间
-  track;
-  // 所在的纵向音轨；同轨判断使用引用相等
-  ast;
-  // 对应的 AST 节点
-  order;
-  // 事件创建序号，作为id。可用于区分同时发生的父子、排序同一时刻发生的事件
-  addon;
-  // 仅在存在语义声明时创建，比如换行或 div 和 dot 的数目
-  /**
-   * 时间列合并组：同一时刻 mergeKey 相等的事件归并成一列
-   *
-   * 缺省取事件自身的 order，因而互不相等、各自独占一列；需要合并的显式取相同的值。
-   * 数值同时决定同时刻的列先后，越小越靠左。已占用的共享常量：-1 换行/换页，-2 声部名
-   */
-  mergeKey;
-  /**
-   * 被折叠进哪个宿主的盒子（由宿主自己设置）
-   *
-   * 折叠成员不进入全局 columns，在时间流里没有独立位置，
-   * 按全局事件工作的消费者可以沿链上溯到宿主。
-   */
-  foldedInto;
-  /** 沿 foldedInto 上溯到最外层宿主（未折叠时返回自身） */
-  get rootHost() {
-    let host = this;
-    while (host.foldedInto)
-      host = host.foldedInto;
-    return host;
-  }
-  /**
-   * 绘制分组的语义类型，渲染器据此输出 `<g data-kind>`；空串表示不开组。
-   *
-   * 缺省取来源函数的主名，同一函数生成的对象画法不同时由子类覆盖。
-   */
-  get kind() {
-    return this.ast instanceof ASTFunctionNode ? this.ast.callName : "";
-  }
-  /** 由 LoweringContext 在列归并后固化的谱面行号 */
-  layoutLine = 0;
-  /** 不可见状态事件保持 undefined */
-  box;
-  /**
-   * 横向弹簧布局参数
-   * 大部分对象使用空对象即可采用布局器默认值
-   */
-  springConfig;
-  /**
-   * 装饰与关系函数使用的命名局部坐标，相对 box 左上角，每轮布局重建。
-   *
-   * 当前内置端口：
-   * - body.left / body.right：主体核心左右边界，供 div、tuplet、volta、ottava 使用；缺省为盒左右边界。
-   * - decoration.below：下方装饰排列起点（只读 y）；缺省为正文 box.h。
-   * - shoulder：倚音的纵向定位基准（只读 y）；音符提供数字顶边，缺省为盒顶。
-   * - tie.top：连音线端点；缺省为 anchor 与内容上沿，up 提供最上层成员的端点。
-   * - div.{level}.left / div.{level}.right：从 0 编号的减时线端点，由 div.place 发布，供 beam 接管。
-   * - dot：附点起点；缺省为盒右边界与 visualAxis，音符覆盖为字形附近的位置。
-   * - lyric：歌词对齐点（voice 只读 x）；未提供则不作为歌词目标，note 与 dash 在 finalizeLayout 发布。
-   * - bar.number：多声部连谱号顶部的行首小节号锚点。
-   *
-   * up、grace、arpeggio 转发宿主端口并换算局部坐标；端口不表达装饰是否存在。
-   */
-  ports;
-  /**
-   * 当前一次 layout 已经实例化并完成测量的装饰对象
-   *
-   * 起因：addon 只保存 lowering 阶段冻结的语义值，例如 `@div: 2`，它没有字号、局部坐标，也不能表达 note 自身生成的下八度点。
-   * 布局需要把这些语义统一转换成可排序、可占高、可绘制的 LayoutDecoration 实例。
-   *
-   * 生命周期：
-   * 1. layout 的 prepareLayoutHost 开始时创建或清空数组；
-   * 2. Temporal.prepareLayout 可先加入节点自身的装饰，例如下八度点；
-   * 3. 引擎再通过 addon 对应的 layoutDecorationHandler 加入函数装饰；
-   * 4. 引擎分别按 above/below.order 分配空间并调用 place
-   * 5. 最终 paintVisual 在主体 paint 后调用可选的 decoration.paint
-   *
-   * 数组必须保留到绘制结束，因为 decoration 通常以闭包保存本次测量得到的几何。它只属于当前 layout pass，不能跨 pass 复用。
-   * prepare 阶段生成、place 后冻结、paint 后失效
-   */
-  decorations;
-  /**
-   * 创建并返回当前事件唯一的 LayoutBox
-   * 可见子类应在构造函数中调用一次（或自行填写）
-   */
-  initLayoutBox() {
-    return this.box = {
-      x: 0,
-      y: 0,
-      w: 0,
-      h: 0,
-      anchor: 0,
-      visualAxis: 0
-    };
-  }
-  /** 向播放系统告知自己这个记谱位置上的速度与力度 */
-  playbackState;
-  /**
-   * 根据已经固化的语义生成固有尺寸
-  * 一般为测量函数自有图形或使用 LayoutPrepareContext.textMeasurer 测量文本，填写 box.w/h/anchor/visualAxis
-   * 此时 x 和 y 仍然没有最终含义
-   */
-  prepareLayout(_ctx) {
-  }
-  /** 只执行绘制，不允许在这里重新测量或改变 LayoutBox */
-  paint(_painter) {
-  }
-};
-function transferFunctionAddons(source, target) {
-  const addon = source.addon;
-  if (!addon)
-    return;
-  for (const key of Object.keys(addon).filter((key2) => key2.startsWith("@"))) {
-    (target.addon ??= {})[key] = addon[key];
-    delete addon[key];
-  }
-  if (!Object.keys(addon).length)
-    source.addon = void 0;
-}
-function isVisualTemporalNode(node) {
-  return node.box !== void 0;
-}
-
-// node_modules/jpfun/dist/layout/types.js
-function isLayoutAttachment(attachment) {
-  return typeof attachment.createGeometry === "function";
-}
-
-// node_modules/jpfun/dist/render/translate.js
-var TranslatingPainter = class {
-  target;
-  dx;
-  dy;
-  constructor(target, dx, dy) {
-    this.target = target;
-    this.dx = dx;
-    this.dy = dy;
-  }
-  beginGroup(group) {
-    this.target.beginGroup?.(group);
-  }
-  endGroup() {
-    this.target.endGroup?.();
-  }
-  drawText(text, x, y, style) {
-    this.target.drawText(text, x + this.dx, y + this.dy, style);
-  }
-  drawLine(x1, y1, x2, y2, style) {
-    this.target.drawLine(x1 + this.dx, y1 + this.dy, x2 + this.dx, y2 + this.dy, style);
-  }
-  drawRect(x, y, w, h, style) {
-    this.target.drawRect(x + this.dx, y + this.dy, w, h, style);
-  }
-  drawCircle(cx, cy, r, style) {
-    this.target.drawCircle(cx + this.dx, cy + this.dy, r, style);
-  }
-  drawPath(commands, style, transform) {
-    this.target.drawPath(commands, style, {
-      x: (transform?.x ?? 0) + this.dx,
-      y: (transform?.y ?? 0) + this.dy,
-      scaleX: transform?.scaleX ?? 1,
-      scaleY: transform?.scaleY ?? 1
-    });
-  }
-};
-
-// node_modules/jpfun/dist/functions/adjust/index.js
-var AdjustFunction = class extends ASTFunctionNode {
-  static def = {
-    name: ["adjust", "adj"],
-    description: "\u5FAE\u8C03\u76EE\u6807\u7684\u7ED8\u5236\u4F4D\u7F6E\u4E0E\u6392\u7248\u5360\u4F4D",
-    details: `~~~jpfun
-@adjust(1, dx=2px, dy=-1px, dw=0.2em, dh=0px)
-~~~
-
-\u4F4D\u7F6E\u504F\u79FB\u5728\u6392\u7248\u540E\u5E94\u7528\uFF0C\u76F8\u90BB\u5BF9\u8C61\u4FDD\u6301\u539F\u4F4D\uFF1B\u5360\u4F4D\u8C03\u6574\u5728\u6392\u7248\u524D\u5E94\u7528\u3002\u53EA\u5305\u88F9\u5173\u7CFB\u5BF9\u8C61\u65F6\uFF0C\u5E73\u79FB\u4F5C\u7528\u4E8E\u8BE5\u5173\u7CFB\u5BF9\u8C61\u672C\u8EAB\u3002`,
-    allowExtraArgs: false,
-    args: [
-      {
-        type: "content",
-        description: "\u8981\u5FAE\u8C03\u7684\u5185\u5BB9\u6216\u5173\u7CFB\u5BF9\u8C61",
-        default: null
-      },
-      {
-        name: "dx",
-        description: "\u6392\u7248\u540E\u7684\u6C34\u5E73\u504F\u79FB\uFF0C\u6B63\u503C\u5411\u53F3\uFF0C\u4E0D\u6539\u53D8\u5360\u4F4D",
-        type: "length",
-        default: { value: 0, unit: "px" }
-      },
-      {
-        name: "dy",
-        description: "\u6392\u7248\u540E\u7684\u5782\u76F4\u504F\u79FB\uFF0C\u6B63\u503C\u5411\u4E0B\uFF0C\u4E0D\u6539\u53D8\u5360\u4F4D",
-        type: "length",
-        default: { value: 0, unit: "px" }
-      },
-      {
-        name: "dw",
-        description: "\u589E\u51CF\u6C34\u5E73\u5360\u4F4D\uFF0C\u6309\u539F\u5DE6\u53F3\u6BD4\u4F8B\u5206\u914D\uFF0C\u6700\u7EC8\u5BBD\u5EA6\u4E0D\u5C0F\u4E8E 0",
-        type: "length",
-        default: { value: 0, unit: "px" }
-      },
-      {
-        name: "dh",
-        description: "\u589E\u51CF\u4E0B\u65B9\u5360\u4F4D\uFF0C\u6700\u7EC8\u9AD8\u5EA6\u4E0D\u5C0F\u4E8E 0",
-        type: "length",
-        default: { value: 0, unit: "px" }
-      }
-    ]
-  };
-  target;
-  dx;
-  dy;
-  dw;
-  dh;
-  get children() {
-    return [this.target];
-  }
-  /** 微调不创建时间事件，只收集作用域内的对象与关系对象 */
-  loweringEnter(ctx) {
-    const group = {
-      temporals: 0,
-      attachments: [],
-      onTemporal: (node) => {
-        if (!isVisualTemporalNode(node))
-          return;
-        group.temporals++;
-        offsetTemporal(node, this);
-      },
-      onAttachment: (attachment) => {
-        if (isLayoutAttachment(attachment))
-          group.attachments.push(attachment);
-      }
-    };
-    ctx.beginLoweringGroup(this, group);
-    return [];
-  }
-  loweringExit(ctx) {
-    const { temporals, attachments } = ctx.endLoweringGroup(this);
-    if (temporals === 0 && attachments.length === 0) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_ADJUST_NO_TARGET", "@adjust \u6CA1\u6709\u627E\u5230\u53EF\u8C03\u6574\u7684\u5BF9\u8C61", this.sourceSpan));
-    } else if (temporals === 0 && (this.dx !== 0 || this.dy !== 0)) {
-      for (const attachment of attachments)
-        offsetAttachment(attachment, this.dx, this.dy);
-    }
-    return [];
-  }
-  constructor(sourceSpan, args, ctx, parent = null) {
-    super(sourceSpan, parent);
-    const [tgt, dx, dy, dw, dh] = this.getArgValue(args, ctx);
-    tgt.parent = this;
-    this.target = tgt;
-    this.dx = ctx.length2px(dx);
-    this.dy = ctx.length2px(dy);
-    this.dw = ctx.length2px(dw);
-    this.dh = ctx.length2px(dh);
-  }
-  toString(source) {
-    return `@adjust(${this.target.toString(source)}, dx=${this.dx}px, dy=${this.dy}px, dw=${this.dw}px, dh=${this.dh}px)`;
-  }
-};
-var AdjustNode = AdjustFunction;
-function offsetTemporal(node, { dx, dy, dw, dh }) {
-  if (dx === 0 && dy === 0 && dw === 0 && dh === 0)
-    return;
-  const firstOffset = !node.placementOffset && (dx !== 0 || dy !== 0);
-  if (dx !== 0 || dy !== 0) {
-    node.placementOffset = { x: (node.placementOffset?.x ?? 0) + dx, y: (node.placementOffset?.y ?? 0) + dy };
-  }
-  let placedX;
-  let placedY;
-  const finalize = node.finalizeLayout;
-  node.finalizeLayout = (context) => {
-    finalize?.call(node, context);
-    placedX = placedY = void 0;
-    const width = Math.max(0, node.box.w + dw);
-    node.box.anchor = node.box.w > 0 ? node.box.anchor * width / node.box.w : 0;
-    node.box.w = width;
-    node.box.h = Math.max(0, node.box.h + dh);
-  };
-  if (!firstOffset)
-    return;
-  let { x, y } = node.box;
-  Object.defineProperties(node.box, {
-    x: {
-      get: () => x,
-      set(v) {
-        if (v === placedX && x === placedX)
-          placedX = void 0;
-        x = v;
-      }
-    },
-    y: {
-      get: () => y,
-      set(v) {
-        if (v === placedY && y === placedY)
-          placedY = void 0;
-        y = v;
-      }
-    }
-  });
-  const onPlaced = node.onPlaced;
-  node.onPlaced = () => {
-    if (x !== placedX)
-      x += node.placementOffset.x;
-    if (y !== placedY)
-      y += node.placementOffset.y;
-    onPlaced?.call(node);
-    placedX = x;
-    placedY = y;
-  };
-}
-function offsetAttachment(attachment, dx, dy) {
-  const firstOffset = !attachment.placementOffset;
-  attachment.placementOffset = { x: (attachment.placementOffset?.x ?? 0) + dx, y: (attachment.placementOffset?.y ?? 0) + dy };
-  if (!firstOffset)
-    return;
-  const createGeometry = attachment.createGeometry;
-  attachment.createGeometry = (context) => {
-    const geometry = createGeometry.call(attachment, context);
-    if (context.layoutOnly)
-      return geometry;
-    const { x, y } = attachment.placementOffset;
-    const shift = (region) => ({ ...region, x: region.x + x, y: region.y + y });
-    return {
-      regions: geometry.regions.map(shift),
-      occupancy: geometry.occupancy?.map(shift),
-      paint(painter) {
-        geometry.paint(new TranslatingPainter(painter, x, y));
-      }
-    };
-  };
-}
-
-// node_modules/jpfun/dist/layout/model.js
-var DEFAULT_F = 1;
-var DEFAULT_ALPHA = 8;
-var DEFAULT_MU = 16;
-var DEFAULT_CROSS_PUNISH = 32;
-var MIN_ALPHA = 1e-6;
-var MIN_DURATION = 0.01;
-function completeSpringConfig(config, F = DEFAULT_F) {
-  const defaultAlpha = config.alpha_L ?? config.alpha_R ?? DEFAULT_ALPHA;
-  config.alpha_L ??= defaultAlpha;
-  config.alpha_R ??= defaultAlpha;
-  const defaultMu = config.mu_L ?? config.mu_R ?? DEFAULT_MU;
-  config.mu_L ??= defaultMu;
-  config.mu_R ??= defaultMu;
-  config.beta_L ??= F / Math.max(config.alpha_L, MIN_ALPHA);
-  config.beta_R ??= F / Math.max(config.alpha_R, MIN_ALPHA);
-}
-function layoutElement(config, box, time, F = DEFAULT_F) {
-  completeSpringConfig(config, F);
-  const duration = Math.pow(Math.max(time.T.toNumber(), MIN_DURATION), 0.5);
-  return {
-    config,
-    box,
-    time,
-    duration_L: duration,
-    duration_R: duration,
-    WL: box.anchor,
-    WR: box.w - box.anchor,
-    margin_L: duration * config.alpha_L,
-    margin_R: duration * config.alpha_R
-  };
-}
-function fillPlaceholders(columns, F = DEFAULT_F) {
-  const idOrderMap = /* @__PURE__ */ new Map();
-  let rows = 0;
-  for (const col of columns) {
-    for (const el of col) {
-      if (idOrderMap.has(el.time.track))
-        continue;
-      idOrderMap.set(el.time.track, rows++);
-    }
-  }
-  const mat = [];
-  for (const col of columns) {
-    if (col.length === 0)
-      continue;
-    const sortedCol = Array(col.length);
-    mat.push(sortedCol);
-    let maxLeft = 0;
-    let maxRight = 0;
-    let same = rows;
-    for (const el of col) {
-      if (el.WL > maxLeft)
-        maxLeft = el.WL;
-      if (el.WR > maxRight)
-        maxRight = el.WR;
-      const rIdx = idOrderMap.get(el.time.track);
-      if (sortedCol[rIdx]) {
-        const elExist = sortedCol[rIdx];
-        if (el.time.T.compare(elExist.time.T) > 0) {
-          sortedCol[rIdx] = el;
-          sortedCol[same++] = elExist;
-        } else {
-          sortedCol[same++] = el;
-        }
-      } else
-        sortedCol[rIdx] = el;
-    }
-    const colTime = col[0].time.t;
-    for (const rowId of idOrderMap) {
-      const rIdx = rowId[1];
-      if (!sortedCol[rIdx]) {
-        sortedCol[rIdx] = layoutElement({
-          alpha_L: maxLeft,
-          alpha_R: maxRight
-        }, {
-          x: 0,
-          w: 0,
-          anchor: 0
-        }, {
-          // 后面不会修改，所以直接引用
-          t: colTime,
-          T: new Fraction(1),
-          track: rowId[0]
-        }, F);
-      }
-    }
-  }
-  return { mat, rows };
-}
-function calcPairForceAndStiffness(el, er, xl, xr) {
-  const dis_eff = xr - xl - el.WR - er.WL;
-  const m0_total = el.margin_R + er.margin_L;
-  if (dis_eff >= m0_total)
-    return { force: 0, stiffness: 0 };
-  const k_R1 = el.config.beta_R / el.duration_R;
-  const k_L2 = er.config.beta_L / er.duration_L;
-  const K_normal = k_R1 * k_L2 / (k_R1 + k_L2);
-  let force, stiffness;
-  if (dis_eff < 0) {
-    const K_overlap = el.config.mu_R * er.config.mu_L / (el.config.mu_R + er.config.mu_L);
-    force = K_normal * m0_total - K_overlap * dis_eff;
-    stiffness = K_overlap;
-  } else {
-    const dl = m0_total - dis_eff;
-    force = K_normal * dl;
-    stiffness = K_normal;
-  }
-  return { force, stiffness };
-}
-function calcLeftWall(e, x, crossPunish = DEFAULT_CROSS_PUNISH) {
-  const dis = x - e.WL;
-  const m0 = e.margin_L;
-  if (dis >= m0)
-    return { force: 0, stiffness: 0 };
-  const k = e.config.beta_L / e.duration_L;
-  if (dis >= 0)
-    return { force: k * (m0 - dis), stiffness: k };
-  const stiffness = e.config.mu_L * crossPunish;
-  const force = e.config.alpha_L * e.config.beta_L - stiffness * dis;
-  return { force, stiffness };
-}
-function calcRightWall(e, x, limit, crossPunish = DEFAULT_CROSS_PUNISH) {
-  const dis = limit - (x + e.WR);
-  const m0 = e.margin_R;
-  if (dis >= m0)
-    return { force: 0, stiffness: 0 };
-  const k = e.config.beta_R / e.duration_R;
-  if (dis >= 0)
-    return { force: k * (m0 - dis), stiffness: k };
-  const stiffness = e.config.mu_R * crossPunish;
-  const force = e.config.alpha_R * e.config.beta_R - stiffness * dis;
-  return { force, stiffness };
-}
-function normalizeSolverOptions(options) {
-  return {
-    damping: options.damping ?? 0.6,
-    maxIter: options.maxIter ?? 100,
-    eps: options.eps ?? 0.01,
-    crossPunish: options.crossPunish ?? DEFAULT_CROSS_PUNISH,
-    globalC: options.globalC ?? DEFAULT_F
-  };
-}
-function solveHorizontal(mat, rows, X, limit, options) {
-  const { damping, maxIter, eps, crossPunish } = options;
-  const numCols = mat.length;
-  const row_x = new Float64Array(rows);
-  for (let c = 0; c < numCols; c++) {
-    let x = 0;
-    const col = mat[c];
-    for (let r = 0; r < rows; r++) {
-      const required_x = row_x[r] + col[r].WL + col[r].margin_L;
-      if (required_x > x)
-        x = required_x;
-    }
-    for (let r = 0; r < rows; r++) {
-      row_x[r] = x + col[r].WR + col[r].margin_R;
-    }
-    X[c] = x;
-  }
-  let x0 = row_x.reduce((a, b) => Math.max(a, b), 0);
-  if (x0 <= limit)
-    return true;
-  x0 = limit / x0;
-  for (let c = 0; c < numCols; c++)
-    X[c] *= x0;
-  const F_vec = new Float64Array(numCols);
-  const stiffness = new Float64Array(numCols + 1);
-  function computeForces(cols_X) {
-    F_vec.fill(0);
-    stiffness.fill(0);
-    for (let r = 0; r < rows; r++) {
-      const el_first = mat[0][r];
-      const res_left = calcLeftWall(el_first, cols_X[0], crossPunish);
-      F_vec[0] += res_left.force;
-      stiffness[0] += res_left.stiffness;
-      for (let c = 1; c < numCols; c++) {
-        const el_l = mat[c - 1][r];
-        const el_r = mat[c][r];
-        const res = calcPairForceAndStiffness(el_l, el_r, cols_X[c - 1], cols_X[c]);
-        F_vec[c - 1] -= res.force;
-        F_vec[c] += res.force;
-        stiffness[c] += res.stiffness;
-      }
-      const el_last = mat[numCols - 1][r];
-      const res_right = calcRightWall(el_last, cols_X[numCols - 1], limit, crossPunish);
-      F_vec[numCols - 1] -= res_right.force;
-      stiffness[numCols] += res_right.stiffness;
-    }
-    return F_vec;
-  }
-  const diagonal = new Float64Array(numCols);
-  const dx = new Float64Array(numCols);
-  function solveTridiagonal() {
-    const lambda = 1e-4;
-    for (let i = 0; i < numCols; i++) {
-      const factor = i === 0 ? 0 : stiffness[i] / diagonal[i - 1];
-      const pivot = stiffness[i] + stiffness[i + 1] + lambda - factor * stiffness[i];
-      if (!(pivot > 0) || !Number.isFinite(pivot)) {
-        throw new Error("Horizontal spring stiffness must produce a finite positive definite system");
-      }
-      diagonal[i] = pivot;
-      dx[i] = F_vec[i] + (i === 0 ? 0 : factor * dx[i - 1]);
-    }
-    dx[numCols - 1] /= diagonal[numCols - 1];
-    for (let i = numCols - 2; i >= 0; i--) {
-      dx[i] = (dx[i] + stiffness[i + 1] * dx[i + 1]) / diagonal[i];
-    }
-    return dx;
-  }
-  let turn = 0, f_max = 0;
-  for (; turn < maxIter; turn++) {
-    const F_vec2 = computeForces(X);
-    f_max = 0;
-    for (let i = 0; i < F_vec2.length; i++) {
-      const absf = Math.abs(F_vec2[i]);
-      if (absf > f_max)
-        f_max = absf;
-    }
-    if (f_max < eps)
-      break;
-    const dx2 = solveTridiagonal();
-    for (let i = 0; i < numCols; i++) {
-      X[i] += damping * dx2[i];
-    }
-  }
-  return false;
-}
-function layoutHorizontalRegion(columns, rows, X, fixed, limit, options, fillMinRatio) {
-  if (X.length !== columns.length || fixed.length !== Math.max(0, X.length - 1)) {
-    throw new Error("Horizontal region state does not match its columns");
-  }
-  if (X.length === 0 || rows === 0)
-    return { extra: -1 };
-  const hasFixed = fixed.some((value) => value !== 0);
-  let groupOf, offsets;
-  let solvedColumns = columns;
-  let solvedX = X;
-  if (hasFixed) {
-    groupOf = new Uint32Array(X.length);
-    offsets = new Float64Array(X.length);
-    solvedColumns = [];
-    for (let start = 0; start < X.length; ) {
-      let end = start;
-      while (end < fixed.length && fixed[end])
-        end++;
-      const groupIndex = solvedColumns.length;
-      for (let i = start; i <= end; i++) {
-        groupOf[i] = groupIndex;
-        offsets[i] = X[i] - X[start];
-      }
-      if (start === end)
-        solvedColumns.push(columns[start]);
-      else {
-        const span = X[end] - X[start];
-        solvedColumns.push(Array.from({ length: rows }, (_, row) => {
-          const left = columns[start][row];
-          const right = columns[end][row];
-          return {
-            config: {
-              alpha_L: left.config.alpha_L,
-              alpha_R: right.config.alpha_R,
-              mu_L: left.config.mu_L,
-              mu_R: right.config.mu_R,
-              beta_L: left.config.beta_L,
-              beta_R: right.config.beta_R
-            },
-            box: left.box,
-            // 虚拟元素不写回，仅用于满足 LayoutElement，算法不会读取
-            time: left.time,
-            duration_L: left.duration_L,
-            duration_R: right.duration_R,
-            WL: left.WL,
-            WR: span + right.WR,
-            margin_L: left.margin_L,
-            margin_R: right.margin_R
-          };
-        }));
-      }
-      start = end + 1;
-    }
-    solvedX = new Float64Array(solvedColumns.length);
-  }
-  const hasRoom = solveHorizontal(solvedColumns, rows, solvedX, limit, options);
-  fixed.fill(1);
-  let extra = -1;
-  if (fillMinRatio !== void 0) {
-    let leftWidth = 0;
-    let rightWidth = 0;
-    for (let row = 0; row < rows; row++) {
-      leftWidth = Math.max(leftWidth, solvedColumns[0][row].WL);
-      rightWidth = Math.max(rightWidth, solvedColumns[solvedColumns.length - 1][row].WR);
-    }
-    const naturalWidth = solvedX[solvedX.length - 1] + rightWidth - solvedX[0] + leftWidth;
-    if (!hasRoom || naturalWidth >= limit * fillMinRatio) {
-      const shift = leftWidth - solvedX[0];
-      const spare = limit - naturalWidth;
-      for (let i = 0; i < solvedX.length; i++) {
-        solvedX[i] += shift + (solvedX.length > 1 ? spare * i / (solvedX.length - 1) : 0);
-      }
-      if (solvedX.length > 1 || Math.abs(spare) <= 1e-6) {
-        extra = hasRoom && solvedX.length > 1 && spare > 0 ? spare : 0;
-      }
-    }
-  }
-  if (hasFixed) {
-    for (let i = 0; i < X.length; i++)
-      X[i] = solvedX[groupOf[i]] + offsets[i];
-  }
-  return { extra, groupOf };
-}
-function layoutHorizontal(columns, limit, options = {}, horizontalLayoutHooks = [], fillMinRatio) {
-  const normalizedOptions = normalizeSolverOptions(options);
-  const { mat, rows } = fillPlaceholders(columns, normalizedOptions.globalC);
-  const X = new Float64Array(mat.length);
-  const fixed = new Uint8Array(Math.max(0, mat.length - 1));
-  const ordered = horizontalLayoutHooks.length > 1 ? [...horizontalLayoutHooks].sort((a, b) => a.end - a.start - (b.end - b.start)) : horizontalLayoutHooks;
-  for (const { start, end, hook } of ordered) {
-    if (start < 0 || end < start || end >= mat.length) {
-      throw new Error("Horizontal layout registration references invalid columns");
-    }
-    hook({
-      columns: mat,
-      rows,
-      start,
-      end,
-      X,
-      fixed,
-      options: normalizedOptions
-    });
-  }
-  const region = layoutHorizontalRegion(mat, rows, X, fixed, limit, normalizedOptions, fillMinRatio);
-  for (let c = 0; c < mat.length; c++) {
-    for (const el of mat[c])
-      el.box.x = X[c] - el.box.anchor;
-  }
-  return Object.assign(mat, region);
-}
-
-// node_modules/jpfun/dist/layout/page.js
-var PageLayoutError = class extends Error {
-  line;
-  requiredHeight;
-  availableHeight;
-  constructor(line, requiredHeight, availableHeight) {
-    super(`Page cannot fit layout line ${line}: requires ${requiredHeight}px, available ${availableHeight}px`);
-    this.line = line;
-    this.requiredHeight = requiredHeight;
-    this.availableHeight = availableHeight;
-    this.name = "PageLayoutError";
-  }
-};
-var DEFAULT_PAGE_CONFIG = {
-  width: 794,
-  height: Infinity,
-  marginTop: 45,
-  marginBottom: 48,
-  marginLeft: 40,
-  marginRight: 40,
-  lineGap: 18,
-  minLineGap: 7.2,
-  fillRatio: 0.5
-};
-function normalizePageConfig(source = {}) {
-  const height = source.height ?? DEFAULT_PAGE_CONFIG.height;
-  const page = {
-    width: source.width ?? DEFAULT_PAGE_CONFIG.width,
-    height: height <= 0 ? Infinity : height,
-    marginTop: Math.max(0, source.marginTop ?? DEFAULT_PAGE_CONFIG.marginTop),
-    marginBottom: Math.max(0, source.marginBottom ?? DEFAULT_PAGE_CONFIG.marginBottom),
-    marginLeft: Math.max(0, source.marginLeft ?? DEFAULT_PAGE_CONFIG.marginLeft),
-    marginRight: Math.max(0, source.marginRight ?? DEFAULT_PAGE_CONFIG.marginRight),
-    lineGap: Math.max(0, source.lineGap ?? DEFAULT_PAGE_CONFIG.lineGap),
-    minLineGap: Math.max(0, source.minLineGap ?? DEFAULT_PAGE_CONFIG.minLineGap),
-    fillRatio: source.fillRatio ?? DEFAULT_PAGE_CONFIG.fillRatio
-  };
-  if (!Number.isFinite(page.width) || page.width <= 0) {
-    throw new Error(`Page width must be a positive finite number, got ${page.width}`);
-  }
-  if (page.height !== Infinity && (!Number.isFinite(page.height) || page.height <= 0)) {
-    throw new Error(`Page height must be positive or Infinity, got ${page.height}`);
-  }
-  const values = [
-    page.marginTop,
-    page.marginBottom,
-    page.marginLeft,
-    page.marginRight,
-    page.lineGap,
-    page.minLineGap
-  ];
-  if (values.some((value) => !Number.isFinite(value))) {
-    throw new Error("Page margins and line gap must be finite non-negative numbers");
-  }
-  const contentWidth = page.width - page.marginLeft - page.marginRight;
-  if (contentWidth <= 0) {
-    throw new Error(`Page horizontal margins leave no content width: ${contentWidth}px`);
-  }
-  const contentHeight = page.height - page.marginTop - page.marginBottom;
-  if (Number.isFinite(page.height) && contentHeight <= 0) {
-    throw new Error(`Page vertical margins leave no content height: ${contentHeight}px`);
-  }
-  return page;
-}
-function paginateLayoutLines(heights, page, pageBreaks = [], headrooms = []) {
-  const availableHeight = page.height - page.marginTop - page.marginBottom;
-  const floor = Math.min(page.lineGap, page.minLineGap);
-  const gapBefore = (line) => Math.max(page.lineGap - Math.max(0, headrooms[line] ?? 0), floor);
-  const pages = [];
-  const lineTops = new Array(heights.length).fill(0);
-  let pageTop = 0;
-  let start = 0;
-  let used = 0;
-  const closePage = (end, justify) => {
-    const count = end - start;
-    const share = justify ? Math.max(0, availableHeight - used) / count : 0;
-    let lineTop = pageTop + page.marginTop;
-    for (let i = start; i < end; i++) {
-      lineTops[i] = lineTop;
-      lineTop += heights[i] + (i + 1 < end ? gapBefore(i + 1) + share : 0);
-    }
-    const height = Number.isFinite(page.height) ? page.height : lineTop - pageTop + page.marginBottom;
-    pages.push({
-      bounds: {
-        x: 0,
-        y: pageTop,
-        w: page.width,
-        h: height
-      },
-      lineStart: start,
-      lineEnd: end
-    });
-    pageTop += height;
-    start = end;
-    used = 0;
-  };
-  for (let i = 0; i < heights.length; i++) {
-    const height = heights[i];
-    if (Number.isFinite(page.height) && height > availableHeight + 1e-6) {
-      throw new PageLayoutError(i, height, availableHeight);
-    }
-    if (i > start && (pageBreaks[i] !== void 0 || Number.isFinite(page.height) && used + gapBefore(i) + height > availableHeight + 1e-6)) {
-      closePage(i, Number.isFinite(page.height) && (pageBreaks[i] ?? true));
-    }
-    used += (i > start ? gapBefore(i) : 0) + height;
-  }
-  if (heights.length > start)
-    closePage(heights.length, false);
-  return { pages, lineTops };
-}
-
-// node_modules/jpfun/dist/layout/range.js
-var EMPTY = { start: 0, end: -1 };
-function liftInto(root) {
-  const tracks = /* @__PURE__ */ new Set();
-  const collect = (track) => {
-    tracks.add(track);
-    for (const group of track.groups) {
-      for (const member of group.members)
-        collect(member);
-    }
-  };
-  collect(root);
-  return (track) => {
-    for (let lane = track; lane; lane = lane.parent) {
-      if (tracks.has(lane))
-        return lane;
-    }
-    return track;
-  };
-}
-function columnOf(view, host) {
-  for (let node = host; node; ) {
-    const column = view.columnOf(node);
-    if (column >= 0)
-      return column;
-    const folded = node instanceof TemporalNodeBase ? node.foldedInto : void 0;
-    node = folded && isVisualTemporalNode(folded) ? folded : void 0;
-  }
-  return -1;
-}
-function resolveRange(view, range2) {
-  if (!range2)
-    return { start: 0, end: view.columns.length - 1 };
-  let [from, to] = range2;
-  if (from.layoutLine > to.layoutLine)
-    [from, to] = [to, from];
-  if (view.index < from.layoutLine || view.index > to.layoutLine)
-    return EMPTY;
-  const start = from.layoutLine < view.index ? 0 : columnOf(view, from);
-  const end = to.layoutLine > view.index ? view.columns.length - 1 : columnOf(view, to);
-  if (start < 0 || end < 0)
-    return EMPTY;
-  return { start: Math.min(start, end), end: Math.max(start, end) };
-}
-function rangeColumns(view, range2, track, lift) {
-  if (!view)
-    return [];
-  const { start, end } = resolveRange(view, range2);
-  const columns = view.columns.slice(start, end + 1);
-  if (!track)
-    return columns;
-  const target = lift(track);
-  const onTarget = (host) => host.track === target;
-  return columns.every((column) => column.every(onTarget)) ? columns : columns.map((column) => column.filter(onTarget));
-}
-function lineEntryX(context, line, track, fallback = context.originX) {
-  const host = context.lines[line]?.trackRuns.get(track)?.find((item) => !item.T.isZero());
-  return host?.box.x ?? fallback;
-}
-function lineRightX(context, line) {
-  const runs = context.lines[line]?.trackRuns;
-  if (!runs || runs.size === 0)
-    return context.originX + context.width;
-  let right = context.originX;
-  for (const run of runs.values()) {
-    for (const host of run)
-      right = Math.max(right, host.box.x + host.box.w);
-  }
-  return right;
-}
-
-// node_modules/jpfun/dist/layout/engine.js
-var ROW_GAP_RATIO = 0.75;
-var decorationExtents = /* @__PURE__ */ new WeakMap();
-function getLayoutBounds(host, contentOnly = false) {
-  const { box } = host;
-  const extent = decorationExtents.get(host);
-  if (!extent)
-    return box;
-  const top = contentOnly ? extent.contentTop : extent.top;
-  const bottom = contentOnly ? 0 : extent.bottom;
-  return { x: box.x, y: box.y + top, w: box.w, h: box.h - top + bottom };
-}
-function unionLayoutBoxes(target, boxes) {
-  let left = Infinity;
-  let top = Infinity;
-  let right = -Infinity;
-  let bottom = -Infinity;
-  for (const box of boxes) {
-    left = Math.min(left, box.x);
-    top = Math.min(top, box.y);
-    right = Math.max(right, box.x + box.w);
-    bottom = Math.max(bottom, box.y + box.h);
-  }
-  if (!Number.isFinite(left)) {
-    target.x = target.y = target.w = target.h = 0;
-    return false;
-  }
-  target.x = left;
-  target.y = top;
-  target.w = right - left;
-  target.h = bottom - top;
-  return true;
-}
-function prepareLayoutHost(node, context) {
-  node.springConfig = {};
-  if (node.decorations)
-    decorationExtents.delete(node);
-  node.decorations = [];
-  node.ports = {};
-  node.box.x = node.box.y = 0;
-  node.prepareLayout(context);
-  if (node.addon) {
-    for (const [key, value] of Object.entries(node.addon)) {
-      const handler = context.decorationHandlers.get(key);
-      if (!handler)
-        continue;
-      const decoration = handler(node, value, context);
-      if (decoration)
-        node.decorations.push(decoration);
-    }
-  }
-  arrangeDecorations(node);
-  node.finalizeLayout?.(context);
-}
-function layoutDocument(result, context, options = {}) {
-  const layoutAttachments = result.attachments.filter(isLayoutAttachment);
-  const page = normalizePageConfig(result.page);
-  const contentWidth = page.width - page.marginLeft - page.marginRight;
-  const originX = page.marginLeft;
-  const lift = liftInto(result.rootTrack);
-  const order = new Map(layoutAttachments.map((attachment, index) => [attachment, index]));
-  const relations = groupRelations(layoutAttachments);
-  let hosts = [];
-  if (layoutAttachments.length) {
-    for (const nodes of result.astToTemporal.values()) {
-      if (!nodes.some((node) => node.placementOffset?.x || node.placementOffset?.y))
-        continue;
-      hosts = [...new Set([...result.astToTemporal.values()].flat().filter(isVisualTemporalNode))];
-      break;
-    }
-  }
-  const subdomainItems = /* @__PURE__ */ new Map();
-  const subdomainGeometry = (attachment, layoutOnly = false) => {
-    const item = subdomainItems.get(attachment);
-    return item && moveSubdomainItem(item, layoutOnly);
-  };
-  context = {
-    ...context,
-    layoutSubdomain(owner, columns, root, attachments2) {
-      const line = layoutLocalLine(columns, context);
-      const members = new Set(columns.flat());
-      const within = (node) => {
-        for (let host = node; host && host !== owner; host = host.foldedInto) {
-          if (members.has(host))
-            return true;
-        }
-        return false;
-      };
-      const own = attachments2.filter(isLayoutAttachment).filter((attachment) => !attachment.endPoints?.length);
-      for (const relation of relations.get(owner) ?? []) {
-        if (!subdomainItems.has(relation) && relation.endPoints.every(within))
-          own.push(relation);
-      }
-      own.sort((left, right) => order.get(left) - order.get(right));
-      const block = layoutSubdomainBlock(columns, line, root, own, context, subdomainGeometry, hosts.length ? hosts.filter(within) : hosts, owner);
-      own.forEach((attachment, index) => subdomainItems.set(attachment, block.items[index]));
-      return { width: line.width, height: block.height, positions: block.positions };
-    }
-  };
-  const { lines, pageBreaks } = splitLayoutLines(result);
-  const objects = [];
-  for (const line of lines) {
-    for (const column of line.columns) {
-      for (const node of column) {
-        objects.push(node);
-        prepareLayoutHost(node, context);
-      }
-    }
-  }
-  const documentAttachments = layoutAttachments.filter((attachment) => !subdomainItems.has(attachment));
-  const horizontal = lines.map((line, index) => prepareHorizontalLine(line.columns, index, options));
-  const views = horizontal.map((line) => line.view);
-  for (const attachment of documentAttachments)
-    attachment.prepareHorizontal?.(views, context);
-  const regions = horizontal.map((line) => line.layout(contentWidth, page.fillRatio));
-  alignHorizontalBars(views, regions, contentWidth, pageBreaks);
-  for (const line of horizontal) {
-    for (const column of line.view.columns) {
-      for (const node of column)
-        node.box.x += originX;
-    }
-  }
-  if (options.horizontalOnly) {
-    return {
-      diagnostics: result.diagnostics,
-      objects,
-      attachments: [],
-      bounds: { x: 0, y: 0, w: 0, h: 0 },
-      lineCount: lines.length,
-      pages: []
-    };
-  }
-  for (const node of objects) {
-    const line = lines[node.layoutLine];
-    includeHostExtent(line.hostExtents, node);
-  }
-  const rowGaps = measureRowGaps(lines.length, objects, options.rowGap);
-  const placeVertically = () => {
-    const heights = [];
-    const headrooms = [];
-    const axes = lines.map((line, i) => {
-      const solved = solveVerticalAxes(line, result.rootTrack, rowGaps[i]);
-      heights.push(solved.height);
-      let top = Infinity;
-      for (const column of line.columns) {
-        for (const node of column) {
-          top = Math.min(top, (solved.axes.get(node.track) ?? 0) - node.ast.size / 2);
-        }
-      }
-      headrooms.push(top < Infinity ? top : 0);
-      return solved.axes;
-    });
-    let pages2;
-    let lineTops;
-    try {
-      ({ pages: pages2, lineTops } = paginateLayoutLines(heights, page, pageBreaks, headrooms));
-    } catch (error) {
-      if (!(error instanceof PageLayoutError))
-        throw error;
-      const line = lines[error.line];
-      let start = Infinity;
-      let end = -Infinity;
-      for (const column of line?.columns ?? []) {
-        for (const node of column) {
-          start = Math.min(start, node.ast.sourceSpan.start);
-          end = Math.max(end, node.ast.sourceSpan.end);
-        }
-      }
-      if (Number.isFinite(start)) {
-        throw Diagnostic.error.PageOverflow(error.requiredHeight, error.availableHeight, { start, end });
-      }
-      throw error;
-    }
-    const visualAxisOf = (line, track) => (lineTops[line] ?? 0) + (axes[line]?.get(track) ?? 0);
-    for (const node of objects) {
-      node.box.y = visualAxisOf(node.layoutLine, node.track) - node.box.visualAxis;
-      node.onPlaced?.();
-    }
-    const attachmentContext = {
-      ...context,
-      width: contentWidth,
-      originX,
-      pages: pages2.map((item) => item.bounds),
-      lines: views,
-      // 子域的私有轨在正文里归入复合体所在的轨
-      getVisualAxis: (line, track) => visualAxisOf(line, lift(track)),
-      getHostExtent: (line, track) => lines[line]?.hostExtents.get(lift(track)),
-      getRangeColumns: (line, range2, track) => rangeColumns(views[line], range2, track, lift)
-    };
-    return { pages: pages2, attachmentContext };
-  };
-  let placement = placeVertically();
-  let measured = measureAttachments(documentAttachments, placement.attachmentContext, lines, lift, subdomainGeometry, hosts);
-  if (measured.needsRelayout) {
-    placement = placeVertically();
-    measured = measureAttachmentPass(documentAttachments, placement.attachmentContext, lines, lift, subdomainGeometry, false);
-  }
-  const pages = placement.pages;
-  let next = 0;
-  const attachments = layoutAttachments.map((attachment) => {
-    const item = subdomainItems.get(attachment);
-    const { geometry } = item ? moveSubdomainItem(item) : measured.items[next++];
-    return {
-      kind: attachment.kind,
-      regions: geometry.regions,
-      layer: attachment.layer,
-      sourceSpan: attachment.sourceSpan,
-      paint(painter) {
-        geometry.paint(painter);
-      }
-    };
-  });
-  const bounds = {
-    x: 0,
-    y: 0,
-    w: 0,
-    h: 0
-  };
-  function* layoutBoxes() {
-    for (const pageResult of pages)
-      yield pageResult.bounds;
-    for (const node of objects)
-      yield getLayoutBounds(node);
-    for (const attachment of attachments)
-      yield* attachment.regions;
-  }
-  unionLayoutBoxes(bounds, layoutBoxes());
-  return {
-    diagnostics: result.diagnostics,
-    objects,
-    attachments,
-    bounds,
-    lineCount: lines.length,
-    pages
-  };
-}
-function arrangeDecorations(node) {
-  if (node.decorations.length === 0)
-    return;
-  let contentTop = 0;
-  let contentBottom = -Infinity;
-  let top = 0;
-  let bottom = -Infinity;
-  for (const side of ["above", "below"]) {
-    const above = side === "above";
-    const decorations = node.decorations.length === 1 ? node.decorations : node.decorations.filter((item) => item[side]);
-    if (decorations.length > 1)
-      decorations.sort((left, right) => left[side].order - right[side].order);
-    let cursor = above ? 0 : node.ports["decoration.below"]?.y ?? node.box.h;
-    let sideBottom = above ? -Infinity : node.box.h;
-    let sideContentBottom = sideBottom;
-    for (const decoration of decorations) {
-      const item = decoration[side];
-      if (!item)
-        continue;
-      const height = Math.max(0, item.height ?? 0);
-      if (!above && !decoration.paint)
-        cursor = Math.max(cursor, sideContentBottom);
-      const y = above ? cursor - (item.gap ?? 0) - height : cursor + (item.gap ?? 0);
-      item.place?.(y);
-      cursor = above ? y : y + height;
-      top = Math.min(top, y);
-      sideBottom = above ? Math.max(sideBottom, y + height) : cursor;
-      if (decoration.paint) {
-        contentTop = Math.min(contentTop, y);
-        sideContentBottom = above ? Math.max(sideContentBottom, y + height) : cursor;
-      }
-    }
-    bottom = Math.max(bottom, sideBottom);
-    contentBottom = Math.max(contentBottom, sideContentBottom);
-  }
-  node.box.h = contentBottom;
-  const extraBottom = Math.max(0, bottom - contentBottom);
-  if (top !== 0 || extraBottom !== 0) {
-    decorationExtents.set(node, { top, bottom: extraBottom, contentTop });
-  }
-}
-function splitLayoutLines(result) {
-  const createLine = () => ({
-    columns: [],
-    hostExtents: /* @__PURE__ */ new Map(),
-    attachmentExtents: /* @__PURE__ */ new Map()
-  });
-  const lines = [];
-  const pageBreaks = [];
-  let currentLine = createLine();
-  for (const column of result.columns) {
-    const visibleColumn = [];
-    while (lines.length < column[0].layoutLine) {
-      lines.push(currentLine);
-      currentLine = createLine();
-    }
-    for (const node of column) {
-      const pageBreak = node.addon?.pageBreakBefore;
-      if (pageBreak !== void 0) {
-        pageBreaks[lines.length] = (pageBreaks[lines.length] ?? true) && pageBreak;
-      }
-      if (isVisualTemporalNode(node))
-        visibleColumn.push(node);
-    }
-    if (visibleColumn.length)
-      currentLine.columns.push(visibleColumn);
-  }
-  if (currentLine.columns.length > 0 || pageBreaks[lines.length] !== void 0 || lines.length === 0)
-    lines.push(currentLine);
-  return { lines, pageBreaks };
-}
-function includeExtent(extent, top, bottom) {
-  extent.top = Math.min(extent.top, top);
-  extent.bottom = Math.max(extent.bottom, bottom);
-}
-function includeTrackExtent(extents, track, top, bottom) {
-  const extent = extents.get(track);
-  if (extent)
-    includeExtent(extent, top, bottom);
-  else
-    extents.set(track, { top, bottom });
-}
-function prepareHorizontalLine(columns, index, options = {}, compact = false) {
-  const hooks = [];
-  const columnIndex = /* @__PURE__ */ new Map();
-  const trackRuns = /* @__PURE__ */ new Map();
-  let trackIndex;
-  for (let column = 0; column < columns.length; column++) {
-    for (const node of columns[column]) {
-      columnIndex.set(node, column);
-      completeSpringConfig(node.springConfig, options.globalC);
-      const run = trackRuns.get(node.track);
-      if (run)
-        run.push(node);
-      else
-        trackRuns.set(node.track, [node]);
-    }
-  }
-  const view = {
-    index,
-    columns,
-    trackRuns,
-    columnOf: (host) => columnIndex.get(host) ?? -1,
-    trackIndexOf(host) {
-      if (!trackIndex) {
-        trackIndex = /* @__PURE__ */ new Map();
-        for (const run of trackRuns.values()) {
-          for (let i = 0; i < run.length; i++)
-            trackIndex.set(run[i], i);
-        }
-      }
-      return trackIndex.get(host) ?? -1;
-    },
-    registerHorizontalLayoutHook(from, to, hook) {
-      const start = columnIndex.get(from);
-      const end = columnIndex.get(to);
-      if (start === void 0 || end === void 0)
-        return;
-      hooks.push({ start: Math.min(start, end), end: Math.max(start, end), hook });
-    }
-  };
-  for (const column of columns) {
-    for (const node of column)
-      node.prepareHorizontal?.(view);
-  }
-  return {
-    view,
-    layout(limit, fillMinRatio) {
-      const elements = columns.map((column) => column.map((node) => {
-        const element = layoutElement(node.springConfig, node.box, node, options.globalC);
-        if (compact)
-          element.margin_L = element.margin_R = 0;
-        return element;
-      }));
-      const solved = layoutHorizontal(elements, limit, options, hooks, fillMinRatio);
-      return Object.assign(elements, { extra: solved.extra, groupOf: solved.groupOf });
-    }
-  };
-}
-function alignHorizontalBars(views, regions, contentWidth, pageBreaks) {
-  const states = views.map(({ columns }, i) => {
-    const { extra, groupOf } = regions[i];
-    if (extra < 0 || !columns.length)
-      return;
-    const bars = [];
-    let hasMusic = false;
-    for (let c = 0; c < columns.length; c++) {
-      if (columns[c].some((n) => n.mergeKey === ANCHOR_KEY)) {
-        if (hasMusic) {
-          bars.push(c);
-          hasMusic = false;
-        }
-      } else if (columns[c].some((n) => !n.T.isZero()))
-        hasMusic = true;
-    }
-    if (!hasMusic)
-      bars.pop();
-    if (!bars.length)
-      return;
-    const groupAt = (c) => groupOf ? groupOf[c] : c;
-    const totalGaps = groupAt(columns.length - 1);
-    const ends = [...bars.map(groupAt), totalGaps];
-    let prevX = 0, prevG = 0;
-    const gaps = ends.map((g) => (g -= prevG, prevG += g, g));
-    const minW = ends.map((_, m) => {
-      const x = m < bars.length ? columns[bars[m]][0].box.x + columns[bars[m]][0].box.anchor : contentWidth;
-      const w = x - prevX;
-      prevX = x;
-      return totalGaps > 0 ? w - extra * (gaps[m] / totalGaps) : w;
-    });
-    return { columns, extra, groupAt, totalGaps, ends, gaps, minW };
-  });
-  const divides = (a, b) => a % b === 0 || b % a === 0;
-  const gcd3 = (a, b) => b ? gcd3(b, a % b) : a;
-  for (let l = 0; l < states.length; l++) {
-    const s = states[l];
-    if (!s || s.extra <= 0 || !s.totalGaps)
-      continue;
-    const M = s.minW.length;
-    let start = l, end = l, maxM = M;
-    const joins = (n) => !!n && divides(n.minW.length, M) && divides(n.minW.length, maxM);
-    while (states[start].extra > 0 && pageBreaks[start] === void 0 && joins(states[start - 1]))
-      maxM = Math.max(maxM, states[--start].minW.length);
-    while (states[end].extra > 0 && pageBreaks[end + 1] === void 0 && joins(states[end + 1]))
-      maxM = Math.max(maxM, states[++end].minW.length);
-    if (start === end)
-      continue;
-    const env = (lo, hi) => {
-      const group2 = states.slice(lo, hi + 1);
-      const L = group2.reduce((acc, n) => acc / gcd3(acc, n.minW.length) * n.minW.length, 1), r = L / M;
-      const grid = new Array(L).fill(0);
-      for (const n of [...group2].sort((a, b) => b.minW.length - a.minW.length)) {
-        const step = L / n.minW.length;
-        for (let m = 0; m < n.minW.length; m++) {
-          const w = n.minW[m];
-          let sum = 0;
-          for (let j = 0; j < step; j++)
-            sum += grid[m * step + j];
-          if (w > sum)
-            for (let j = 0; j < step; j++)
-              grid[m * step + j] += (w - sum) / step;
-        }
-      }
-      const free2 = grid.map((_, g) => Number(group2.every((n) => n.gaps[Math.floor(g * n.minW.length / L)] > 0)));
-      let rem = contentWidth;
-      for (let g = 0; g < L; g++)
-        if (!free2[g])
-          rem -= grid[g];
-      for (let step = 0; step < L; step++) {
-        const freeSum = free2.reduce((a, b) => a + b, 0);
-        if (!freeSum || rem <= 0)
-          break;
-        const avg = rem / freeSum;
-        if (!grid.some((w, g) => free2[g] && w > avg && (rem -= w, free2[g] = 0, true))) {
-          for (let g = 0; g < L; g++)
-            if (free2[g])
-              grid[g] = avg;
-          break;
-        }
-      }
-      const target2 = s.minW.map((w, m) => {
-        if (!s.gaps[m])
-          return w;
-        let sum = 0;
-        for (let j = 0; j < r; j++)
-          sum += grid[m * r + j];
-        return sum;
-      });
-      return { group: group2, target: target2 };
-    };
-    let { group, target } = env(start, end);
-    if (target.reduce((a, b) => a + b, 0) > contentWidth + 1e-6) {
-      const same = (n) => n?.minW.length === M && n.minW.every((w, m) => Math.abs(w - s.minW[m]) <= 1e-6 && !n.gaps[m] === !s.gaps[m]);
-      let lo = l, hi = l;
-      while (lo > start && same(states[lo - 1]))
-        lo--;
-      while (hi < end && same(states[hi + 1]))
-        hi++;
-      ({ group, target } = env(Math.max(start, lo - 1), Math.min(end, hi + 1)));
-    }
-    const free = s.gaps.map((g, m) => g > 0 ? Number(group.every((n) => n.gaps[Math.floor(m * n.minW.length / M)] > 0)) : 0);
-    if (!free.some(Boolean))
-      for (let m = 0; m < M; m++)
-        free[m] = Number(s.gaps[m] > 0);
-    for (let step = 0; step < M; step++) {
-      let rem = contentWidth, remTarget = 0, freeSum = 0;
-      for (let m = 0; m < M; m++) {
-        if (free[m]) {
-          remTarget += target[m];
-          freeSum++;
-        } else
-          rem -= target[m];
-      }
-      if (!freeSum || Math.abs(rem - remTarget) <= 1e-6)
-        break;
-      const shift2 = (rem - remTarget) / freeSum;
-      if (!target.some((w, m) => free[m] && w + shift2 < s.minW[m] && (target[m] = s.minW[m], free[m] = 0, true))) {
-        for (let m = 0; m < M; m++)
-          if (free[m])
-            target[m] += shift2;
-        break;
-      }
-    }
-    const shift = new Float64Array(s.totalGaps + 1);
-    for (let m = 0, k = 0; m < M; m++) {
-      const delta = s.gaps[m] > 0 ? (target[m] - s.minW[m]) / s.gaps[m] - s.extra / s.totalGaps : 0;
-      for (; k < s.ends[m]; k++)
-        shift[k + 1] = shift[k] + delta;
-    }
-    for (let c = 0; c < s.columns.length; c++) {
-      const dx = shift[s.groupAt(c)];
-      if (dx)
-        for (const node of s.columns[c])
-          node.box.x += dx;
-    }
-  }
-}
-function layoutLocalSequence(nodes, context) {
-  return nodes.length === 0 ? 0 : layoutLocalLine(nodes.map((node) => [node]), context).width;
-}
-function layoutLocalLine(columns, context) {
-  for (const column of columns) {
-    for (const node of column)
-      prepareLayoutHost(node, context);
-  }
-  const line = prepareHorizontalLine(columns, columns[0][0].layoutLine, {}, true);
-  let left = Infinity;
-  let right = -Infinity;
-  for (const column of line.layout(Infinity)) {
-    for (const element of column) {
-      const anchor = element.box.x + element.box.anchor;
-      left = Math.min(left, anchor - element.WL);
-      right = Math.max(right, anchor + element.WR);
-    }
-  }
-  for (const column of columns) {
-    for (const node of column)
-      node.box.x -= left;
-  }
-  return { width: right - left, view: line.view };
-}
-function layoutSubdomainBlock(columns, { width, view }, root, attachments, context, measuredElsewhere, hosts, owner) {
-  const members = columns.flat();
-  const extents = { hostExtents: /* @__PURE__ */ new Map(), attachmentExtents: /* @__PURE__ */ new Map() };
-  let gap = 0;
-  for (const member of members) {
-    includeHostExtent(extents.hostExtents, member);
-    gap = Math.max(gap, member.ast.size * ROW_GAP_RATIO);
-  }
-  const positions = members.map((member) => ({ x: member.box.x, y: 0 }));
-  const place = () => {
-    const solved2 = solveVerticalAxes(extents, root, gap);
-    members.forEach((member, index) => {
-      member.box.y = positions[index].y = solved2.axes.get(member.track) - member.box.visualAxis;
-      member.onPlaced?.();
-    });
-    return solved2;
-  };
-  let solved = place();
-  if (attachments.length === 0)
-    return { height: solved.height, positions, items: [] };
-  const lift = liftInto(root);
-  const lines = [];
-  const views = [];
-  lines[view.index] = extents;
-  views[view.index] = view;
-  const measure = () => measureAttachments(attachments, {
-    ...context,
-    width,
-    originX: 0,
-    pages: [],
-    lines: views,
-    getVisualAxis: (_line, track) => solved.axes.get(lift(track)) ?? 0,
-    getHostExtent: (line, track) => lines[line]?.hostExtents.get(lift(track)),
-    getRangeColumns: (line, range2, track) => rangeColumns(views[line], range2, track, lift)
-  }, lines, lift, measuredElsewhere, hosts, owner);
-  let measured = measure();
-  if (measured.needsRelayout) {
-    solved = place();
-    measured = measure();
-  }
-  const reference = members[0];
-  const position = { x: reference.box.x, y: reference.box.y };
-  const offset = measured.layoutItems && placementOffset(reference, owner);
-  const layoutPosition = offset && (offset.x !== 0 || offset.y !== 0) ? { x: position.x - offset.x, y: position.y - offset.y } : position;
-  const items = measured.items.map((item, index) => ({
-    ...item,
-    reference,
-    position,
-    ...measured.layoutItems && { layout: { ...measured.layoutItems[index], position: layoutPosition } }
-  }));
-  return { height: solved.height, positions, items };
-}
-function groupRelations(attachments) {
-  const groups = /* @__PURE__ */ new Map();
-  for (const attachment of attachments) {
-    const [first, ...rest] = attachment.endPoints ?? [];
-    for (let owner = first?.foldedInto; owner; owner = owner.foldedInto) {
-      const candidate = owner;
-      if (!rest.every((point) => encloses(candidate, point)))
-        continue;
-      const group = groups.get(owner);
-      if (group)
-        group.push(attachment);
-      else
-        groups.set(owner, [attachment]);
-    }
-  }
-  return groups;
-}
-function encloses(owner, node) {
-  for (let host = node.foldedInto; host; host = host.foldedInto) {
-    if (host === owner)
-      return true;
-  }
-  return false;
-}
-function moveSubdomainItem(item, layoutOnly = false) {
-  const measured = layoutOnly ? item.layout ?? item : item;
-  const { position, geometry } = measured;
-  const dx = item.reference.box.x - position.x;
-  const dy = item.reference.box.y - position.y;
-  if (dx === 0 && dy === 0)
-    return measured;
-  const move = (rect) => ({ ...rect, x: rect.x + dx, y: rect.y + dy });
-  return {
-    geometry: {
-      regions: geometry.regions.map(move),
-      occupancy: geometry.occupancy?.map(move),
-      paint: (painter) => geometry.paint(new TranslatingPainter(painter, dx, dy))
-    }
-  };
-}
-function measureRowGaps(lineCount, objects, override) {
-  if (override !== void 0)
-    return new Array(lineCount).fill(override);
-  const gaps = new Array(lineCount).fill(0);
-  let documentGap = 0;
-  for (const node of objects) {
-    const gap = node.ast.size * ROW_GAP_RATIO;
-    if (gap > gaps[node.layoutLine])
-      gaps[node.layoutLine] = gap;
-    if (gap > documentGap)
-      documentGap = gap;
-  }
-  for (let i = 0; i < lineCount; i++)
-    gaps[i] ||= documentGap;
-  return gaps;
-}
-function placementOffset(node, owner) {
-  let x = 0;
-  let y = 0;
-  for (let host = node; host && host !== owner; host = host.foldedInto) {
-    x += host.placementOffset?.x ?? 0;
-    y += host.placementOffset?.y ?? 0;
-  }
-  return { x, y };
-}
-function measureAttachments(attachments, baseContext, lines, lift, measuredElsewhere, hosts, owner) {
-  if (attachments.length === 0)
-    return { items: [], needsRelayout: false };
-  const shifts = [];
-  for (const node of hosts) {
-    const { x, y } = placementOffset(node, owner);
-    if (x !== 0 || y !== 0)
-      shifts.push({ node, x, y, boxX: node.box.x, boxY: node.box.y });
-  }
-  const displaced = shifts.length > 0 || attachments.some((attachment) => attachment.placementOffset?.x || attachment.placementOffset?.y);
-  let layout;
-  if (displaced) {
-    for (const { node, x, y } of shifts) {
-      node.box.x -= x;
-      node.box.y -= y;
-    }
-    try {
-      layout = measureAttachmentPass(attachments, { ...baseContext, layoutOnly: true }, lines, lift, measuredElsewhere, true);
-    } finally {
-      for (const { node, boxX, boxY } of shifts) {
-        node.box.x = boxX;
-        node.box.y = boxY;
-      }
-    }
-  } else
-    layout = measureAttachmentPass(attachments, baseContext, lines, lift, measuredElsewhere, true);
-  if (!displaced)
-    return layout;
-  let painted;
-  return {
-    needsRelayout: layout.needsRelayout,
-    layoutItems: layout.items,
-    get items() {
-      return painted ??= measureAttachmentPass(attachments, baseContext, lines, lift, measuredElsewhere, false).items;
-    }
-  };
-}
-function measureAttachmentPass(attachments, baseContext, lines, lift, measuredElsewhere, reserve) {
-  const measured = /* @__PURE__ */ new Map();
-  const occupancy = [];
-  let needsRelayout = false;
-  function resolveAttachment(dependency) {
-    let item = measured.get(dependency);
-    if (!item) {
-      item = measuredElsewhere(dependency, baseContext.layoutOnly);
-      if (item)
-        measured.set(dependency, item);
-    }
-    return item;
-  }
-  function getExtents(line, range2, track) {
-    const view = baseContext.lines[line];
-    const extents = track === void 0 ? /* @__PURE__ */ new Map() : void 0;
-    let extent;
-    const horizontal = range2 && "left" in range2 ? range2 : void 0;
-    if (!view || horizontal && horizontal.left >= horizontal.right)
-      return extents;
-    const include = (owner, top, bottom) => {
-      if (extents)
-        includeTrackExtent(extents, owner, top, bottom);
-      else if (extent)
-        includeExtent(extent, top, bottom);
-      else
-        extent = { top, bottom };
-    };
-    const elementRange = range2 && !("left" in range2) ? range2 : void 0;
-    const { start, end } = resolveRange(view, elementRange);
-    const target = track && lift(track);
-    let left = horizontal?.left ?? (elementRange ? Infinity : baseContext.originX);
-    let right = horizontal?.right ?? (elementRange ? -Infinity : baseContext.originX + baseContext.width);
-    for (let column = start; column <= end; column++) {
-      for (const host of view.columns[column]) {
-        if (target && host.track !== target)
-          continue;
-        if (horizontal && (host.box.x + host.box.w <= left || host.box.x >= right))
-          continue;
-        if (elementRange) {
-          if (host.box.x < left)
-            left = host.box.x;
-          if (host.box.x + host.box.w > right)
-            right = host.box.x + host.box.w;
-        }
-        const decoration = decorationExtents.get(host);
-        const top = decoration?.top ?? 0;
-        const hostTop = host.box.y + top - baseContext.getVisualAxis(line, host.track);
-        include(host.track, hostTop, hostTop + (host.box.h - top + (decoration?.bottom ?? 0)));
-      }
-    }
-    for (const range3 of occupancy[line] ?? []) {
-      if (target && range3.track !== target)
-        continue;
-      if (range3.right <= left || range3.left >= right)
-        continue;
-      include(range3.track, range3.top, range3.bottom);
-    }
-    return extents ?? extent;
-  }
-  const context = {
-    ...baseContext,
-    getRangeExtents: getExtents,
-    getHorizontalExtents: (line, left, right) => getExtents(line, { left, right }),
-    getAttachmentOccupancy(dependency) {
-      const geometry = resolveAttachment(dependency)?.geometry;
-      return geometry && (geometry.occupancy ?? geometry.regions);
-    },
-    getAttachmentBox(dependency) {
-      const resolved = resolveAttachment(dependency);
-      if (!resolved)
-        throw new Error("Layout attachment dependency has not been measured");
-      if (!resolved.box) {
-        resolved.box = { x: 0, y: 0, w: 0, h: 0 };
-        unionLayoutBoxes(resolved.box, resolved.geometry.regions);
-      }
-      return resolved.box;
-    },
-    getContentBounds(content) {
-      const boxes = [];
-      for (const node of content.nodes) {
-        if (isVisualTemporalNode(node) && (node.box.w > 0 || node.box.h > 0))
-          boxes.push(getLayoutBounds(node, true));
-      }
-      for (const attachment of content.attachments) {
-        if (!isLayoutAttachment(attachment))
-          continue;
-        const resolved = resolveAttachment(attachment);
-        if (!resolved && !attachments.includes(attachment))
-          continue;
-        if (!resolved)
-          throw new Error("Layout attachment dependency has not been measured");
-        for (const region of resolved.geometry.regions) {
-          if (region.w > 0 || region.h > 0)
-            boxes.push(region);
-        }
-      }
-      const bounds = { x: 0, y: 0, w: 0, h: 0 };
-      return unionLayoutBoxes(bounds, boxes) ? bounds : void 0;
-    }
-  };
-  const items = attachments.map((attachment) => {
-    const geometry = attachment.createGeometry(context);
-    const item = { geometry };
-    measured.set(attachment, item);
-    for (const region of geometry.occupancy ?? geometry.regions) {
-      if (region.line === void 0)
-        continue;
-      const line = lines[region.line];
-      const track = lift(region.track);
-      const top = region.y - baseContext.getVisualAxis(region.line, track);
-      const bottom = top + region.h;
-      const hostExtent = line.hostExtents.get(track);
-      const attachmentExtent = line.attachmentExtents.get(track);
-      if (reserve && (top < Math.min(hostExtent?.top ?? Infinity, attachmentExtent?.top ?? Infinity) || bottom > Math.max(hostExtent?.bottom ?? -Infinity, attachmentExtent?.bottom ?? -Infinity))) {
-        needsRelayout = true;
-      }
-      if (reserve)
-        includeTrackExtent(line.attachmentExtents, track, top, bottom);
-      (occupancy[region.line] ??= []).push({
-        track,
-        left: region.x,
-        right: region.x + region.w,
-        top,
-        bottom
-      });
-    }
-    return item;
-  });
-  return { items, needsRelayout };
-}
-function includeHostExtent(extents, host) {
-  const decoration = decorationExtents.get(host);
-  const top = decoration?.top ?? 0;
-  const height = host.box.h - top + (decoration?.bottom ?? 0);
-  const axisTop = top - host.box.visualAxis;
-  includeTrackExtent(extents, host.track, axisTop, axisTop + height);
-}
-function solveVerticalAxes(line, rootTrack, gap) {
-  const offsets = /* @__PURE__ */ new Map();
-  const solveTrack = (track) => {
-    const hostExtent = line.hostExtents.get(track);
-    const attachmentExtent = line.attachmentExtents.get(track);
-    let extent = hostExtent ? { top: hostExtent.top, bottom: hostExtent.bottom } : null;
-    if (attachmentExtent) {
-      if (extent)
-        includeExtent(extent, attachmentExtent.top, attachmentExtent.bottom);
-      else
-        extent = { top: attachmentExtent.top, bottom: attachmentExtent.bottom };
-    }
-    const measurements = [];
-    for (const group of track.groups) {
-      const memberExtents = group.members.map(solveTrack);
-      if (memberExtents.every((member) => member === null))
-        continue;
-      const placements = group.measure(memberExtents, gap);
-      let groupExtent = null;
-      for (const placement of placements) {
-        if (!placement)
-          continue;
-        const top = placement.offset + placement.extent.top;
-        const bottom = placement.offset + placement.extent.bottom;
-        if (groupExtent)
-          includeExtent(groupExtent, top, bottom);
-        else
-          groupExtent = { top, bottom };
-      }
-      if (groupExtent)
-        measurements.push({ group, placements, extent: groupExtent });
-    }
-    const applyPlacement = (measurement, groupOffset) => {
-      extent ??= { top: 0, bottom: 0 };
-      for (let i = 0; i < measurement.group.members.length; i++) {
-        const placement = measurement.placements[i];
-        if (!placement)
-          continue;
-        offsets.set(measurement.group.members[i], groupOffset + placement.offset);
-      }
-      includeExtent(extent, groupOffset + measurement.extent.top, groupOffset + measurement.extent.bottom);
-    };
-    for (const measurement of measurements) {
-      if (!measurement.group.place)
-        applyPlacement(measurement, 0);
-    }
-    for (const measurement of measurements) {
-      const place = measurement.group.place;
-      if (!place)
-        continue;
-      const host = extent ?? { top: 0, bottom: 0 };
-      applyPlacement(measurement, place(host, measurement.extent, gap));
-    }
-    return extent;
-  };
-  const totalExtent = solveTrack(rootTrack);
-  const axes = /* @__PURE__ */ new Map();
-  if (!totalExtent)
-    return { axes, height: 0 };
-  const placeTrack = (track, axis) => {
-    axes.set(track, axis);
-    for (const group of track.groups) {
-      for (const member of group.members) {
-        const offset = offsets.get(member);
-        if (offset !== void 0)
-          placeTrack(member, axis + offset);
-      }
-    }
-  };
-  placeTrack(rootTrack, -totalExtent.top);
-  return { axes, height: totalExtent.bottom - totalExtent.top };
-}
-
 // node_modules/jpfun/dist/render/paint.js
 function layoutPageBounds(result) {
   return result.pages.length > 0 ? result.pages.map((page) => page.bounds) : [result.bounds];
 }
-function paintVisual(painter, node) {
-  const kind = node.kind;
+function paintVisual(painter, host) {
+  const kind = host.node.kind;
   if (kind)
     painter.beginGroup?.({ kind });
-  node.paint(painter);
-  for (const decoration of node.decorations)
+  host.painter.paint?.(host, painter);
+  for (const decoration of host.decorations)
     decoration.paint?.(painter);
   if (kind)
     painter.endGroup?.();
@@ -4602,8 +3432,8 @@ function paintAttachments(painter, attachments, layer) {
 }
 function paintLayout(result, painter) {
   paintAttachments(painter, result.attachments, "background");
-  for (const node of result.objects)
-    paintVisual(painter, node);
+  for (const host of result.hosts)
+    paintVisual(painter, host);
   paintAttachments(painter, result.attachments, "foreground");
 }
 var PagePainter = class {
@@ -4716,6 +3546,70 @@ function paintLayoutPages(result, painters) {
   paintLayout(result, new PagePainter(pages, painters));
 }
 
+// node_modules/jpfun/dist/functions/temporal.js
+var DEFAULT_BPM = 120;
+var DEFAULT_VELOCITY = 80;
+var DEFAULT_TONALITY = "C4";
+var DEFAULT_PROGRAM = 0;
+var MERGE_KEY_ANCHOR = -Infinity;
+var MERGE_KEY_DEFAULT = Infinity;
+var TemporalNodeBase = class {
+  // 下面这批字段统一由 LoweringContext.appendEvents 原地补全
+  // 横向 layout 要用的三个属性
+  /** 起始时间：从乐谱开头算起的记谱时间（不展开反复），单位 QN（四分音符为 1） */
+  t = new Fraction();
+  /** 持续时长，单位 QN；小节线、换行、标注等不占时值的事件为 0 */
+  T = new Fraction();
+  track;
+  // 所在的纵向音轨；同轨判断使用引用相等
+  ast;
+  // 对应的 AST 节点
+  order;
+  // 事件创建序号，作为id。可用于区分同时发生的父子、排序同一时刻发生的事件
+  addon;
+  // 仅在存在语义声明时创建，比如换行或 div 和 dot 的数目
+  /**
+   * 时间列合并组：同一时刻 mergeKey 相等的事件归并成一列
+   *
+   * 缺省取事件自身的 order，因而互不相等、各自独占一列；需要合并的显式取相同的值。
+   * 数值同时决定同时刻的列先后，越小越靠左。已占用的共享常量：-1 换行/换页，-2 声部名
+   */
+  mergeKey;
+  /**
+   * 被折叠进哪个宿主的盒子（由宿主自己设置）
+   *
+   * 折叠成员不进入全局 columns，在时间流里没有独立位置，
+   * 按全局事件工作的消费者可以沿链上溯到宿主。
+   */
+  foldedInto;
+  /** 沿 foldedInto 上溯到最外层宿主（未折叠时返回自身） */
+  get rootHost() {
+    let host = this;
+    while (host.foldedInto)
+      host = host.foldedInto;
+    return host;
+  }
+  /**
+   * 绘制分组的语义类型，渲染器据此输出 `<g data-kind>`；空串表示不开组。
+   *
+   * 缺省取来源函数的主名，同一函数生成的对象画法不同时由子类覆盖。
+   */
+  get kind() {
+    return this.ast instanceof ASTFunctionNode ? this.ast.callName : "";
+  }
+  /**
+   * 实现了 prepareLayout 的节点才进入视觉布局
+   * 节点本身不持有几何：每次排版由引擎为它新建 LayoutHost，节点作为缺省画法填写它
+   */
+  get visual() {
+    return this.prepareLayout !== void 0;
+  }
+};
+function sizeOf({ ast, track }) {
+  const { size = 0 } = ast;
+  return size * (track?.scale ?? 1);
+}
+
 // node_modules/jpfun/dist/functions/arpeggio/shape.js
 var TILE_WIDTH = 54.2813;
 var TILE_HEIGHT = 87.37505;
@@ -4818,15 +3712,15 @@ function readFold(node) {
   const ast = candidate?.ast;
   return (ast?.callName === "up" || ast?.callName === "down") && Array.isArray(candidate?.members) && Array.isArray(ast.contents) ? candidate : null;
 }
-function foldAnchor(fold) {
-  let anchor = fold.box.anchor;
+function foldAnchor(fold, hostOf) {
+  let anchor = hostOf(fold).box.anchor;
   for (const member of fold.members) {
     const nested = readFold(member);
-    anchor = Math.max(anchor, nested ? foldAnchor(nested) : member.box.anchor);
+    anchor = Math.max(anchor, nested ? foldAnchor(nested, hostOf) : hostOf(member).box.anchor);
   }
   return anchor;
 }
-var ArpeggioFunction = class extends ASTFunctionNode {
+var ArpeggioNode = class extends ASTFunctionNode {
   static def = {
     name: ["arp", "arpeggio"],
     description: "\u7436\u97F3",
@@ -4834,7 +3728,6 @@ var ArpeggioFunction = class extends ASTFunctionNode {
 @arp({1 ^ 3 ^ 5}, direction=up)
 ~~~
 \u7ED9\u548C\u5F26\u7ED8\u5236\u7436\u97F3\u8BB0\u53F7\uFF0C\u64AD\u653E\u65F6\u6309\u65B9\u5411\u9519\u5F00\u6210\u5458\u8D77\u70B9\u5E76\u4FDD\u6301\u5171\u540C\u7EC8\u70B9\u3002\u590D\u5408\u6210\u5458\u7684\u5185\u90E8\u97F3\u7B26\u6309\u6BD4\u4F8B\u538B\u7F29\u5230\u5269\u4F59\u65F6\u503C\uFF0C\u88C5\u9970\u97F3\u5728\u786E\u5B9A\u540E\u7684\u533A\u95F4\u5185\u5C55\u5F00\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         name: "content",
@@ -4873,7 +3766,7 @@ var ArpeggioFunction = class extends ASTFunctionNode {
     content.parent = this;
   }
   loweringEnter(ctx, track) {
-    const events = ctx.isolateFromLoweringGroups(() => ctx.trackedEvents(this.content, new Fraction(), track).flat());
+    const events = ctx.isolateFromLoweringGroups(() => ctx.trackedEvents(this.content, new Fraction(), track).flat(), relationEndpoints);
     const fold = events.length === 1 ? readFold(events[0]) : null;
     if (!fold || fold.members.length < 2) {
       throw new ErrorDiagnostic("E_ARPEGGIO_INVALID_CONTENT", "@arp \u53EA\u63A5\u53D7\u81F3\u5C11\u5305\u542B\u4E24\u4E2A\u6210\u5458\u7684\u540C\u8F68 @up/@down \u6298\u53E0\u4F53", this.content.sourceSpan);
@@ -4885,13 +3778,11 @@ var ArpeggioFunction = class extends ASTFunctionNode {
     return `@arp(${this.content.toString(source)}${direction})`;
   }
 };
-var ArpeggioNode = ArpeggioFunction;
 var ArpeggioTemporal = class extends TemporalNodeBase {
+  ast;
   host;
   /** 槽位取自成员顺序；无声成员也占槽，不能按实际发声音符重新编号 */
   slots;
-  hostX = 0;
-  markCommands = [];
   constructor(ast, host) {
     super();
     this.ast = ast;
@@ -4905,126 +3796,73 @@ var ArpeggioTemporal = class extends TemporalNodeBase {
     this.slots = new Map(members.map((member, index) => [member, index]));
     this.T.copyFrom(host.T);
     this.mergeKey = host.mergeKey;
-    this.initLayoutBox();
     if (host.addon)
       this.addon = { ...host.addon };
     host.addon = void 0;
     host.foldedInto = this;
   }
   onTimeState(state) {
-    this.host.t.copyFrom(this.t);
     this.host.T.copyFrom(this.T);
     this.host.track = this.track;
-    this.host.layoutLine = this.layoutLine;
-    const offset = this.host.onTimeState?.(state);
+    const offset = state.visit(this.host);
     this.T.copyFrom(this.host.T);
     return offset;
   }
-  prepareHorizontal(line) {
-    this.host.prepareHorizontal?.(line);
+  prepareHorizontal({ data: { host } }, line, context) {
+    host.painter.prepareHorizontal?.(host, line, context);
   }
-  prepareLayout(context) {
-    const { host } = this;
-    transferFunctionAddons(this, host);
-    prepareLayoutHost(host, context);
-    this.springConfig = { ...host.springConfig };
-    const em = this.ast.size;
+  prepareLayout(self, context) {
+    const host = context.hostOf(this.host);
+    host.addon = self.addon;
+    self.addon = void 0;
+    const hostWidth = context.prepareHost(host);
+    const { box } = self;
+    const em = sizeOf(this);
     const contentBounds = getLayoutBounds(host, true);
     const bounds = getLayoutBounds(host);
     const { commands, width } = prepareArpeggioShape(contentBounds.h, em, this.ast.direction);
-    this.markCommands = commands;
-    this.hostX = width + em * 0.16 + foldAnchor(host) - host.box.anchor;
-    this.box.w = this.hostX + host.box.w;
-    this.box.h = bounds.h;
-    this.box.anchor = this.hostX + host.box.anchor;
-    this.box.visualAxis = host.box.visualAxis - bounds.y;
-    for (const name in host.ports) {
-      const port = host.ports[name];
-      this.ports[name] = { ...port, x: this.hostX + port.x, y: port.y - bounds.y };
-    }
+    const left = host.box.x + host.box.anchor;
+    const anchor = width + em * 0.16 + Math.max(left, foldAnchor(this.host, context.hostOf));
+    const hostX = anchor - host.box.anchor;
+    self.data = { host, commands };
+    box.w = anchor + hostWidth - left;
+    box.h = bounds.h;
+    box.anchor = anchor;
+    box.visualAxis = host.box.visualAxis - bounds.y;
+    composeHost(self, [{ host, x: hostX, y: -bounds.y }]);
   }
-  onPlaced() {
-    this.host.box.x = this.box.x + this.hostX;
-    this.host.box.y = this.box.y - (getLayoutBounds(this.host).y - this.host.box.y);
-    this.host.onPlaced?.();
-  }
-  /**
-   * 先发布宿主，再将各成员的内部区间缩放到延迟后的剩余窗口
-   * 这里只调整结构区间，系统控制事件仍保留原来的声明时刻
-   */
+  /** 仅缩放宿主本次发布的区间，保留各成员内部节奏和宿主终点 */
   emitPlayback(emitter) {
+    const { spans, start, end } = emitter;
+    const first = spans.length;
     emitter.play(this.host);
-    const total = emitter.end.clone().sub(emitter.start);
+    const total = end.clone().sub(start);
     if (total.compare(0) <= 0)
       return;
     const step = new Fraction(1, 8);
     const maxStep = total.clone().div(2).div(this.slots.size - 1);
     if (step.compare(maxStep) > 0)
       step.copyFrom(maxStep);
-    const { slots } = this;
-    const owner = this;
-    emitter.defer((context) => {
-      let rootOrigin;
-      for (let index = context.spans.length - 1; index >= 0; index--) {
-        const note = context.spans[index];
-        const origin = note.origins.find((item) => item.node === owner);
-        if (!origin || rootOrigin && origin !== rootOrigin)
-          break;
-        rootOrigin = origin;
-        const member = note.origins.find((item) => slots.has(item.node))?.node;
-        const slot = member ? slots.get(member) : void 0;
-        if (!slot)
-          continue;
-        const offset = step.clone().mul(slot).add(emitter.start);
-        const scale = emitter.end.clone().sub(offset).div(total);
-        note.start.sub(emitter.start).mul(scale).add(offset);
-        note.end.sub(emitter.start).mul(scale).add(offset);
-      }
-    });
+    for (let index = first; index < spans.length; index++) {
+      const span = spans[index];
+      const member = span.origins.find((item) => this.slots.has(item.node))?.node;
+      const slot = member && this.slots.get(member);
+      if (!slot)
+        continue;
+      const offset = step.clone().mul(slot).add(start);
+      const scale = end.clone().sub(offset).div(total);
+      span.start.sub(start).mul(scale).add(offset);
+      span.end.sub(start).mul(scale).add(offset);
+    }
   }
-  paint(painter) {
-    painter.drawPath(this.markCommands, { fill: "#000" }, {
-      x: this.box.x,
-      y: getLayoutBounds(this.host, true).y,
-      scaleX: 1,
-      scaleY: 1
-    });
-    paintVisual(painter, this.host);
+  paint({ box, data: { host, commands } }, painter) {
+    painter.drawPath(commands, { fill: "#000" }, { x: box.x, y: getLayoutBounds(host, true).y, scaleX: 1, scaleY: 1 });
+    paintVisual(painter, host);
   }
 };
 
 // node_modules/jpfun/dist/functions/bar/index.js
-function registerBarNumbering(ctx, pattern, font) {
-  ctx.deferFinalize((result) => {
-    const items = [];
-    const measureStart = new Fraction();
-    let measureNumber = 1;
-    let measureRecorded = false;
-    let lastLine = -1;
-    for (const column of result.columns) {
-      const time = column[0].t;
-      if (column.some((node) => node.mergeKey === ANCHOR_KEY)) {
-        if (time.compare(measureStart) > 0) {
-          measureNumber++;
-          measureStart.copyFrom(time);
-          measureRecorded = false;
-        }
-      } else if (column.some((node) => !node.T.isZero() && isVisualTemporalNode(node))) {
-        const line = column[0].layoutLine;
-        if (line !== lastLine) {
-          if (lastLine >= 0 && !measureRecorded)
-            items.push({ line, number: measureNumber });
-          lastLine = line;
-        }
-        measureRecorded = true;
-      }
-    }
-    if (items.length > 0) {
-      result.attachments.push(new BarNumberAttachment(items, pattern, font));
-    }
-  });
-}
-var BarFunction = class extends ASTFunctionNode {
+var BarNode = class extends ASTFunctionNode {
   static def = {
     name: ["bar", "|"],
     description: "\u5C0F\u8282\u7EBF",
@@ -5032,7 +3870,6 @@ var BarFunction = class extends ASTFunctionNode {
 @bar(0, length=1.25em)
 ~~~
 \u6709\u8BED\u6CD5\u7CD6\u7B80\u5199\uFF0C\u89C1 type \u53C2\u6570\u7684\u8BF4\u660E\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         name: "type",
@@ -5044,32 +3881,29 @@ var BarFunction = class extends ASTFunctionNode {
         name: "length",
         description: "\u5C0F\u8282\u7EBF\u9AD8\u5EA6",
         type: "length",
-        default: {
-          value: 1.25,
-          unit: "em"
-        }
+        default: { px: 0, em: 1.25 }
       }
     ]
   };
   static deSugarAtom(source, start, _end) {
     let pos = start;
     let type = 0;
-    const slice3 = source.slice(pos, pos + 3);
-    const slice2 = source.slice(pos, pos + 2);
-    if (slice3 === "|||")
-      type = 2, pos += 3;
-    else if (slice2 === "||")
-      type = 1, pos += 2;
-    else if (slice2 === "|:")
-      type = 3, pos += 2;
-    else if (slice2 === ":|") {
+    if (source[pos] === "|") {
+      if (source[pos + 1] === "|") {
+        if (source[pos + 2] === "|")
+          type = 2, pos += 3;
+        else
+          type = 1, pos += 2;
+      } else if (source[pos + 1] === ":")
+        type = 3, pos += 2;
+      else
+        type = 0, pos += 1;
+    } else if (source[pos] === ":" && source[pos + 1] === "|") {
       if (source[pos + 2] === ":")
         type = 5, pos += 3;
       else
         type = 4, pos += 2;
-    } else if (source[pos] === "|")
-      type = 0, pos += 1;
-    else
+    } else
       return null;
     const argMap = /* @__PURE__ */ new Map();
     argMap.set("type", type);
@@ -5089,7 +3923,7 @@ var BarFunction = class extends ASTFunctionNode {
     super(sourceSpan, parent);
     const [type, size] = this.getArgValue(args, ctx);
     this.type = type;
-    this.size = ctx.length2px(size);
+    this.size = this.positiveLength(ctx, size, "length");
   }
   loweringEnter() {
     return [this.type >= 3 && this.type <= 5 ? new RepeatBarTemporalNode(this) : new BarTemporalNode(this)];
@@ -5098,98 +3932,45 @@ var BarFunction = class extends ASTFunctionNode {
     return `@bar(${this.type}, ${this.size}px)`;
   }
 };
-var BarNumberAttachment = class {
-  items;
-  pattern;
-  font;
-  kind = "bar-number";
-  layer = "foreground";
-  sourceSpan = void 0;
-  constructor(items, pattern, font) {
-    this.items = items;
-    this.pattern = pattern;
-    this.font = font;
-  }
-  createGeometry(context) {
-    const draws = this.items.map(({ line, number: number2 }) => {
-      const firstCol = context.lines[line].columns[0];
-      const topHost = firstCol.reduce((top, host) => context.getVisualAxis(line, host.track) < context.getVisualAxis(line, top.track) ? host : top);
-      const fontSize = topHost.ast.size;
-      const port = topHost.ports["bar.number"];
-      const style = {
-        fontSize: fontSize * 0.5,
-        fontFamily: this.font,
-        textAlign: port ? "center" : "right",
-        fill: "#000"
-      };
-      const text = this.pattern.replace("1", String(number2));
-      const metrics = context.textMeasurer.measureText(text, style);
-      const x = port ? topHost.box.x + port.x : context.originX - fontSize * 0.15;
-      const topY = port ? topHost.box.y + port.y : Math.min(topHost.box.y, context.getVisualAxis(line, topHost.track) - fontSize * 0.5);
-      const baselineY = topY - fontSize * 0.04;
-      return {
-        text,
-        x,
-        y: baselineY,
-        style,
-        region: {
-          x: port ? x - metrics.w / 2 : x - metrics.w,
-          y: baselineY - metrics.baseline,
-          w: metrics.w,
-          h: metrics.baseline,
-          line,
-          track: topHost.track
-        }
-      };
-    });
-    return {
-      regions: draws.map((draw) => draw.region),
-      paint(painter) {
-        for (const draw of draws)
-          painter.drawText(draw.text, draw.x, draw.y, draw.style);
-      }
-    };
-  }
-};
-var BarNode = BarFunction;
 var BarTemporalNode = class extends TemporalNodeBase {
-  lines = [];
-  repeatDots = [];
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.mergeKey = ANCHOR_KEY;
-    this.initLayoutBox();
+    this.mergeKey = MERGE_KEY_ANCHOR;
+  }
+  onTimeState(state) {
+    state.accidentals.clear(this.track);
   }
   /**
    * 给 bar 两侧的相邻元素增加 mu，避免被压缩到一起
    */
-  prepareHorizontal(line) {
-    const host = this.rootHost;
-    if (!isVisualTemporalNode(host))
-      return;
-    const run = line.trackRuns.get(host.track);
-    const index = line.trackIndexOf(host);
+  prepareHorizontal(_host, line) {
+    const root = this.rootHost;
+    const run = line.trackRuns.get(root.track);
+    const index = line.trackIndexOf(root);
     if (!run || index < 0)
       return;
+    const host = run[index];
     const left = run[index - 1];
     if (left) {
       left.springConfig.mu_R *= 4;
       host.springConfig.mu_L *= 4;
     }
     const right = run[index + 1];
-    if (right && right.mergeKey !== ANCHOR_KEY) {
+    if (right && right.node.mergeKey !== MERGE_KEY_ANCHOR) {
       host.springConfig.mu_R *= 4;
       right.springConfig.mu_L *= 4;
     }
   }
-  prepareLayout() {
-    this.springConfig = { alpha_L: 128, alpha_R: 128 };
-    const { type, size } = this.ast;
-    this.lines.length = 0;
+  prepareLayout(host) {
+    host.springConfig.alpha_L = host.springConfig.alpha_R = 128;
+    const { type } = this.ast;
+    const { box } = host;
+    const lines = [];
     const repeatDots = [];
-    const h = size;
-    const thin = Math.max(1, size * 0.065);
+    const h = sizeOf(this);
+    const thin = Math.max(1, h * 0.065);
     const thick = thin * 2.6;
     const gap = thin * 1.8;
     const dotRadius = thin * 0.8;
@@ -5198,22 +3979,22 @@ var BarTemporalNode = class extends TemporalNodeBase {
     const hasRightDots = type === 3 || type === 5;
     let x = hasLeftDots ? dotRadius * 2 + dotGap : 0;
     if (type === 1) {
-      this.lines.push({ x, w: thin });
+      lines.push({ x, w: thin });
       x += thin + gap;
-      this.lines.push({ x, w: thin });
+      lines.push({ x, w: thin });
       x += thin;
     } else if (type === 2 || type === 4 || type === 5) {
-      this.lines.push({ x, w: thin });
+      lines.push({ x, w: thin });
       x += thin + gap;
-      this.lines.push({ x, w: thick });
+      lines.push({ x, w: thick });
       x += thick;
     } else if (type === 3) {
-      this.lines.push({ x, w: thick });
+      lines.push({ x, w: thick });
       x += thick + gap;
-      this.lines.push({ x, w: thin });
+      lines.push({ x, w: thin });
       x += thin;
     } else {
-      this.lines.push({ x, w: thin });
+      lines.push({ x, w: thin });
       x += thin;
     }
     if (hasLeftDots) {
@@ -5227,21 +4008,21 @@ var BarTemporalNode = class extends TemporalNodeBase {
       repeatDots.push({ x: dotX, y: h * 0.62 });
       x = dotX + dotRadius;
     }
-    this.box.w = x;
-    this.box.h = h;
-    const anchorLine = type >= 3 && type <= 5 ? this.lines[0] : void 0;
-    this.box.anchor = anchorLine ? anchorLine.x + anchorLine.w / 2 : x / 2;
-    this.box.visualAxis = h / 2;
-    for (const line of this.lines)
-      line.x -= this.box.anchor;
-    this.repeatDots = repeatDots.map((dot) => ({ x: dot.x - this.box.anchor, y: dot.y, r: dotRadius }));
+    box.w = x;
+    box.h = h;
+    const anchorLine = type >= 3 && type <= 5 ? lines[0] : void 0;
+    box.anchor = anchorLine ? anchorLine.x + anchorLine.w / 2 : x / 2;
+    box.visualAxis = h / 2;
+    for (const line of lines)
+      line.x -= box.anchor;
+    host.data = { lines, repeatDots: repeatDots.map((dot) => ({ x: dot.x - box.anchor, y: dot.y, r: dotRadius })) };
   }
-  paint(painter) {
-    for (const line of this.lines) {
-      painter.drawRect(this.box.x + this.box.anchor + line.x, this.box.y, line.w, this.box.h, { fill: "#000" });
+  paint({ box, data }, painter) {
+    for (const line of data.lines) {
+      painter.drawRect(box.x + box.anchor + line.x, box.y, line.w, box.h, { fill: "#000" });
     }
-    for (const dot of this.repeatDots) {
-      painter.drawCircle(this.box.x + this.box.anchor + dot.x, this.box.y + dot.y, dot.r, { fill: "#000" });
+    for (const dot of data.repeatDots) {
+      painter.drawCircle(box.x + box.anchor + dot.x, box.y + dot.y, dot.r, { fill: "#000" });
     }
   }
 };
@@ -5359,7 +4140,6 @@ function pathBounds(commands) {
 }
 
 // node_modules/jpfun/dist/functions/symbol/shape.js
-var pathBoundsCache = /* @__PURE__ */ new WeakMap();
 function symbolBounds(shapes) {
   let left = Infinity;
   let top = Infinity;
@@ -5385,8 +4165,7 @@ function symbolBounds(shapes) {
       merge(cx + dx - outer, cy - outer, 2 * outer, 2 * outer);
     }
     if (shape.path?.length) {
-      const rect = pathBoundsCache.get(shape.path) ?? pathBounds(shape.path);
-      pathBoundsCache.set(shape.path, rect);
+      const rect = pathBounds(shape.path);
       merge(rect.x + dx, rect.y, rect.w, rect.h);
     }
   }
@@ -5414,7 +4193,7 @@ function paintSymbol(painter, shapes, bounds, box, scale) {
 }
 
 // node_modules/jpfun/dist/functions/meter/shape.js
-var sanbanShapes = [
+var sanbanShapes = deepFreeze([
   {
     path: [
       { op: "M", x: 1, y: 34 },
@@ -5454,24 +4233,15 @@ var sanbanShapes = [
     ],
     style: { fill: "#000" }
   }
-];
+]);
 var sanbanBounds = symbolBounds(sanbanShapes);
 
 // node_modules/jpfun/dist/functions/meter/index.js
-var changesByPosition = /* @__PURE__ */ new WeakMap();
+var METER_CHANGE = /* @__PURE__ */ Symbol("meter.change");
 function meterChangeAt(node) {
-  return changesByPosition.get(node)?.meter;
+  return node[METER_CHANGE]?.meter;
 }
-function recordMeasureChange(node, meter) {
-  const position = node.rootHost;
-  const span = node.ast.sourceSpan;
-  let change = changesByPosition.get(position);
-  if (!change)
-    changesByPosition.set(position, change = { start: span.start, end: span.end, meter });
-  change.end = span.end;
-  change.meter = meter;
-}
-var MeterFunction = class _MeterFunction extends ASTFunctionNode {
+var MeterNode = class _MeterNode extends ASTFunctionNode {
   static def = {
     name: ["meter"],
     description: "\u8BBE\u7F6E\u62CD\u53F7",
@@ -5480,7 +4250,6 @@ var MeterFunction = class _MeterFunction extends ASTFunctionNode {
 ~~~
 \u8BBE\u7F6E \`6/8\` \u62CD\u53F7\uFF1A\u6BCF\u5C0F\u8282\u542B\u516D\u4E2A\u516B\u5206\u97F3\u7B26\u7684\u65F6\u503C\u3002
 \u5206\u5B50\u6216\u5206\u6BCD\u4E3A 0 \u65F6\u8868\u793A\u6563\u677F\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         name: "num",
@@ -5498,7 +4267,7 @@ var MeterFunction = class _MeterFunction extends ASTFunctionNode {
         name: "size",
         description: "\u62CD\u53F7\u5B57\u53F7",
         type: "length",
-        default: { value: 0.7, unit: "em" }
+        default: { px: 0, em: 0.7 }
       }
     ]
   };
@@ -5525,11 +4294,11 @@ var MeterFunction = class _MeterFunction extends ASTFunctionNode {
     this.denominator = den;
     if (num !== 0 && den !== 0)
       this.measureDuration = new Fraction(num * 4, den);
-    this.size = ctx.length2px(size);
+    this.size = this.positiveLength(ctx, size);
     this.strict = ctx.variables.strict;
   }
   loweringEnter(ctx) {
-    ctx.deferFinalize(_MeterFunction.loweringFinalize);
+    ctx.deferFinalize(_MeterNode.loweringFinalize);
     return [new MeterTemporal(this)];
   }
   /**
@@ -5557,9 +4326,9 @@ var MeterFunction = class _MeterFunction extends ASTFunctionNode {
       measureStart.copyFrom(end);
     };
     for (const column of result.columns) {
-      const time = column[0].t;
-      for (const node of column) {
-        const change = changesByPosition.get(node);
+      const time = column.t;
+      for (let i = 0; i < column.length; i++) {
+        const change = column[i][METER_CHANGE];
         if (!change)
           continue;
         closeMeasure(time, change.start);
@@ -5567,10 +4336,10 @@ var MeterFunction = class _MeterFunction extends ASTFunctionNode {
         measureStart.copyFrom(time);
         sourceStart = change.end;
       }
-      const anchor = column.find((node) => node.mergeKey === ANCHOR_KEY);
-      if (anchor) {
-        closeMeasure(time, anchor.ast.sourceSpan.end);
-        sourceStart = anchor.ast.sourceSpan.end;
+      if (column.mergeKey === MERGE_KEY_ANCHOR) {
+        const end = column[0].ast.sourceSpan.end;
+        closeMeasure(time, end);
+        sourceStart = end;
         validationStarted = true;
       }
     }
@@ -5583,69 +4352,67 @@ var MeterFunction = class _MeterFunction extends ASTFunctionNode {
     return `@meter(${this.numerator}, ${this.denominator})`;
   }
 };
-var MeterNode = MeterFunction;
 var MeterTemporal = class extends TemporalNodeBase {
-  style;
-  numeratorBaseline = 0;
-  denominatorBaseline = 0;
-  lineY = 0;
-  lineHeight = 0;
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.style = {
-      fontSize: ast.size,
-      fontFamily: ast.font,
-      fontWeight: ast.weight,
-      textAlign: "center",
-      fill: "#000"
-    };
-    this.initLayoutBox();
   }
   onTimeState(state) {
     state.meter = this.ast.measureDuration;
-    recordMeasureChange(this, this.ast);
+    const { start, end } = this.ast.sourceSpan;
+    const change = this.rootHost[METER_CHANGE] ??= { start, end, meter: this.ast };
+    change.end = end;
+    change.meter = this.ast;
   }
-  emitPlayback(emitter) {
-    if (!this.ast.measureDuration)
+  onPlaybackState(state) {
+    const { measureDuration, numerator, denominator } = this.ast;
+    state.timeSignature = measureDuration && { numerator, denominator };
+  }
+  prepareLayout(host, context) {
+    const { box } = host;
+    const size = sizeOf(this);
+    if (!this.ast.measureDuration) {
+      box.w = size * sanbanBounds.w / sanbanBounds.h;
+      box.h = size;
+      box.anchor = box.w / 2;
+      box.visualAxis = box.h / 2;
       return;
-    emitter.emit({
-      kind: "time-signature",
-      at: emitter.start,
-      numerator: this.ast.numerator,
-      denominator: this.ast.denominator
+    }
+    const style = Object.freeze({
+      fontSize: size,
+      fontFamily: this.ast.font,
+      fontWeight: this.ast.weight,
+      textAlign: "center",
+      fill: "#000"
     });
+    const num = context.textMeasurer.measureText(String(this.ast.numerator), style);
+    const den = context.textMeasurer.measureText(String(this.ast.denominator), style);
+    const gap = size * 0.08;
+    const padding = size * 0.08;
+    const lineHeight = Math.max(1, size * 0.06);
+    const lineY = num.h + gap;
+    host.data = {
+      style,
+      numeratorBaseline: num.baseline,
+      denominatorBaseline: lineY + lineHeight + gap + den.baseline,
+      lineY,
+      lineHeight
+    };
+    box.w = Math.max(num.w, den.w) + padding * 2;
+    box.h = lineY + lineHeight + gap + den.h;
+    box.anchor = box.w / 2;
+    box.visualAxis = lineY + lineHeight / 2;
   }
-  prepareLayout(context) {
+  paint({ box, data }, painter) {
     if (!this.ast.measureDuration) {
-      this.box.w = this.ast.size * sanbanBounds.w / sanbanBounds.h;
-      this.box.h = this.ast.size;
-      this.box.anchor = this.box.w / 2;
-      this.box.visualAxis = this.box.h / 2;
+      paintSymbol(painter, sanbanShapes, sanbanBounds, box, sizeOf(this) / sanbanBounds.h);
       return;
     }
-    const num = context.textMeasurer.measureText(String(this.ast.numerator), this.style);
-    const den = context.textMeasurer.measureText(String(this.ast.denominator), this.style);
-    const gap = this.ast.size * 0.08;
-    const padding = this.ast.size * 0.08;
-    this.lineHeight = Math.max(1, this.ast.size * 0.06);
-    this.numeratorBaseline = num.baseline;
-    this.lineY = num.h + gap;
-    this.denominatorBaseline = this.lineY + this.lineHeight + gap + den.baseline;
-    this.box.w = Math.max(num.w, den.w) + padding * 2;
-    this.box.h = this.lineY + this.lineHeight + gap + den.h;
-    this.box.anchor = this.box.w / 2;
-    this.box.visualAxis = this.lineY + this.lineHeight / 2;
-  }
-  paint(painter) {
-    if (!this.ast.measureDuration) {
-      paintSymbol(painter, sanbanShapes, sanbanBounds, this.box, this.ast.size / sanbanBounds.h);
-      return;
-    }
-    const center = this.box.x + this.box.anchor;
-    painter.drawText(String(this.ast.numerator), center, this.box.y + this.numeratorBaseline, this.style);
-    painter.drawRect(this.box.x, this.box.y + this.lineY, this.box.w, this.lineHeight, { fill: "#000" });
-    painter.drawText(String(this.ast.denominator), center, this.box.y + this.denominatorBaseline, this.style);
+    const center = box.x + box.anchor;
+    painter.drawText(String(this.ast.numerator), center, box.y + data.numeratorBaseline, data.style);
+    painter.drawRect(box.x, box.y + data.lineY, box.w, data.lineHeight, { fill: "#000" });
+    painter.drawText(String(this.ast.denominator), center, box.y + data.denominatorBaseline, data.style);
   }
 };
 
@@ -5653,8 +4420,9 @@ var MeterTemporal = class extends TemporalNodeBase {
 function collectDivScopes(result) {
   const scopes = /* @__PURE__ */ new Map();
   for (const column of result.columns) {
-    for (const node of column) {
-      if (!isVisualTemporalNode(node))
+    for (let i = 0; i < column.length; i++) {
+      const node = column[i];
+      if (!node.visual)
         continue;
       const owner = getDivOwner(node);
       if (!owner)
@@ -5668,7 +4436,9 @@ function collectDivScopes(result) {
   }
   return scopes;
 }
-function createAutoBeam(nodes) {
+function createAutoBeam(nodes, span) {
+  if (span)
+    return new BeamLayoutAttachment(nodes, false, span);
   let start = Infinity;
   let end = -Infinity;
   for (const node of nodes) {
@@ -5676,69 +4446,61 @@ function createAutoBeam(nodes) {
     start = Math.min(start, node.ast.sourceSpan.start, owner.sourceSpan.start);
     end = Math.max(end, node.ast.sourceSpan.end, owner.sourceSpan.end);
   }
-  return createBeamLayoutAttachment(nodes, false, { start, end });
+  return new BeamLayoutAttachment(nodes, false, { start, end });
 }
-function createScopeBeams(scopes, explicitEndpoints) {
-  const attachments = [];
-  const segments = /* @__PURE__ */ new Map();
-  const flush = (segment) => {
-    if (segment && segment.length >= 2)
-      attachments.push(createAutoBeam(segment));
-  };
-  for (const scopeNodes of scopes) {
-    if (scopeNodes.length < 2)
-      continue;
-    for (const node of scopeNodes) {
-      if (explicitEndpoints.has(node)) {
-        flush(segments.get(node.track));
-        segments.delete(node.track);
-        continue;
-      }
-      const segment = segments.get(node.track);
-      if (segment)
-        segment.push(node);
-      else
-        segments.set(node.track, [node]);
+function* scopeBeams(nodes, local) {
+  if (nodes.length < 2)
+    return;
+  const active = /* @__PURE__ */ new Map();
+  const ordered = local ? [] : void 0;
+  for (const node of nodes) {
+    const segment = active.get(node.track);
+    if (hasExplicitBeam(node) || local?.breakAt(node)) {
+      active.delete(node.track);
+      if (!local && segment && segment.length >= 2)
+        yield createAutoBeam(segment);
+    } else if (segment) {
+      segment.push(node);
+    } else {
+      const start = [node];
+      active.set(node.track, start);
+      ordered?.push(start);
     }
-    for (const segment of segments.values())
-      flush(segment);
-    segments.clear();
   }
-  return attachments;
+  for (const segment of ordered ?? active.values()) {
+    if (segment.length >= 2)
+      yield createAutoBeam(segment, local?.span);
+  }
 }
-function createAdjacentBeams(result, scopes, explicitEndpoints) {
-  const attachments = [];
+function registerAdjacentBeams(result, scopes) {
   const groups = /* @__PURE__ */ new Map();
   const phaseStart = new Fraction();
   const beatTime = new Fraction();
   const beatDuration2 = new Fraction(1);
   let candidateDuration = 1;
-  let currentLine = 0;
   const flush = (track) => {
     const group = groups.get(track);
     if (!group)
       return;
     groups.delete(track);
     if (group.nodes.length >= 2)
-      attachments.push(createAutoBeam(group.nodes));
+      result.attachments.push(createAutoBeam(group.nodes));
   };
   const flushAll = () => {
     for (const track of groups.keys())
       flush(track);
   };
   for (const column of result.columns) {
-    const line = column[0].layoutLine;
+    const isAnchor = column.mergeKey === MERGE_KEY_ANCHOR;
     let meter;
-    let hasAnchor = false;
-    for (const node of column) {
-      meter = meterChangeAt(node) ?? meter;
-      if (node.mergeKey === ANCHOR_KEY)
-        hasAnchor = true;
+    let breaks = false;
+    for (let i = 0; i < column.length; i++) {
+      meter = meterChangeAt(column[i]) ?? meter;
+      breaks ||= !!column[i].addon?.breakBefore;
     }
-    if (line !== currentLine || meter || hasAnchor) {
-      currentLine = line;
+    if (breaks || meter || isAnchor) {
       flushAll();
-      phaseStart.copyFrom(column[0].t);
+      phaseStart.copyFrom(column.t);
     }
     if (meter) {
       const { numerator, denominator } = meter;
@@ -5749,13 +4511,14 @@ function createAdjacentBeams(result, scopes, explicitEndpoints) {
       }
       candidateDuration = beatDuration2.compare(1) < 0 ? beatDuration2 : 1;
     }
-    for (const node of column) {
-      if (node.mergeKey === ANCHOR_KEY)
-        continue;
-      const owner = isVisualTemporalNode(node) ? getDivOwner(node) : void 0;
-      const isCandidate = isVisualTemporalNode(node) && owner !== void 0 && owner.autoBeamEnabled && scopes.get(owner)?.length === 1 && node.T.compare(candidateDuration) < 0 && !explicitEndpoints.has(node);
+    if (isAnchor)
+      continue;
+    for (let i = 0; i < column.length; i++) {
+      const node = column[i];
+      const owner = node.visual ? getDivOwner(node) : void 0;
+      const isCandidate = node.visual && owner !== void 0 && owner.autoBeamEnabled && scopes.get(owner)?.length === 1 && node.T.compare(candidateDuration) < 0 && !hasExplicitBeam(node);
       if (!isCandidate) {
-        if (isVisualTemporalNode(node) || !node.T.isZero())
+        if (node.visual || !node.T.isZero())
           flush(node.track);
         continue;
       }
@@ -5776,20 +4539,33 @@ function createAdjacentBeams(result, scopes, explicitEndpoints) {
     }
   }
   flushAll();
-  return attachments;
 }
-function createAutomaticBeamAttachments(result) {
+function registerAutomaticBeams(result) {
   const scopes = collectDivScopes(result);
   if (scopes.size === 0)
     return;
-  const explicitEndpoints = collectExplicitBeamEndpoints(result.attachments);
-  result.attachments.push(...createScopeBeams(scopes.values(), explicitEndpoints), ...createAdjacentBeams(result, scopes, explicitEndpoints));
+  for (const nodes of scopes.values()) {
+    if (nodes.length < 2)
+      continue;
+    for (const beam of scopeBeams(nodes))
+      result.attachments.push(beam);
+  }
+  registerAdjacentBeams(result, scopes);
 }
 
 // node_modules/jpfun/dist/functions/div/index.js
 var DIV_FUNC_NAME = "div";
 var DIV_ADDON_KEY = functionAddonKey(DIV_FUNC_NAME);
 var DIV_OWNER_KEY = /* @__PURE__ */ Symbol("div.owner");
+function applyDiv(node, owner) {
+  const count = owner?.n ?? 1;
+  const addon = { ...node.addon };
+  addon[DIV_ADDON_KEY] = (Number(addon[DIV_ADDON_KEY]) || 0) + count;
+  if (owner)
+    addon[DIV_OWNER_KEY] = owner;
+  node.addon = addon;
+  node.T.divPow2(count);
+}
 function getDivOwner(node) {
   return node.addon?.[DIV_OWNER_KEY];
 }
@@ -5797,9 +4573,9 @@ function divLinePortName(level, edge) {
   return `div.${level}.${edge}`;
 }
 function claimDivLine(host, level) {
-  const port = host.ports[divLinePortName(level, "left")];
-  if (port)
-    port.state.claimed = true;
+  const state = host.ports[divLinePortName(level, "left")]?.state;
+  if (state)
+    state.claimed = true;
 }
 function divLineWidth(size) {
   return Math.max(1, size * 0.055);
@@ -5827,7 +4603,7 @@ function* divLineRuns(hosts) {
       return;
   }
 }
-var DivFunction = class _DivFunction extends ASTFunctionNode {
+var DivNode = class _DivNode extends ASTFunctionNode {
   static def = {
     name: [DIV_FUNC_NAME, "/"],
     description: "\u51CF\u65F6\u7EBF",
@@ -5835,7 +4611,6 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
 @div({1 2 -}, n=2, autobeam=true)
 ~~~
 **\u7B80\u5199**\uFF1A\u5728\u76EE\u6807\u540E\u52A0 \`/\`\uFF0C\u53EF\u91CD\u590D\u6216\u4F5C\u7528\u4E8E\u5185\u5BB9\u5757\u3002\`@div(1, 2)\` \u7B49\u4EF7\u4E8E \`1//\`\uFF0C\`@div({1 2/ -}, 2)\` \u7B49\u4EF7\u4E8E \`{1 2/ -}//\`\u3002\u9ED8\u8BA4\u53C2\u6570\u4F7F\u7528 \`div.n\`\u3001\`div.autobeam\` \u8BBE\u7F6E\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         type: "content",
@@ -5867,32 +4642,28 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
       return null;
     const node = {
       kind: "sugar",
-      data: {
-        class: _DivFunction,
-        n: divCnt
-      },
-      span: { start, end: pos }
+      data: divCnt,
+      span: { start, end: pos },
+      relation: _DivNode.deSugarRelation
     };
     return { next: pos, node };
   }
   static deSugarRelation(ctx, nodes, at) {
     const n = nodes[at++];
-    if (n.data?.class !== _DivFunction)
-      return null;
     const prevIndex = ctx.findLastOperandIndex();
     if (prevIndex < 0)
       return at;
     const prev = ctx.nodes[prevIndex];
-    if (prev instanceof _DivFunction) {
-      prev.n += n.data.n;
+    if (prev instanceof _DivNode) {
+      prev.n += n.data;
       prev.sourceSpan.end = Math.max(prev.sourceSpan.end, n.span.end);
       return at;
     }
     const argMap = /* @__PURE__ */ new Map();
     argMap.set(0, prev);
-    argMap.set("n", n.data.n);
+    argMap.set("n", n.data);
     const spanPrev = prev.sourceSpan;
-    ctx.nodes[prevIndex] = new _DivFunction({
+    ctx.nodes[prevIndex] = new _DivNode({
       start: Math.min(spanPrev.start, n.span.start),
       end: Math.max(spanPrev.end, n.span.end)
     }, argMap, ctx, null);
@@ -5906,8 +4677,9 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
     const count = Math.max(0, Math.floor(Number(value) || 0));
     if (count === 0)
       return null;
-    const lineGap = host.ast.size * 0.14;
-    const strokeWidth = divLineWidth(host.ast.size);
+    const size = sizeOf(host.node);
+    const lineGap = size * 0.14;
+    const strokeWidth = divLineWidth(size);
     const lineBlockHeight = (count - 1) * lineGap + strokeWidth;
     let lineLeft = 0;
     let lineRight = 0;
@@ -5916,7 +4688,7 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
       below: {
         order: 0,
         // 画线沿用正文盒基准，间距换算到装饰排列起点。
-        gap: host.box.h - (host.ports["decoration.below"]?.y ?? host.box.h) - host.ast.size * 0.08,
+        gap: host.box.h - (host.ports["decoration.below"]?.y ?? host.box.h) - size * 0.08,
         height: lineBlockHeight,
         place(y) {
           lineLeft = host.ports["body.left"]?.x ?? 0;
@@ -5941,8 +4713,7 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
         const w = lineRight - lineLeft;
         const top = host.box.y + firstLine - strokeWidth / 2;
         for (let i = 0; i < count; i++) {
-          const leftPort = host.ports[divLinePortName(i, "left")];
-          if (leftPort.state.claimed)
+          if (host.ports[divLinePortName(i, "left")].state.claimed)
             continue;
           painter.drawRect(x, top + i * lineGap, w, strokeWidth, { fill: "#000" });
         }
@@ -5950,27 +4721,26 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
     };
   };
   loweringEnter(ctx) {
-    const count = this.n;
-    if (count === 0)
+    if (this.n === 0)
       return [];
-    const self = this;
-    ctx.deferFinalize(_DivFunction.loweringFinalize, -5);
-    ctx.beginLoweringGroup(this, {
-      onTemporal(node) {
-        const addon = node.addon ??= {};
-        addon[DIV_ADDON_KEY] = (Number(addon[DIV_ADDON_KEY]) || 0) + count;
-        addon[DIV_OWNER_KEY] = self;
-        node.T.divPow2(count);
+    ctx.deferFinalize(registerAutomaticBeams, -5);
+    const group = {
+      hasTarget: false,
+      onTemporal: (node) => {
+        if (node.visual)
+          group.hasTarget = true;
+        applyDiv(node, this);
       }
-    });
+    };
+    ctx.beginLoweringGroup(this, group);
     return [];
   }
   loweringExit(ctx) {
-    if (this.n > 0)
-      ctx.endLoweringGroup(this);
+    if (this.n > 0 && !ctx.endLoweringGroup(this).hasTarget) {
+      ctx.diagnostics.push(new WarningDiagnostic("W_DIV_NO_TARGET", "@div \u4E2D\u6CA1\u6709\u53EF\u51CF\u65F6\u7684\u53EF\u89C1\u5BF9\u8C61", this.sourceSpan));
+    }
     return [];
   }
-  static loweringFinalize = createAutomaticBeamAttachments;
   content;
   n;
   /** parse 时冻结；只控制不同 div 之间的自动连接，不影响当前 div 内部连接 */
@@ -5992,102 +4762,58 @@ var DivFunction = class _DivFunction extends ASTFunctionNode {
     return `@div(${this.content.toString(source)}, ${this.n})`;
   }
 };
-var DivNode = DivFunction;
 
 // node_modules/jpfun/dist/functions/beam/layout.js
-function createBeamLayoutAttachment(endPoints, explicit, sourceSpan) {
-  return new BeamLayoutAttachment(endPoints, explicit, sourceSpan);
-}
-function validateExplicitBeamAttachments(result) {
-  const tracks = /* @__PURE__ */ new Map();
-  const positions = /* @__PURE__ */ new Map();
-  for (const column of result.columns) {
-    for (const node of column) {
-      if (!isVisualTemporalNode(node))
-        continue;
-      if (node.mergeKey === ANCHOR_KEY && node.T.isZero())
-        continue;
-      let lineTracks = tracks.get(node.layoutLine);
-      if (!lineTracks) {
-        lineTracks = /* @__PURE__ */ new Map();
-        tracks.set(node.layoutLine, lineTracks);
-      }
-      const index = lineTracks.get(node.track) ?? 0;
-      positions.set(node, { line: node.layoutLine, track: node.track, index });
-      lineTracks.set(node.track, index + 1);
-    }
-  }
-  for (const attachment of result.attachments) {
-    if (!(attachment instanceof BeamLayoutAttachment) || !attachment.explicit)
-      continue;
-    for (let i = 1; i < attachment.endPoints.length; i++) {
-      const firstEndpoint = attachment.endPoints[i - 1];
-      const secondEndpoint = attachment.endPoints[i];
-      if (!isVisualTemporalNode(firstEndpoint) || !isVisualTemporalNode(secondEndpoint))
-        continue;
-      const firstPosition = positions.get(firstEndpoint);
-      const secondPosition = positions.get(secondEndpoint);
-      const adjacent = firstEndpoint !== secondEndpoint && firstPosition !== void 0 && secondPosition !== void 0 && firstPosition.line === secondPosition.line && firstPosition.track === secondPosition.track && secondPosition.index === firstPosition.index + 1;
-      if (adjacent)
-        continue;
-      throw new ErrorDiagnostic("E_NON_ADJACENT_BEAM", "@beam \u7684\u7AEF\u70B9\u5FC5\u987B\u6309\u65F6\u95F4\u987A\u5E8F\u8FDE\u63A5\u540C\u4E00\u8F68\u9053\u3001\u540C\u4E00\u8C31\u9762\u884C\u4E2D\u7684\u76F8\u90BB\u53EF\u89C1\u5143\u7D20\uFF08\u53EF\u8DE8\u5C0F\u8282\u7EBF\uFF09", attachment.sourceSpan);
-    }
-  }
-}
-function collectExplicitBeamEndpoints(attachments) {
-  const result = /* @__PURE__ */ new Set();
-  for (const attachment of attachments) {
-    if (!(attachment instanceof BeamLayoutAttachment) || !attachment.explicit)
-      continue;
-    for (const endpoint of attachment.endPoints)
-      result.add(endpoint);
-  }
-  return result;
+var EXPLICIT_BEAM = /* @__PURE__ */ Symbol("beam.explicit");
+function hasExplicitBeam(node) {
+  return EXPLICIT_BEAM in node;
 }
 var BeamLayoutAttachment = class {
-  kind = "beam";
-  layer = "foreground";
   endPoints;
   explicit;
   sourceSpan;
-  /** 端点字号不随布局变化，装饰尺寸可以一次算定 */
-  fontSize;
-  strokeWidth;
+  kind = "beam";
+  layer = "foreground";
   constructor(endPoints, explicit, sourceSpan) {
     this.endPoints = endPoints;
     this.explicit = explicit;
     this.sourceSpan = sourceSpan;
-    this.fontSize = endPoints.reduce((size, endpoint) => isVisualTemporalNode(endpoint) ? Math.max(size, endpoint.ast.size) : size, 0);
-    this.strokeWidth = divLineWidth(this.fontSize);
+    if (explicit) {
+      for (const endpoint of endPoints)
+        endpoint[EXPLICIT_BEAM] = true;
+    }
   }
-  /** 同一 beam 组内的相邻元素使用更短的自然弹簧间距 */
-  prepareHorizontal(context) {
+  /** 显式连梁只连同轨、同行的相邻主体（可跨小节线），div 生成的连梁不能跨行；直接相邻的元素使用更短的自然弹簧间距 */
+  prepareHorizontal(lines, { lineOf }) {
     let left;
     for (const node of this.endPoints) {
-      if (!isVisualTemporalNode(node))
+      if (!node.visual)
         continue;
-      if (left && left.layoutLine === node.layoutLine && left.track === node.track) {
-        const line = context[left.layoutLine];
-        const index = line ? line.trackIndexOf(left) : -1;
-        if (index >= 0 && index + 1 === line.trackIndexOf(node)) {
-          left.springConfig.alpha_R *= 0.8;
-          node.springConfig.alpha_L *= 0.8;
+      if (left) {
+        const line = lines[lineOf(left)];
+        const index = line.trackIndexOf(left);
+        const run = line.trackRuns.get(left.track);
+        if (this.explicit) {
+          let next = index + 1;
+          while (run?.[next]?.node.mergeKey === MERGE_KEY_ANCHOR && run[next].node.T.isZero())
+            next++;
+          if (index < 0 || left.mergeKey === MERGE_KEY_ANCHOR && left.T.isZero() || run?.[next]?.node !== node)
+            throw new ErrorDiagnostic("E_NON_ADJACENT_BEAM", "@beam \u7684\u7AEF\u70B9\u5FC5\u987B\u6309\u65F6\u95F4\u987A\u5E8F\u8FDE\u63A5\u540C\u4E00\u8F68\u9053\u3001\u540C\u4E00\u8C31\u9762\u884C\u4E2D\u7684\u76F8\u90BB\u53EF\u89C1\u5143\u7D20\uFF08\u53EF\u8DE8\u5C0F\u8282\u7EBF\uFF09", this.sourceSpan);
+        } else if (lineOf(node) !== line.index)
+          throw new ErrorDiagnostic("E_DIV_CROSS_LINE", "@div \u5185\u8FDE\u6210\u4E00\u7EC4\u7684\u51CF\u65F6\u7EBF\u4E0D\u80FD\u8DE8\u8D8A\u8C31\u9762\u884C", this.sourceSpan);
+        if (index >= 0 && run?.[index + 1]?.node === node) {
+          run[index].springConfig.alpha_R *= 0.8;
+          run[index + 1].springConfig.alpha_L *= 0.8;
         }
       }
       left = node;
     }
   }
-  createGeometry(context) {
-    const lines = this.collectLines(context);
-    const strokeWidth = this.strokeWidth;
-    const regions = lines.map((line) => ({
-      x: Math.min(line.start.x, line.end.x),
-      y: line.start.y - strokeWidth / 2,
-      w: Math.abs(line.end.x - line.start.x),
-      h: strokeWidth,
-      line: line.line,
-      track: line.track
-    }));
+  createGeometry({ hostOf }) {
+    const available = this.endPoints.filter((node) => node.visual).map(hostOf);
+    const regions = [];
+    if (available.length >= 2)
+      this.collectRegions(available, regions);
     return {
       regions,
       paint(painter) {
@@ -6097,109 +4823,59 @@ var BeamLayoutAttachment = class {
       }
     };
   }
-  absolutePort(node, name) {
-    const port = node.ports[name];
-    return {
-      x: node.box.x + port.x,
-      y: node.box.y + port.y
-    };
-  }
-  collectLines(context) {
-    const lines = [];
-    const available = this.endPoints.filter(isVisualTemporalNode);
-    if (available.length < 2)
-      return lines;
-    for (const { level, from, to } of divLineRuns(available)) {
-      const spans = [];
-      for (let i = from; i <= to; i++) {
+  collectRegions(available, regions) {
+    const fontSize = available.reduce((size, host) => Math.max(size, sizeOf(host.node)), 0);
+    const strokeWidth = divLineWidth(fontSize);
+    const connect = (from, to, level) => {
+      const port = level === void 0 ? void 0 : divLinePortName(level, "left");
+      const leftX = (host) => host.box.x + (port ? host.ports[port].x : host.box.anchor);
+      let first = available[from], last = first;
+      let startX = leftX(first), lastX = startX;
+      for (let i = from + 1; i <= to; i++) {
         const node = available[i];
-        spans.push({
-          left: this.absolutePort(node, divLinePortName(level, "left")),
-          right: this.absolutePort(node, divLinePortName(level, "right")),
-          line: node.layoutLine,
-          track: node.track,
-          node
-        });
+        const x = leftX(node);
+        if (x < startX) {
+          startX = x;
+          first = node;
+        }
+        if (x >= lastX) {
+          lastX = x;
+          last = node;
+        }
       }
-      this.addSystemLines(spans, context, level, lines);
-    }
-    if (lines.length === 0 && this.explicit) {
-      const gap = this.fontSize * 0.12;
-      const spans = available.map((node) => {
-        const point = {
-          x: node.box.x + node.box.anchor,
-          y: node.box.y + node.box.h + gap
-        };
-        return {
-          left: point,
-          right: point,
-          line: node.layoutLine,
-          track: node.track,
-          node
-        };
+      const endX = last.box.x + (level === void 0 ? last.box.anchor : last.ports[divLinePortName(level, "right")].x);
+      if (startX === endX)
+        return;
+      if (level !== void 0) {
+        for (let i = from; i <= to; i++)
+          claimDivLine(available[i], level);
+      }
+      const y = first.box.y + (port ? first.ports[port].y : first.box.h + fontSize * 0.12);
+      regions.push({
+        x: Math.min(startX, endX),
+        y: y - strokeWidth / 2,
+        w: Math.abs(endX - startX),
+        h: strokeWidth
       });
-      this.addSystemLines(spans, context, null, lines);
-    }
-    return lines;
-  }
-  /** 同一级减时线按谱面行拆开，跨行时连接到对应页面边界 */
-  addSystemLines(spans, context, connectedLevel, lines) {
-    const firstLine = Math.min(...spans.map((item) => item.line));
-    const lastLine = Math.max(...spans.map((item) => item.line));
-    const fallbackTrack = spans[0].track;
-    const firstVisualAxis = context.getVisualAxis(spans[0].line, fallbackTrack);
-    const visualAxisOffset = spans[0].left.y - firstVisualAxis;
-    for (let line = firstLine; line <= lastLine; line++) {
-      const current = spans.filter((item) => item.line === line).sort((left, right) => left.left.x - right.left.x);
-      if (current.length === 0) {
-        const visualAxis = context.getVisualAxis(line, fallbackTrack);
-        const y2 = visualAxis + visualAxisOffset;
-        lines.push({
-          start: { x: context.originX, y: y2 },
-          end: { x: context.originX + context.width, y: y2 },
-          line,
-          track: fallbackTrack
-        });
-        continue;
-      }
-      const first = current[0];
-      const last = current[current.length - 1];
-      const y = first.left.y;
-      const start = { x: first.left.x, y };
-      const end = { x: last.right.x, y };
-      if (line > firstLine)
-        start.x = context.originX;
-      if (line < lastLine)
-        end.x = context.originX + context.width;
-      if (start.x === end.x && firstLine === lastLine)
-        continue;
-      if (connectedLevel !== null) {
-        for (const span of current)
-          claimDivLine(span.node, connectedLevel);
-      }
-      lines.push({
-        start,
-        end,
-        line,
-        track: first.track
-      });
-    }
+    };
+    for (const { level, from, to } of divLineRuns(available))
+      connect(from, to, level);
+    if (!regions.length && this.explicit)
+      connect(0, available.length - 1);
   }
 };
 
 // node_modules/jpfun/dist/functions/beam/index.js
-var BeamFunction = class _BeamFunction extends ASTFunctionNode {
-  static loweringFinalize = validateExplicitBeamAttachments;
+var BeamNode = class extends ASTFunctionNode {
   static def = {
     name: ["beam"],
     description: "\u51CF\u65F6\u7EBF\u8FDE\u63A5",
-    details: `\u4E8B\u540E\u5C06\u591A\u4E2A\u51CF\u65F6\u7EBF**\u5F3A\u884C**\u76F8\u8FDE
+    details: `\u4E8B\u540E\u5C06\u591A\u4E2A\u51CF\u65F6\u7EBF**\u5F3A\u884C**\u76F8\u8FDE\uFF0C\u7528\u4E8E\u82B1\u62EC\u53F7\u8868\u8FBE\u4E0D\u4E86\u7684\u5206\u7EC4\uFF0C\u5982\u8DE8\u8D8A\u591A\u8FDE\u97F3\u8FB9\u754C\uFF1A
 ~~~jpfun
-1/@a 2/@b | 3/@c @beam(a, b, c)
+@tuplet({1 2}/ 3/@a, 2) 4/@b @beam(a, b)
 ~~~
 **\u4F4D\u7F6E\u53C2\u6570**\uFF1A\u5DF2\u6807\u8BB0\u97F3\u7B26\u7684\u6807\u7B7E\uFF0C\u6309\u4F20\u5165\u987A\u5E8F\u8FDE\u63A5\u51CF\u65F6\u7EBF\uFF0C\u663E\u5F0F\u6307\u5B9A\u4E00\u7EC4\u3002\u5148\u7528 \`/\` \u6216 \`@div\` \u4E3A\u76EE\u6807\u6DFB\u52A0\u51CF\u65F6\u7EBF\uFF0C\u518D\u7528 \`@beam\` \u63A7\u5236\u8FDE\u63A5\u3002\u7AEF\u70B9\u987B\u540C\u8F68\u3001\u540C\u8C31\u9762\u884C\u4E14\u76F8\u90BB\uFF0C\u53EF\u8DE8\u5C0F\u8282\u7EBF\uFF1B\u8FDE\u7EBF\u76F4\u63A5\u7A7F\u8FC7\u5C0F\u8282\u7EBF\uFF0C\u4FDD\u7559\u539F\u6709\u95F4\u8DDD\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "label",
+    extraArgs: "label",
     args: []
   };
   endPoints = [];
@@ -6233,22 +4909,1018 @@ var BeamFunction = class _BeamFunction extends ASTFunctionNode {
       ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("beam", this.sourceSpan));
       return [];
     }
-    ctx.addAttachment(createBeamLayoutAttachment(endPoints, true, this.sourceSpan));
-    ctx.deferFinalize(_BeamFunction.loweringFinalize);
+    ctx.addAttachment(new BeamLayoutAttachment(endPoints, true, this.sourceSpan));
     return [];
   }
 };
-var BeamNode = BeamFunction;
+
+// node_modules/jpfun/dist/lowering/track.js
+var Track = class _Track {
+  parent;
+  /**
+   * 挂在本轨上的分组；无需宿主定位的先合并，其余按声明顺序向外放置
+   * 一个 group 理解为时间线上的一次分叉，但分叉模式相同会直接复用
+   */
+  groups = [];
+  /** 本轨所属的声部根轨：根轨与分组分支各成声部；不在父轨分组里的子轨（如倚音私有根轨）延续父轨声部 */
+  voiceRoot;
+  /**
+   * 本轨所属的分部（如合唱的一个声部组、钢琴的一只手），以分部的首轨代表：根轨与分组分支各成分部，
+   * samePart 分组的分支是宿主分部里的临时声部，不在父轨分组里的子轨延续父轨分部。
+   * 与 voiceRoot 正交：一个分部可以有多个声部，例如五线谱把一个分部画进一套五线；简谱不读它
+   */
+  part;
+  /** 排版尺寸的累计倍率，普通分支沿用父轨的倍率 */
+  scale;
+  /**
+   * parent 是本轨从哪条基线分叉而来，根轨为 null；新声部据此继承力度这类持续状态
+   * starts 是作为分组分支新开的单位：voice 是父轨分部里的新声部，part 连分部一起新开；缺省延续父轨的声部与分部
+   * scale 是相对父轨的排版倍率
+   */
+  constructor(parent = null, starts, scale = 1) {
+    this.parent = parent;
+    this.voiceRoot = parent && !starts ? parent.voiceRoot : this;
+    this.part = parent && starts !== "part" ? parent.part : this;
+    this.scale = (parent?.scale ?? 1) * scale;
+  }
+  /** 本轨是否是 ancestor 自身，或沿 parent 链从它分出的后代轨（含未挂入 groups 的私有子轨） */
+  within(ancestor) {
+    for (let current = this; current; current = current.parent) {
+      if (current === ancestor)
+        return true;
+    }
+    return false;
+  }
+  /**
+   * 申请一组分支音轨
+   *
+   * laneKey 相同的两次调用复用同一批 Track 对象，也就是共用同一条基线：
+   * - stack 固定用 "stack"，让同一行里先后出现的多个 stack 落在同一条伴奏轨上，基线不抖；
+   * - voices 用 `voices/成员数`，让成员数相同的块共线、成员数不同的块各自围绕宿主居中。
+   *
+   * 同一个 laneKey 首次注册的排列策略与分部归属生效，后续调用只负责按需扩充成员数量；没有成员的调用不算注册。
+   */
+  group(spec, count) {
+    let group = this.groups.find((group2) => group2.laneKey === spec.laneKey);
+    if (!group) {
+      group = { laneKey: spec.laneKey, members: [], measure: spec.measure, outside: spec.outside };
+      if (count > 0)
+        this.groups.push(group);
+    }
+    const [first] = group.members;
+    const starts = (first ? first.part === first : !spec.samePart) ? "part" : "voice";
+    while (group.members.length < count)
+      group.members.push(new _Track(this, starts));
+    return group;
+  }
+};
+
+// node_modules/jpfun/dist/layout/model.js
+var DEFAULT_ALPHA = 8;
+var DEFAULT_MU = 16;
+var DEFAULT_CROSS_PUNISH = 32;
+var MIN_ALPHA = 1e-6;
+var SNUG = 2;
+function breathOf(el, side) {
+  return side === "L" ? el.duration_L * el.config.alpha_L : el.duration_R * el.config.alpha_R;
+}
+function reserveSide(el, side, hard, natural = hard) {
+  if (side === "L") {
+    const extent = Math.max(el.WL + el.margin_L, natural);
+    el.WL = Math.max(el.WL, hard);
+    el.margin_L = Math.max(0, extent - el.WL);
+  } else {
+    const extent = Math.max(el.WR + el.margin_R, natural);
+    el.WR = Math.max(el.WR, hard);
+    el.margin_R = Math.max(0, extent - el.WR);
+  }
+}
+function envelope(column, lane, side) {
+  let hard = -Infinity, base = -Infinity, breath = Infinity;
+  for (const r of lane) {
+    const el = column[r], b = breathOf(el, side);
+    const w = side === "L" ? el.WL : el.WR;
+    hard = Math.max(hard, w);
+    base = Math.max(base, w + (side === "L" ? el.margin_L : el.margin_R) - b);
+    breath = Math.min(breath, b);
+  }
+  return [hard, Math.max(hard, base + breath)];
+}
+function separation(a, b, rows, natural, lanes = []) {
+  let d = 0;
+  for (let r = 0; r < rows; r++)
+    d = Math.max(d, a[r].WR + b[r].WL + (natural ? a[r].margin_R + b[r].margin_L : 0));
+  const k = natural ? 1 : 0;
+  for (const lane of lanes)
+    d = Math.max(d, envelope(a, lane, "R")[k] + envelope(b, lane, "L")[k]);
+  return d;
+}
+var MIN_DURATION = 0.01;
+var REGULARIZATION_LAMBDA = 1e-8;
+var ARMIJO_C1 = 1e-4;
+var MAX_LINE_SEARCH_STEPS = 12;
+var series = (a, b) => a * b / (a + b) || 0;
+function completeSpringConfig(config) {
+  const defaultAlpha = config.alpha_L ?? config.alpha_R ?? DEFAULT_ALPHA;
+  config.alpha_L ??= defaultAlpha;
+  config.alpha_R ??= defaultAlpha;
+  const defaultMu = config.mu_L ?? config.mu_R ?? DEFAULT_MU;
+  config.mu_L ??= defaultMu;
+  config.mu_R ??= defaultMu;
+  config.beta_L ??= 1 / Math.max(config.alpha_L, MIN_ALPHA);
+  config.beta_R ??= 1 / Math.max(config.alpha_R, MIN_ALPHA);
+}
+function layoutElement(config, box, time) {
+  completeSpringConfig(config);
+  const duration = Math.pow(Math.max(time.T.toNumber(), MIN_DURATION), 0.5);
+  return {
+    config,
+    box,
+    time,
+    duration_L: duration,
+    duration_R: duration,
+    WL: box.anchor,
+    WR: box.w - box.anchor,
+    margin_L: duration * config.alpha_L,
+    margin_R: duration * config.alpha_R
+  };
+}
+function slack(time, WL, WR, NL, NR) {
+  const alpha_L = NL - WL, alpha_R = NR - WR;
+  return {
+    config: { alpha_L, alpha_R, mu_L: DEFAULT_MU, mu_R: DEFAULT_MU, beta_L: 1 / Math.max(alpha_L, MIN_ALPHA), beta_R: 1 / Math.max(alpha_R, MIN_ALPHA) },
+    box: { x: 0, w: WL + WR, anchor: WL },
+    time,
+    duration_L: 1,
+    duration_R: 1,
+    WL,
+    WR,
+    margin_L: alpha_L,
+    margin_R: alpha_R
+  };
+}
+function fillPlaceholders(columns) {
+  const idOrderMap = /* @__PURE__ */ new Map();
+  let rows = 0;
+  for (const col of columns) {
+    for (const el of col) {
+      if (idOrderMap.has(el.time.track))
+        continue;
+      idOrderMap.set(el.time.track, rows++);
+    }
+  }
+  const mat = [];
+  for (const col of columns) {
+    if (col.length === 0)
+      continue;
+    const sortedCol = new Array(Math.max(rows, col.length));
+    mat.push(sortedCol);
+    let maxLeft = 0;
+    let maxRight = 0;
+    let same = rows;
+    for (const el of col) {
+      if (el.WL > maxLeft)
+        maxLeft = el.WL;
+      if (el.WR > maxRight)
+        maxRight = el.WR;
+      const rIdx = idOrderMap.get(el.time.track);
+      if (sortedCol[rIdx]) {
+        const elExist = sortedCol[rIdx];
+        if (el.time.T.compare(elExist.time.T) > 0) {
+          sortedCol[rIdx] = el;
+          sortedCol[same++] = elExist;
+        } else {
+          sortedCol[same++] = el;
+        }
+      } else
+        sortedCol[rIdx] = el;
+    }
+    if (same === col.length)
+      continue;
+    const colTime = col[0].time.t;
+    for (const rowId of idOrderMap) {
+      const rIdx = rowId[1];
+      if (!sortedCol[rIdx]) {
+        sortedCol[rIdx] = layoutElement({
+          alpha_L: maxLeft,
+          alpha_R: maxRight
+        }, {
+          x: 0,
+          w: 0,
+          anchor: 0
+        }, {
+          // 后面不会修改，所以直接引用
+          t: colTime,
+          T: Fraction.ONE,
+          track: rowId[0]
+        });
+      }
+    }
+  }
+  return { mat, rows, slots: idOrderMap };
+}
+function solveSpring(mat, rows, X, limit, options = {}) {
+  const { damping = 1, maxIter = 100, eps = 0.01, crossPunish = DEFAULT_CROSS_PUNISH } = options;
+  const numCols = mat.length;
+  const row_x = new Float64Array(rows);
+  for (let c = 0; c < numCols; c++) {
+    let x = 0;
+    const col = mat[c];
+    for (let r = 0; r < rows; r++) {
+      const required_x = row_x[r] + col[r].WL + col[r].margin_L;
+      if (required_x > x)
+        x = required_x;
+    }
+    for (let r = 0; r < rows; r++) {
+      row_x[r] = x + col[r].WR + col[r].margin_R;
+    }
+    X[c] = x;
+  }
+  let x0 = 0;
+  for (let r = 0; r < rows; r++)
+    if (row_x[r] > x0)
+      x0 = row_x[r];
+  if (x0 <= limit)
+    return true;
+  const scale = limit / x0;
+  for (let c = 0; c < numCols; c++)
+    X[c] *= scale;
+  const rowStride = rows * 4;
+  const springs = new Float64Array((numCols + 1) * rowStride);
+  const setSpring = (offset, w, m0, kn, ks) => {
+    const knEff = m0 > 0 ? kn : 0;
+    springs[offset] = w;
+    springs[offset + 1] = m0;
+    springs[offset + 2] = knEff;
+    springs[offset + 3] = ks - knEff;
+  };
+  const rightWallBase = numCols * rowStride;
+  for (let r = 0, o = 0; r < rows; r++, o += 4) {
+    const first = mat[0][r];
+    const last = mat[numCols - 1][r];
+    setSpring(o, first.WL, first.margin_L, first.config.beta_L / first.duration_L, first.config.mu_L * crossPunish);
+    setSpring(rightWallBase + o, last.WR, last.margin_R, last.config.beta_R / last.duration_R, last.config.mu_R * crossPunish);
+  }
+  for (let c = 1, o = rowStride; c < numCols; c++) {
+    const colL = mat[c - 1];
+    const colR = mat[c];
+    for (let r = 0; r < rows; r++, o += 4) {
+      const el = colL[r];
+      const er = colR[r];
+      setSpring(o, el.WR + er.WL, el.margin_R + er.margin_L, series(el.config.beta_R / el.duration_R, er.config.beta_L / er.duration_L), series(el.config.mu_R, er.config.mu_L));
+    }
+  }
+  function evaluate(x, F2, K2) {
+    let energy2 = 0;
+    for (let c = 0, o = 0; c <= numCols; c++) {
+      const gap = (c < numCols ? x[c] : limit) - (c > 0 ? x[c - 1] : 0);
+      let f = 0;
+      let k = 0;
+      for (const end = o + rowStride; o < end; o += 4) {
+        const dis = gap - springs[o];
+        const dl = springs[o + 1] - dis;
+        if (dl <= 0)
+          continue;
+        const kn = springs[o + 2];
+        f += kn * dl;
+        k += kn;
+        energy2 += 0.5 * kn * dl * dl;
+        if (dis < 0) {
+          const kx = springs[o + 3];
+          f -= kx * dis;
+          k += kx;
+          energy2 += 0.5 * kx * dis * dis;
+        }
+      }
+      if (c > 0)
+        F2[c - 1] -= f;
+      if (c < numCols)
+        F2[c] = f;
+      K2[c] = k;
+    }
+    return energy2;
+  }
+  function residual(F2, K2) {
+    let res2 = 0;
+    for (let i = 0; i < numCols; i++) {
+      const k = K2[i] + K2[i + 1];
+      const r = Math.abs(F2[i]) / (k > 0 && k < 1 ? Math.max(eps * k, 1e-12) : eps);
+      if (r > res2)
+        res2 = r;
+    }
+    return res2;
+  }
+  const F = new Float64Array(numCols);
+  const K = new Float64Array(numCols + 1);
+  const trialX = new Float64Array(numCols);
+  const diagonal = new Float64Array(numCols);
+  const dx = new Float64Array(numCols);
+  let energy = evaluate(X, F, K);
+  let res = residual(F, K);
+  for (let turn = 0; turn < maxIter && res >= 1; turn++) {
+    for (let i = 0; i < numCols; i++) {
+      const factor = i === 0 ? 0 : K[i] / diagonal[i - 1];
+      const pivot = K[i] + K[i + 1] + REGULARIZATION_LAMBDA - factor * K[i];
+      if (!(pivot > 0) || !Number.isFinite(pivot)) {
+        throw new Error("Horizontal spring stiffness must produce a finite positive definite system");
+      }
+      diagonal[i] = pivot;
+      dx[i] = F[i] + (i === 0 ? 0 : factor * dx[i - 1]);
+    }
+    dx[numCols - 1] /= diagonal[numCols - 1];
+    let dirDeriv = F[numCols - 1] * dx[numCols - 1];
+    for (let i = numCols - 2; i >= 0; i--) {
+      dx[i] = (dx[i] + K[i + 1] * dx[i + 1]) / diagonal[i];
+      dirDeriv += F[i] * dx[i];
+    }
+    let step = damping;
+    let accepted = false;
+    let nextEnergy = energy;
+    for (let ls = 0; ls < MAX_LINE_SEARCH_STEPS; ls++) {
+      for (let i = 0; i < numCols; i++)
+        trialX[i] = X[i] + step * dx[i];
+      nextEnergy = evaluate(trialX, F, K);
+      if (nextEnergy <= energy - ARMIJO_C1 * step * dirDeriv || // 接近精确平衡点时势能差可能落入浮点抵消区，此时若势能不升且残差下降则接受
+      nextEnergy <= energy + 1e-12 * Math.max(1, energy) && residual(F, K) < res) {
+        accepted = true;
+        break;
+      }
+      const denom = 2 * (nextEnergy - energy + step * dirDeriv);
+      if (denom > 0) {
+        const quadStep = dirDeriv * step * step / denom;
+        step = Math.max(step * 0.02, Math.min(step * 0.5, quadStep));
+      } else
+        step *= 0.5;
+    }
+    if (!accepted && nextEnergy > energy)
+      break;
+    X.set(trialX);
+    energy = nextEnergy;
+    res = residual(F, K);
+  }
+  return false;
+}
+function walled(columns, rows) {
+  const last = columns.length - 1;
+  const head = columns[0].slice(0, rows);
+  const strip = head.some((el) => el.margin_L > 0);
+  const tail = columns[last].slice(0, rows).some((el) => el.margin_R > 0);
+  if (!strip && !tail)
+    return columns;
+  const result = columns.slice();
+  if (strip)
+    result[0] = head.map((el) => el.margin_L > 0 ? { ...el, margin_L: 0 } : el);
+  if (tail)
+    result[last] = result[last].slice(0, rows).map((el) => el.margin_R > 0 ? { ...el, margin_R: 0 } : el);
+  return result;
+}
+function layoutHorizontalRegion(columns, rows, X, fixed, limit, solver, fillMinRatio, gaps) {
+  if (X.length !== columns.length || fixed.length !== Math.max(0, X.length - 1)) {
+    throw new Error("Horizontal region state does not match its columns");
+  }
+  if (X.length === 0 || rows === 0)
+    return { extra: -1 };
+  columns = walled(columns, rows);
+  const hasFixed = fixed.some((value) => value !== 0);
+  let groupOf, offsets;
+  const solvedColumns = hasFixed ? [] : columns;
+  let solvedX = X;
+  const before = [];
+  const spans = [];
+  if (hasFixed) {
+    groupOf = new Uint32Array(X.length);
+    offsets = new Float64Array(X.length);
+    for (let start = 0; start < X.length; ) {
+      let end = start;
+      while (end < fixed.length && fixed[end])
+        end++;
+      const groupIndex = solvedColumns.length;
+      groupOf[start] = groupIndex;
+      offsets[start] = 0;
+      for (let i = start + 1; i <= end; i++) {
+        groupOf[i] = groupIndex;
+        offsets[i] = offsets[i - 1] + (fixed[i - 1] === SNUG ? separation(columns[i - 1], columns[i], rows, false) + (gaps?.[i] ?? 0) : X[i] - X[i - 1]);
+      }
+      before.push(gaps?.[start] ?? 0);
+      spans.push(offsets[end]);
+      if (start === end)
+        solvedColumns.push(columns[start]);
+      else {
+        solvedColumns.push(Array.from({ length: rows }, (_, row) => {
+          const left = columns[start][row];
+          const { config, duration_R, WR, margin_R } = columns[end][row];
+          return {
+            ...left,
+            config: { ...left.config, alpha_R: config.alpha_R, mu_R: config.mu_R, beta_R: config.beta_R },
+            duration_R,
+            WR,
+            margin_R
+          };
+        }));
+      }
+      start = end + 1;
+    }
+    solvedX = new Float64Array(solvedColumns.length);
+  }
+  const n = solvedColumns.length;
+  const G = new Float64Array(n);
+  for (let v = 1; v < n; v++)
+    G[v] = G[v - 1] + (hasFixed ? spans[v - 1] + before[v] : gaps?.[v] ?? 0);
+  const hard = G[n - 1] + (hasFixed ? spans[n - 1] : 0);
+  const hasRoom = solver(solvedColumns, rows, solvedX, Math.max(0, limit - hard));
+  fixed.fill(1);
+  for (let v = 1; v < n; v++)
+    if (solvedX[v] < solvedX[v - 1])
+      solvedX[v] = solvedX[v - 1];
+  let extra = -1;
+  if (fillMinRatio !== void 0) {
+    let leftWidth = 0;
+    let rightWidth = 0;
+    for (let row = 0; row < rows; row++) {
+      leftWidth = Math.max(leftWidth, solvedColumns[0][row].WL);
+      rightWidth = Math.max(rightWidth, solvedColumns[n - 1][row].WR);
+    }
+    const origin = solvedX[0];
+    const span = solvedX[n - 1] - origin;
+    const naturalWidth = leftWidth + span + hard + rightWidth;
+    if (!hasRoom || naturalWidth >= limit * fillMinRatio) {
+      const spare = limit - naturalWidth;
+      const scale = spare < 0 && span > 0 ? Math.max(0, 1 + spare / span) : 1;
+      const step = spare > 0 && n > 1 ? spare / (n - 1) : 0;
+      for (let i = 0; i < n; i++)
+        solvedX[i] = leftWidth + (solvedX[i] - origin) * scale + step * i;
+      if (n > 1 || Math.abs(spare) <= 1e-6)
+        extra = hasRoom && n > 1 && spare > 0 ? spare : 0;
+    }
+  }
+  if (hard)
+    for (let v = 1; v < n; v++)
+      solvedX[v] += G[v];
+  if (hasFixed) {
+    for (let i = 0; i < X.length; i++)
+      X[i] = solvedX[groupOf[i]] + offsets[i];
+  }
+  return { extra, groupOf };
+}
+function layoutHorizontal(columns, limit, { solver = solveSpring, hooks = [], fillMinRatio, rowOf } = {}) {
+  const { mat, rows, slots } = fillPlaceholders(columns);
+  const X = new Float64Array(mat.length);
+  const fixed = new Uint8Array(Math.max(0, mat.length - 1));
+  const gaps = new Float64Array(mat.length + 1);
+  const lanes = [];
+  if (rowOf && rows > 1) {
+    const byRow = /* @__PURE__ */ new Map();
+    for (const [track, slot] of slots) {
+      const row = rowOf(track), lane = byRow.get(row);
+      if (!lane)
+        byRow.set(row, [slot]);
+      else if (lane.push(slot) === 2)
+        lanes.push(lane);
+    }
+  }
+  let spans;
+  let represented;
+  let inks;
+  let locked = false;
+  let entry;
+  const element = (column, target) => {
+    const col = mat[column], isTrack = target instanceof Track;
+    const slot = slots.get(isTrack ? target : target.track);
+    if (slot === void 0)
+      return void 0;
+    if (isTrack || col[slot].time === target)
+      return col[slot];
+    for (let i = rows; i < col.length; i++)
+      if (col[i].time === target)
+        return col[i];
+  };
+  const owed = (c) => {
+    if (!spans || fixed[c] === 1)
+      return [0, 0];
+    const gap = gaps[c + 1], hard = Math.max(0, spans.hard[c] - gap);
+    return [hard, fixed[c] === SNUG ? hard : Math.max(hard, spans.natural[c] - gap)];
+  };
+  const distance2 = (c, natural = false) => {
+    if (fixed[c] === 1)
+      return X[c + 1] - X[c];
+    const elastic = natural && fixed[c] !== SNUG;
+    const span = spans ? (elastic ? spans.natural : spans.hard)[c] : 0;
+    return Math.max(span, gaps[c + 1] + separation(mat[c], mat[c + 1], rows, elastic, lanes));
+  };
+  const region = (start, end, width, ratio) => {
+    const columns2 = start === 0 && end === mat.length - 1 ? mat : mat.slice(start, end + 1);
+    let spanned = false;
+    for (let c = start; spans && c < end && !spanned; c++)
+      spanned = owed(c)[1] > 0;
+    const augmented = !lanes.length && !spanned ? columns2 : columns2.map((col, i) => {
+      const slots2 = col.slice(0, rows);
+      const { time } = col[0];
+      for (const lane of lanes) {
+        const [WL, NL] = envelope(col, lane, "L");
+        const [WR, NR] = envelope(col, lane, "R");
+        slots2.push(slack(time, WL, WR, NL, NR));
+      }
+      if (spanned) {
+        const [hard, natural] = i ? owed(start + i - 1) : [0, 0];
+        slots2.push(slack(time, hard, 0, natural, 0));
+      }
+      return slots2;
+    });
+    return layoutHorizontalRegion(augmented, rows + lanes.length + (spanned ? 1 : 0), X.subarray(start, end + 1), fixed.subarray(start, end), width, solver, ratio, gaps.subarray(start, end + 2));
+  };
+  const project2 = (start, end) => {
+    while (start > 0 && fixed[start - 1] === 1)
+      start--;
+    while (end < fixed.length && fixed[end] === 1)
+      end++;
+    for (let a = start, b; a < end; a = b) {
+      for (b = a; b < end && fixed[b] === 1; b++)
+        ;
+      if (b === a) {
+        b++;
+        continue;
+      }
+      for (let r = 0; r < rows; r++)
+        for (let c = a; c <= b; c++) {
+          if (represented?.[c])
+            continue;
+          const el = mat[c][r], dl = X[c] - X[a], dr = X[b] - X[c];
+          if (el.WL > Math.max(0, dl))
+            reserveSide(mat[a][r], "L", el.WL - dl, el.WL + el.margin_L - dl);
+          if (el.WR > Math.max(0, dr))
+            reserveSide(mat[b][r], "R", el.WR - dr, el.WR + el.margin_R - dr);
+        }
+    }
+  };
+  const context = {
+    start: 0,
+    end: 0,
+    edge(column, side, target, measure) {
+      const extent = (el) => measure === "breath" ? breathOf(el, side) : side === "L" ? el.WL + (measure ? el.margin_L : 0) : el.WR + (measure ? el.margin_R : 0);
+      if (target) {
+        const el = element(column, target);
+        return el ? extent(el) : 0;
+      }
+      let reach = -Infinity;
+      for (let r = 0; r < rows; r++)
+        reach = Math.max(reach, extent(mat[column][r]));
+      return reach;
+    },
+    distance: distance2,
+    gap: (column) => gaps[column],
+    mode: (c) => fixed[c] === 1 ? "locked" : fixed[c] === SNUG ? "snug" : "free",
+    reserve(column, target, side, hard, natural) {
+      const el = element(column, target);
+      if (el)
+        reserveSide(el, side, hard, natural);
+    },
+    widen(c, hard, natural = hard) {
+      if (fixed[c] === 1 || Math.max(hard, natural) <= 0)
+        return;
+      spans ??= { hard: new Float64Array(fixed.length), natural: new Float64Array(fixed.length) };
+      spans.hard[c] = Math.max(spans.hard[c], hard);
+      spans.natural[c] = Math.max(spans.natural[c], natural, hard);
+    },
+    separate(column, gap) {
+      gaps[column] = Math.max(gaps[column], gap);
+    },
+    snug(c) {
+      if (!fixed[c])
+        fixed[c] = SNUG;
+    },
+    lock(width, fillMinRatio2, represent) {
+      const { start, end, locks } = entry;
+      if (!locks)
+        throw new Error("Only locking horizontal layout hooks may lock their range");
+      if (fixed[start - 1] === 1 || fixed[end] === 1)
+        throw new Error("Horizontal layout regions must nest or be disjoint");
+      region(start, end, width, fillMinRatio2);
+      locked = true;
+      const offsets = new Float64Array(end - start + 1);
+      for (let c = start; c <= end; c++)
+        offsets[c - start] = X[c] - X[start];
+      if (represent) {
+        const [first, last] = represent(offsets);
+        const base = X[start];
+        X[start] = base + first;
+        X[end] = base + last;
+        offsets[end - start] = last - first;
+        for (let c = start + 1; c < end; c++)
+          offsets[c - start] -= first;
+        (represented ??= new Uint8Array(mat.length)).fill(1, start + 1, end);
+      }
+      return offsets;
+    },
+    ink(column, node, side, extent) {
+      const { source } = entry;
+      const el = source && element(column, node);
+      if (!el)
+        return;
+      const list = (inks ??= /* @__PURE__ */ new Map()).get(el);
+      if (list)
+        list.push({ source, side, extent });
+      else
+        inks.set(el, [{ source, side, extent }]);
+    },
+    inkOf(column, node, side, scope) {
+      const el = inks && element(column, node);
+      let extent = -Infinity;
+      for (const ink of el && inks?.get(el) || [])
+        if (ink.side === side && scope.has(ink.source))
+          extent = Math.max(extent, ink.extent);
+      return extent;
+    }
+  };
+  let ordered = hooks;
+  if (hooks.length > 1) {
+    let deferred;
+    for (const l of hooks)
+      if (l.locks && l.start < l.end)
+        for (const h of hooks) {
+          if (!h.locks && h.start < l.start && l.start <= h.end && h.end < l.end)
+            (deferred ??= /* @__PURE__ */ new Map()).set(h, Math.max(deferred.get(h) ?? 0, l.end));
+        }
+    const due = (h) => deferred?.get(h) ?? h.end;
+    ordered = [...hooks].sort((a, b) => due(a) - due(b) || b.start - a.start || a.end - b.end);
+  }
+  const finish = [];
+  for (entry of ordered) {
+    if (entry.start < 0 || entry.end < entry.start || entry.end >= mat.length) {
+      throw new Error("Horizontal layout registration references invalid columns");
+    }
+    context.start = entry.start;
+    context.end = entry.end;
+    const then = entry.hook(context);
+    if (locked)
+      project2(entry.start, entry.end);
+    if (typeof then === "function")
+      finish.push(then);
+  }
+  const left = gaps[0], right = gaps[mat.length];
+  const result = region(0, mat.length - 1, Math.max(0, limit - left - right), fillMinRatio);
+  if (left)
+    for (let c = 0; c < X.length; c++)
+      X[c] += left;
+  for (let c = 0; c < mat.length; c++) {
+    for (const el of mat[c])
+      el.box.x = X[c] - el.box.anchor;
+  }
+  return Object.assign(mat, result, { finish, walls: { left, right } });
+}
+
+// node_modules/jpfun/dist/layout/horizontal.js
+function prepareHorizontalLine(columns, index, rowOf, window, compact = false) {
+  const hooks = [];
+  const columnIndex = /* @__PURE__ */ new Map();
+  const trackRuns = /* @__PURE__ */ new Map();
+  let trackIndex;
+  for (let column = 0; column < columns.length; column++) {
+    for (const host of columns[column]) {
+      columnIndex.set(host.node, column);
+      const run = trackRuns.get(host.node.track);
+      if (run)
+        run.push(host);
+      else
+        trackRuns.set(host.node.track, [host]);
+    }
+  }
+  const opened = () => {
+    if (window.source === void 0)
+      throw new Error("Horizontal layout constraints and attachment painters are only available during horizontal preparation");
+    return window;
+  };
+  const view = {
+    index,
+    columns,
+    trackRuns,
+    columnOf: (node) => columnIndex.get(node) ?? -1,
+    trackIndexOf(node) {
+      if (!trackIndex) {
+        trackIndex = /* @__PURE__ */ new Map();
+        for (const run of trackRuns.values()) {
+          for (let i = 0; i < run.length; i++)
+            trackIndex.set(run[i].node, i);
+        }
+      }
+      return trackIndex.get(node) ?? -1;
+    },
+    registerHorizontalLayoutHook(range2, hook, locks) {
+      const { source, painterOn } = opened();
+      const start = columnIndex.get(range2[0]);
+      const end = columnIndex.get(range2[1]);
+      if (start === void 0 || end === void 0)
+        return;
+      hooks.push({ start: Math.min(start, end), end: Math.max(start, end), hook, locks, source: source && painterOn?.(source, index) && source });
+    },
+    painterOf: (attachment) => opened().painterOn?.(attachment, index)
+  };
+  return {
+    view,
+    layout(limit, solver, fillMinRatio) {
+      const spaced = [];
+      const elements = columns.map((column, c) => column.map((host) => {
+        const element = layoutElement(host.springConfig, host.box, host.node);
+        if (compact) {
+          element.config = { ...element.config, alpha_L: 0, alpha_R: 0 };
+          element.margin_L = element.margin_R = 0;
+        }
+        const { anchor } = host.box;
+        const content = localBounds(host, true);
+        const full = localBounds(host);
+        element.WL = anchor - content.x;
+        element.WR = content.x + content.w - anchor;
+        if (full.x !== content.x || full.w !== content.w)
+          spaced.push([host.node, c, anchor - full.x, full.x + full.w - anchor]);
+        return element;
+      }));
+      const space = (context) => {
+        for (const [node, c, left, right] of spaced) {
+          padSide(context, c, node, "L", left);
+          padSide(context, c, node, "R", right);
+        }
+      };
+      return layoutHorizontal(elements, limit, {
+        solver,
+        hooks: spaced.length ? [{ start: 0, end: 0, hook: space }, ...hooks] : hooks,
+        fillMinRatio,
+        rowOf
+      });
+    }
+  };
+}
+function prepareHorizontal(window, lines, views, context, attachments, painterOn) {
+  window.painterOn = painterOn;
+  window.source = null;
+  try {
+    for (const view of lines)
+      for (const column of view.columns)
+        for (const host of column)
+          host.painter.prepareHorizontal?.(host, view, context);
+    for (const { attachment, painter } of attachments) {
+      window.source = attachment;
+      painter.prepareHorizontal(views, context);
+    }
+  } finally {
+    window.source = void 0;
+  }
+}
+function padSide(context, column, node, side, extent) {
+  context.reserve(column, node, side, extent, extent + context.edge(column, side, node, "breath"));
+}
+function reserveTree(context, line, column, root, side, extent) {
+  for (const track of line.trackRuns.keys()) {
+    if (track.within(root))
+      context.reserve(column, track, side, extent);
+  }
+}
+function spanBudget({ mode, distance: distance2 }, need, from, to) {
+  const weights = new Float64Array(to - from);
+  let free = false;
+  for (let c = from; c < to && !free; c++)
+    free = mode(c) === "free";
+  let total = 0, first = -1;
+  for (let c = from; c < to; c++) {
+    const d = distance2(c, true), state = mode(c);
+    if (state === "locked" || free && state === "snug")
+      need -= d;
+    else {
+      if (first < 0)
+        first = c;
+      total += weights[c - from] = d;
+    }
+  }
+  return { need, weights, total, first };
+}
+function widenSpan(context, from, to, hard, natural = hard) {
+  const { need, weights, total, first } = spanBudget(context, natural, from, to);
+  if (need <= 0 || first < 0)
+    return;
+  const ratio = Math.max(0, need - natural + hard) / need;
+  if (total <= 0)
+    return context.widen(first, need * ratio, need);
+  for (let c = from; c < to; c++) {
+    const share = need * weights[c - from] / total;
+    if (share > 0)
+      context.widen(c, share * ratio, share);
+  }
+}
+function reserveSpan(line, from, to, { left = 0, right = 0, width = 0 }) {
+  if (left <= 0 && right <= 0 && width <= 0)
+    return;
+  line.registerHorizontalLayoutHook([from, to], (context) => {
+    const { start, end } = context;
+    const reach = start === end ? Math.max(right, width - left) : right;
+    if (left > 0) {
+      padSide(context, start, from, "L", left);
+      context.ink(start, from, "L", left);
+    }
+    if (reach > 0) {
+      padSide(context, end, to, "R", reach);
+      context.ink(end, to, "R", reach);
+    }
+    if (start < end)
+      widenSpan(context, start, end, width - left - right);
+  });
+}
+function alignHorizontalBars(views, regions, contentWidth) {
+  const states = views.map(({ columns }, i) => {
+    const { extra, groupOf } = regions[i];
+    if (extra < 0 || !columns.length)
+      return;
+    const bars = [];
+    let hasMusic = false;
+    for (let c = 0; c < columns.length; c++) {
+      if (columns[c].some((host) => host.node.mergeKey === MERGE_KEY_ANCHOR)) {
+        if (hasMusic) {
+          bars.push(c);
+          hasMusic = false;
+        }
+      } else if (columns[c].some((n) => !n.node.T.isZero()))
+        hasMusic = true;
+    }
+    if (!hasMusic)
+      bars.pop();
+    if (!bars.length)
+      return;
+    const groupAt = (c) => groupOf ? groupOf[c] : c;
+    const totalGaps = groupAt(columns.length - 1);
+    const ends = [...bars.map(groupAt), totalGaps];
+    let prevX = 0, prevG = 0;
+    const gaps = ends.map((g) => (g -= prevG, prevG += g, g));
+    const minW = ends.map((_, m) => {
+      const x = m < bars.length ? columns[bars[m]][0].box.x + columns[bars[m]][0].box.anchor : contentWidth;
+      const w = x - prevX;
+      prevX = x;
+      return totalGaps > 0 ? w - extra * (gaps[m] / totalGaps) : w;
+    });
+    return { columns, extra, groupAt, totalGaps, ends, gaps, minW };
+  });
+  const divides = (a, b) => a % b === 0 || b % a === 0;
+  const gcd3 = (a, b) => b ? gcd3(b, a % b) : a;
+  const buildGrid = (lo, hi) => {
+    const group = states.slice(lo, hi + 1);
+    const L = group.reduce((acc, n) => acc / gcd3(acc, n.minW.length) * n.minW.length, 1);
+    const grid = new Array(L).fill(0);
+    for (const n of [...group].sort((a, b) => b.minW.length - a.minW.length)) {
+      const step = L / n.minW.length;
+      for (let m = 0; m < n.minW.length; m++) {
+        const w = n.minW[m];
+        let sum = 0;
+        for (let j = 0; j < step; j++)
+          sum += grid[m * step + j];
+        if (w > sum)
+          for (let j = 0; j < step; j++)
+            grid[m * step + j] += (w - sum) / step;
+      }
+    }
+    const open = grid.map((_, g) => Number(group.every((n) => n.gaps[Math.floor(g * n.minW.length / L)] > 0)));
+    const free = open.slice();
+    let rem = contentWidth;
+    for (let g = 0; g < L; g++)
+      if (!free[g])
+        rem -= grid[g];
+    for (let step = 0; step < L; step++) {
+      const freeSum = free.reduce((a, b) => a + b, 0);
+      if (!freeSum || rem <= 0)
+        break;
+      const avg = rem / freeSum;
+      let above = false;
+      for (let g = 0; g < L; g++)
+        if (free[g] && grid[g] > avg) {
+          rem -= grid[g];
+          free[g] = 0;
+          above = true;
+        }
+      if (!above) {
+        for (let g = 0; g < L; g++)
+          if (free[g])
+            grid[g] = avg;
+        break;
+      }
+    }
+    return { L, grid, open };
+  };
+  const grids = /* @__PURE__ */ new Map();
+  const targetOf = (s, lo, hi) => {
+    const key = lo * states.length + hi;
+    let cell = grids.get(key);
+    if (!cell)
+      grids.set(key, cell = buildGrid(lo, hi));
+    const { L, grid, open } = cell, r = L / s.minW.length;
+    const target = s.minW.map((w, m) => {
+      if (!s.gaps[m])
+        return w;
+      let sum = 0;
+      for (let j = 0; j < r; j++)
+        sum += grid[m * r + j];
+      return sum;
+    });
+    return { r, open, target };
+  };
+  let prev;
+  for (let l = 0; l < states.length; l++) {
+    const s = states[l];
+    if (!s || s.extra <= 0 || !s.totalGaps)
+      continue;
+    const M = s.minW.length;
+    const last = prev?.l === l - 1 && prev.s.minW.length === M && prev.end >= l ? prev : void 0;
+    let start = last?.start ?? l, end = last?.end ?? l, maxM = M;
+    if (!last) {
+      const joins = (n) => !!n && divides(n.minW.length, M) && divides(n.minW.length, maxM);
+      while (states[start].extra > 0 && joins(states[start - 1]))
+        maxM = Math.max(maxM, states[--start].minW.length);
+      while (states[end].extra > 0 && joins(states[end + 1]))
+        maxM = Math.max(maxM, states[++end].minW.length);
+    }
+    prev = { l, s, start, end };
+    if (start === end)
+      continue;
+    let { r, open, target } = targetOf(s, start, end);
+    if (target.reduce((a, b) => a + b, 0) > contentWidth + 1e-6) {
+      const same = (n) => n?.minW.length === M && n.minW.every((w, m) => Math.abs(w - s.minW[m]) <= 1e-6 && !n.gaps[m] === !s.gaps[m]);
+      let [lo, hi] = last?.win && last.win[1] >= l && last.s.minW.every((w, m) => w === s.minW[m] && last.s.gaps[m] === s.gaps[m]) ? last.win : [l, l];
+      while (lo > start && same(states[lo - 1]))
+        lo--;
+      while (hi < end && same(states[hi + 1]))
+        hi++;
+      prev.win = [lo, hi];
+      ({ r, open, target } = targetOf(s, Math.max(start, lo - 1), Math.min(end, hi + 1)));
+    }
+    const settle = (free) => {
+      for (; ; ) {
+        let rem = contentWidth, remTarget = 0, freeSum = 0;
+        for (let m = 0; m < M; m++) {
+          if (free[m]) {
+            remTarget += target[m];
+            freeSum++;
+          } else
+            rem -= target[m];
+        }
+        if (Math.abs(rem - remTarget) <= 1e-6)
+          return true;
+        if (!freeSum)
+          return false;
+        const shift2 = (rem - remTarget) / freeSum;
+        let floored = false;
+        for (let m = 0; m < M; m++)
+          if (free[m] && target[m] + shift2 < s.minW[m]) {
+            target[m] = s.minW[m];
+            free[m] = 0;
+            floored = true;
+          }
+        if (!floored) {
+          for (let m = 0; m < M; m++)
+            if (free[m])
+              target[m] += shift2;
+          return true;
+        }
+      }
+    };
+    if (!settle(s.gaps.map((g, m) => Number(g > 0 && open.slice(m * r, (m + 1) * r).some(Boolean)))))
+      settle(s.gaps.map((g) => Number(g > 0)));
+    const shift = new Float64Array(s.totalGaps + 1);
+    for (let m = 0, k = 0; m < M; m++) {
+      const delta = s.gaps[m] > 0 ? (target[m] - s.minW[m]) / s.gaps[m] - s.extra / s.totalGaps : 0;
+      for (; k < s.ends[m]; k++)
+        shift[k + 1] = shift[k] + delta;
+    }
+    for (let c = 0; c < s.columns.length; c++) {
+      const dx = shift[s.groupAt(c)];
+      if (dx)
+        for (const host of s.columns[c])
+          host.box.x += dx;
+    }
+  }
+}
 
 // node_modules/jpfun/dist/functions/box/index.js
-var BoxFunction = class extends ASTFunctionNode {
+var anchored = (extent) => extent === -Infinity ? 0 : extent;
+function contain({ start, end, mode, distance: distance2, widen }, extent, left, right) {
+  for (const side of ["L", "R"]) {
+    const step = side === "L" ? 1 : -1, last = side === "L" ? end : start;
+    let d = side === "L" ? left : right, free = -1;
+    for (let c = side === "L" ? start : end; ; c += step) {
+      const over = extent(c, side) - d;
+      if (over > 0 && free >= 0) {
+        widen(free, 0, distance2(free, true) + over);
+        d += over;
+      }
+      if (c === last)
+        break;
+      const seg = side === "L" ? c : c - 1;
+      d += distance2(seg, true);
+      if (mode(seg) === "free")
+        free = seg;
+    }
+  }
+}
+var BoxNode = class extends ASTFunctionNode {
   static def = {
     name: ["box"],
     description: "\u7ED9\u76EE\u6807\u7ED3\u6784\u6216\u5BF9\u8C61\u52A0\u5916\u6846",
     details: `~~~jpfun
 @box({1 2 3}, padding=0.2em, stroke=0.08em)
 ~~~`,
-    allowExtraArgs: false,
     args: [
       {
         type: "content",
@@ -6259,28 +5931,19 @@ var BoxFunction = class extends ASTFunctionNode {
         name: "padding",
         description: "\u5185\u5BB9\u5230\u6846\u7EBF\u7684\u5185\u8FB9\u8DDD\uFF0C\u8D1F\u503C\u5411\u5185\u6536\u7F29",
         type: "length",
-        default: {
-          value: 0,
-          unit: "em"
-        }
+        default: { px: 0, em: 0 }
       },
       {
         name: "stroke",
         description: "\u6846\u7EBF\u5BBD\u5EA6",
         type: "length",
-        default: {
-          value: 1,
-          unit: "px"
-        }
+        default: { px: 1, em: 0 }
       },
       {
         name: "width",
         description: "\u7EA6\u675F\u5185\u90E8\u6392\u7248\u7684\u5BBD\u5EA6\uFF0C\u975E\u6B63\u503C\u8868\u793A\u968F\u5185\u5BB9\u81EA\u52A8\u786E\u5B9A",
         type: "length",
-        default: {
-          value: -1,
-          unit: "px"
-        }
+        default: { px: -1, em: 0 }
       }
     ]
   };
@@ -6300,7 +5963,7 @@ var BoxFunction = class extends ASTFunctionNode {
       nodes: [],
       attachments: [],
       onTemporal(node) {
-        if (isVisualTemporalNode(node))
+        if (node.visual)
           group.nodes.push(node);
       },
       onAttachment(attachment) {
@@ -6310,27 +5973,10 @@ var BoxFunction = class extends ASTFunctionNode {
     ctx.beginLoweringGroup(this, group);
     return [];
   }
-  /** 退出时把注册入口接到首成员；嵌套框按退出顺序由内向外组合 */
-  loweringExit(ctx) {
+  /** 嵌套框按退出顺序由内向外注册；track 是框写在哪条轨上，框里的分支都在它的子树里 */
+  loweringExit(ctx, track) {
     const content = ctx.endLoweringGroup(this);
-    const attachment = new BoxLayoutAttachment(content, this);
-    ctx.addAttachment(attachment);
-    const first = content.nodes[0];
-    if (first) {
-      if (attachment.reservedHost) {
-        const prepareLayout = first.prepareLayout;
-        first.prepareLayout = (context) => {
-          prepareLayout.call(first, context);
-          const space = { order: Infinity, height: Math.max(0, this.padding + this.stroke / 2) };
-          first.decorations.push({ above: space, below: space });
-        };
-      }
-      const prepare = first.prepareHorizontal;
-      first.prepareHorizontal = (line) => {
-        prepare?.call(first, line);
-        attachment.registerHorizontal(line);
-      };
-    }
+    ctx.addAttachment(new BoxLayoutAttachment(content, this, track));
     return [];
   }
   constructor(sourceSpan, args, ctx, parent = null) {
@@ -6346,83 +5992,200 @@ var BoxFunction = class extends ASTFunctionNode {
     return `@box(${this.target.toString(source)}, padding=${this.padding}px, stroke=${this.stroke}px, width=${this.width}px)`;
   }
 };
-var BoxNode = BoxFunction;
 var BoxLayoutAttachment = class _BoxLayoutAttachment {
   content;
   owner;
+  track;
   kind = "box";
   layer = "background";
-  reservedHost;
-  fixedStart = null;
-  wallOffset = 0;
   get sourceSpan() {
     return this.owner.sourceSpan;
   }
-  constructor(content, owner) {
+  /** 成员即端点，决定框属于哪个排版域 */
+  get endPoints() {
+    return this.content.nodes;
+  }
+  /** 框包住成员与作用域内的关系，在它们全部测完之后测量 */
+  reads() {
+    return contentReads(this.content);
+  }
+  constructor(content, owner, track) {
     this.content = content;
     this.owner = owner;
-    const [host] = content.nodes;
-    if (content.nodes.length === 1 && content.attachments.every((attachment) => attachment instanceof _BoxLayoutAttachment && attachment.reservedHost === host)) {
-      this.reservedHost = host;
-    }
+    this.track = track;
   }
-  /** 只在完整包含成员的视图注册；留白和定宽共用同一个由内向外执行的 hook */
-  registerHorizontal(line) {
-    const members = this.content.nodes;
-    let first = members[0];
-    if (!first)
+  layout(context) {
+    return context.scratch(this, () => ({ scope: new Set(this.content.attachments), reach: new Map(this.content.nodes.map((node) => [node, void 0])), wallOffset: 0 }));
+  }
+  /**
+   * 框要包住的是成员的内容与作用域内报给成员的墨迹（含先预留的嵌套框），在复合体收走成员之前就已确定，记下供横排时留边。
+   * 主体占列时，左右沿由横排一次定下、上下沿由纵向测量时的占用推开外部，不在这里提前留白（否则会推开框内后测的歌词、房子等附件）；
+   * 复合体自己排列、不占列的单主体成员没有横排，这里按已知内容定下四边并报出自身墨迹，复合体排成员与外层框因此看得见它。
+   * 内容没有墨迹时与绘制一样没有框
+   */
+  reserve(host, context, inColumn) {
+    const { box } = host;
+    const state = this.layout(context);
+    const bounds = getEnclosingBounds(host, state.scope);
+    if (!bounds)
       return;
-    if (members.some((member) => member.layoutLine !== first.layoutLine)) {
-      throw new ErrorDiagnostic("E_BOX_CROSS_LINE", "@box \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8D8A\u8C31\u9762\u884C", this.owner.sourceSpan);
+    const anchor = box.x + box.anchor, axis = box.y + box.visualAxis;
+    const left = anchor - bounds.x, right = bounds.x + bounds.w - anchor;
+    state.reach.set(host.node, { left, right });
+    if (inColumn || this.content.nodes.length !== 1)
+      return;
+    const { width, padding, stroke } = this.owner;
+    const inset = padding + stroke / 2;
+    const top = axis - bounds.y, bottom = bounds.y + bounds.h - axis;
+    const vertical = Math.max(0, inset);
+    let extra = 0;
+    if (width > 0) {
+      this.checkWidth(left + right);
+      extra = (width - left - right) / 2;
+      state.fixedStart = host;
+      state.wallOffset = -(left + extra);
     }
+    reserveHost(host, { left: left + extra + inset, right: right + extra + inset, top: top + vertical, bottom: bottom + vertical });
+    return { x: box.anchor - left - extra - inset, y: box.visualAxis - top - inset, w: left + right + 2 * (extra + inset), h: top + bottom + 2 * inset };
+  }
+  crossLine() {
+    throw new ErrorDiagnostic("E_BOX_CROSS_LINE", "@box \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8D8A\u8C31\u9762\u884C", this.owner.sourceSpan);
+  }
+  /**
+   * 框只画在一个谱面行上，内容跨行时报错；作用域内的关系在另一行画出内容时，在测量那一行时报错
+   * 在首成员占列的行里注册一个由内向外执行的 hook：框边按作用域内容伸到的地方（预留时记下的成员内容，与 hook 记下的作用域里附件的墨迹，
+   * 如歌词、括线端头、内层框）留出内边距与定宽，框外的邻居与为别人让出的占用都不算。内容记在它真实的锚点上：
+   * - 自适应的框只包住内容、不改变框内的间距：各列按到首列的距离（distance，自然距离）投影到首末锚点留出框线，框内的段撑开时投影因此容得下；
+   *   框线随内容伸缩，墨迹因此逐列记在内容伸得最远的元素上，包住它的框在任何间距下都能按锚点距离重新投影；
+   * - 定宽的框决定框内的间距：框线贴着首末刚性组（随首末列整体移动的列）的内容，其余各列越出框线的部分加到最近的自由段上（contain），
+   *   首末锚点之间恰好留出其余的宽度。至少容下首末刚性组的内容与其间的刚性距离，否则报过窄；比内容窄时与其余间距一起压缩，
+   *   越出框线的内容由首末列让出，框外的邻居照样让开；没有自由段时框线在两侧均分余量
+   */
+  prepareHorizontal(lines, context) {
+    const nodes = this.content.nodes;
+    if (new Set(nodes.filter((node) => node.visual).map(context.lineOf)).size > 1)
+      this.crossLine();
+    const line = nodes.length ? lines[context.lineOf(nodes[0])] : void 0;
+    const members = line ? nodes.filter((node) => line.columnOf(node) >= 0) : [];
+    if (!line || !members.length)
+      return;
+    if (members.every((node) => {
+      const { w, h } = getLayoutBounds(context.hostOf(node), true);
+      return !(w > 0 || h > 0);
+    }) && this.content.attachments.every((attachment) => {
+      const painter = line.painterOf(attachment);
+      return !painter || painter instanceof _BoxLayoutAttachment;
+    }))
+      return;
+    let [first] = members;
     let last = first;
     for (const member of members) {
       const index = line.columnOf(member);
-      if (index < 0)
-        return;
       if (index < line.columnOf(first))
         first = member;
       if (index > line.columnOf(last))
         last = member;
     }
     const { width, padding, stroke } = this.owner;
-    line.registerHorizontalLayoutHook(first, last, ({ columns, rows, start, end, X, fixed, options }) => {
-      const edge = (index) => columns[index].filter((element) => members.some((member) => member.box === element.box));
-      const left = edge(start);
-      const right = edge(end);
-      if (width > 0) {
-        const leftInset = Math.max(...left.map((element) => element.WL));
-        const rightInset = Math.max(...right.map((element) => element.WR));
-        if (width < leftInset + rightInset - 1e-6) {
-          throw new ErrorDiagnostic("E_BOX_WIDTH_TOO_SMALL", "@box \u7684\u5BBD\u5EA6\u5C0F\u4E8E\u9996\u672B\u5143\u7D20\u7684\u56FA\u6709\u5BBD\u5EA6", this.owner.sourceSpan);
-        }
-        if (fixed[start - 1] || fixed[end]) {
-          throw new ErrorDiagnostic("E_BOX_CONSTRAINT_CROSSING", "\u5B9A\u5BBD @box \u53EF\u4EE5\u5D4C\u5957\uFF0C\u4F46\u4E0D\u80FD\u90E8\u5206\u4EA4\u53C9", this.owner.sourceSpan);
-        }
-        const regionX = X.subarray(start, end + 1);
-        if (start === end) {
-          const extra = (width - leftInset - rightInset) / 2;
-          for (const element of left)
-            element.WL += extra;
-          for (const element of right)
-            element.WR += extra;
-          regionX[0] = leftInset + extra;
-        } else {
-          layoutHorizontalRegion(columns.slice(start, end + 1), rows, regionX, fixed.subarray(start, end), width, options, 0);
-          const actualWidth = regionX[regionX.length - 1] - regionX[0] + leftInset + rightInset;
-          if (Math.abs(actualWidth - width) > 1e-6) {
-            throw new ErrorDiagnostic("E_BOX_CONSTRAINT_CONFLICT", "\u591A\u4E2A @box \u4E3A\u76F8\u540C\u5185\u5BB9\u6307\u5B9A\u4E86\u4E0D\u540C\u5BBD\u5EA6", this.owner.sourceSpan);
+    const across = members.some((member) => member.track !== this.track);
+    const state = this.layout(context);
+    const inset = padding + stroke / 2;
+    line.registerHorizontalLayoutHook([first, last], (input) => {
+      const { start, end, edge, mode, distance: distance2, gap, lock, reserve, ink, inkOf } = input;
+      let origin;
+      const extent = (c, side) => {
+        let reach = -Infinity;
+        origin = void 0;
+        for (const { node } of line.columns[c]) {
+          const own = state.reach.get(node);
+          const at = Math.max((side === "L" ? own?.left : own?.right) ?? -Infinity, inkOf(c, node, side, state.scope));
+          if (at > reach) {
+            reach = at;
+            origin = node;
           }
         }
-        this.fixedStart = first;
-        this.wallOffset = -regionX[0];
+        return reach;
+      };
+      const wall = (side) => {
+        const step = side === "L" ? 1 : -1;
+        let c = side === "L" ? start : end, d = 0, reach = anchored(extent(c, side));
+        for (let seg = side === "L" ? c : c - 1; seg >= start && seg < end && mode(seg) !== "free"; seg += step) {
+          d += distance2(seg);
+          c += step;
+          reach = Math.max(reach, extent(c, side) - d);
+        }
+        return reach;
+      };
+      let left, right, extra = 0, overL = -Infinity, overR = -Infinity;
+      if (width > 0) {
+        let rigid = 0, free = false;
+        for (let c = start; c < end; c++) {
+          const state2 = mode(c);
+          rigid += state2 === "free" ? gap(c + 1) : distance2(c);
+          free ||= state2 === "free";
+        }
+        left = wall("L");
+        right = wall("R");
+        this.checkWidth(left + right + rigid);
+        if (mode(start - 1) === "locked" || mode(end) === "locked") {
+          throw new ErrorDiagnostic("E_BOX_CONSTRAINT_CROSSING", "\u5B9A\u5BBD @box \u53EF\u4EE5\u5D4C\u5957\uFF0C\u4F46\u4E0D\u80FD\u90E8\u5206\u4EA4\u53C9", this.owner.sourceSpan);
+        }
+        if (!free)
+          extra = (width - left - right - rigid) / 2;
+        else {
+          contain(input, extent, left, right);
+          const outer = Math.max(0, edge(start, "L")) + Math.max(0, edge(end, "R"));
+          const X = lock(width - left - right + outer, 0), span = X[end - start];
+          for (let c = start; c <= end; c++) {
+            overL = Math.max(overL, extent(c, "L") - X[c - start]);
+            overR = Math.max(overR, extent(c, "R") - (span - X[c - start]));
+          }
+        }
+        state.fixedStart = context.hostOf(first);
+        state.wallOffset = -(left + extra);
+      } else {
+        left = right = -Infinity;
+        for (let c = start, d = 0; ; c++) {
+          const l = extent(c, "L");
+          if (origin)
+            ink(c, origin, "L", l + inset);
+          const r = extent(c, "R");
+          if (origin)
+            ink(c, origin, "R", r + inset);
+          left = Math.max(left, l - d);
+          right = Math.max(right, r + d);
+          if (c === end) {
+            right -= d;
+            break;
+          }
+          d += distance2(c, true);
+        }
+        left = anchored(left);
+        right = anchored(right);
       }
-      const inset = padding + stroke / 2;
-      for (const element of left)
-        element.WL += inset;
-      for (const element of right)
-        element.WR += inset;
-    });
+      const edgeL = left + extra + inset, edgeR = right + extra + inset;
+      const frame = (c, side, at, over) => {
+        for (const { node } of line.columns[c])
+          if (state.reach.has(node)) {
+            padSide(input, c, node, side, at);
+            reserve(c, node, side, over);
+            if (width > 0)
+              ink(c, node, side, at);
+          }
+        if (across)
+          reserveTree(input, line, c, this.track, side, Math.max(at, over));
+      };
+      frame(start, "L", edgeL, overL);
+      frame(end, "R", edgeR, overR);
+    }, width > 0);
+  }
+  /** 定宽至少要容下首末刚性组的内容与其间的刚性距离 */
+  checkWidth(minWidth) {
+    const { width } = this.owner;
+    if (width < minWidth - 1e-6) {
+      const fmt = (v) => Number(v.toPrecision(12));
+      throw new ErrorDiagnostic("E_BOX_WIDTH_TOO_SMALL", "@box \u7684\u5185\u5BB9\u4E0E\u5176\u95F4\u7684\u521A\u6027\u95F4\u8DDD\u81F3\u5C11\u9700\u8981 {required}px \u5BBD\u5EA6\uFF0C\u4F46\u6307\u5B9A\u5BBD\u5EA6\u53EA\u6709 {width}px", this.owner.sourceSpan, { required: fmt(minWidth), width: fmt(width) });
+    }
   }
   /**
    * box 必须等所有成员获得最终 x 和 y 后再求边界
@@ -6430,17 +6193,20 @@ var BoxLayoutAttachment = class _BoxLayoutAttachment {
    */
   createGeometry(context) {
     const { padding, stroke } = this.owner;
-    const rect = context.getContentBounds(this.content);
-    if (!rect) {
+    const rect = getContentBounds(context, this.content);
+    if (!rect)
       return { regions: [], paint() {
       } };
-    }
+    const state = this.layout(context);
+    if ((state.line ??= context.line) !== context.line)
+      this.crossLine();
     const inset = padding + stroke / 2;
-    const fixedX = this.fixedStart ? this.fixedStart.box.x + this.fixedStart.box.anchor + this.wallOffset : rect.x;
+    const { fixedStart, wallOffset } = state;
+    const fixedX = fixedStart ? fixedStart.box.x + fixedStart.box.anchor + wallOffset : rect.x;
     const region = {
       x: fixedX - inset,
       y: rect.y - inset,
-      w: (this.fixedStart ? this.owner.width : rect.w) + inset * 2,
+      w: (fixedStart ? this.owner.width : rect.w) + inset * 2,
       h: rect.h + inset * 2
     };
     if (region.w < stroke || region.h < stroke) {
@@ -6448,7 +6214,6 @@ var BoxLayoutAttachment = class _BoxLayoutAttachment {
     }
     return {
       regions: [region],
-      occupancy: this.reservedHost ? [] : this.occupancy(context, region),
       paint(painter) {
         const strokeInset = stroke / 2;
         painter.drawRect(region.x + strokeInset, region.y + strokeInset, Math.max(0, region.w - stroke), Math.max(0, region.h - stroke), {
@@ -6458,44 +6223,10 @@ var BoxLayoutAttachment = class _BoxLayoutAttachment {
       }
     };
   }
-  occupancy(context, region) {
-    const owners = /* @__PURE__ */ new Set();
-    let line;
-    const include = (index2, track) => {
-      if (line !== void 0 && line !== index2) {
-        throw new ErrorDiagnostic("E_BOX_CROSS_LINE", "@box \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8D8A\u8C31\u9762\u884C", this.owner.sourceSpan);
-      }
-      line = index2;
-      owners.add(track);
-    };
-    for (const node of this.content.nodes)
-      include(node.layoutLine, node.track);
-    for (const attachment of this.content.attachments) {
-      if (!isLayoutAttachment(attachment))
-        continue;
-      const occupancy = context.getAttachmentOccupancy(attachment);
-      if (!occupancy)
-        continue;
-      for (const point of attachment.endPoints ?? [])
-        include(point.layoutLine, point.track);
-      for (const part of occupancy) {
-        if (part.line !== void 0)
-          include(part.line, part.track);
-      }
-    }
-    if (line === void 0)
-      return [];
-    const index = line;
-    const sorted = [...owners].sort((left, right) => context.getVisualAxis(index, left) - context.getVisualAxis(index, right));
-    return [
-      { ...region, h: 0, line: index, track: sorted[0] },
-      { ...region, y: region.y + region.h, h: 0, line: index, track: sorted.at(-1) }
-    ];
-  }
 };
 
 // node_modules/jpfun/dist/functions/dash/index.js
-var DashFunction = class extends ASTFunctionNode {
+var DashNode = class extends ASTFunctionNode {
   static def = {
     name: ["dash", "-"],
     description: "\u589E\u65F6\u7EBF",
@@ -6503,7 +6234,6 @@ var DashFunction = class extends ASTFunctionNode {
 1 @dash()
 ~~~
 \u65E0\u53C2\u6570\u3002\u6DFB\u52A0\u4E00\u6839\u589E\u65F6\u7EBF\uFF0C\u6269\u5C55\u524D\u65B9\u97F3\u7B26\u6216\u4F11\u6B62\u7B26\u7684\u5B8C\u6574\u65F6\u503C\uFF1B\u4E5F\u53EF\u7B80\u5199\u4E3A \`1 -\`\u3002\u6BCF\u6839\u7EBF\u7684\u57FA\u7840\u65F6\u503C\u4E3A\u4E00\u4E2A\u56DB\u5206\u97F3\u7B26\uFF0C\u53EF\u7528\u51CF\u65F6\u7EBF\u6216\u9644\u70B9\u8C03\u6574\u3002\u88C5\u9970\u97F3\u8986\u76D6\u5EF6\u957F\u540E\u7684\u5B8C\u6574\u97F3\u7B26\uFF0C\u4F8B\u5982 \`1 ^ $tr -\` \u5728\u4E24\u62CD\u5185\u6301\u7EED\u98A4\u97F3\u3002`,
-    allowExtraArgs: false,
     args: []
   };
   static deSugarAtom(source, start, _end) {
@@ -6519,10 +6249,21 @@ var DashFunction = class extends ASTFunctionNode {
     };
     return { next: start + 1, node };
   }
+  /** 基准字号，排版时按所在轨道缩放 */
   size;
+  /**
+   * 与数字音符相同的测量字体，盒宽由此决定
+   *
+   * 只冻结字体与字重，不在构造时拼好 TextStyle：那样会连同缩小前的字号一起冻结，
+   * 倚音中的增时线就会比旁边缩小后的倚音数字更宽。NoteNode 同样在布局时才组装样式
+   */
+  font;
+  weight;
   constructor(span, _args, ctx, parent = null) {
     super(span, parent);
     this.size = ctx.variables.fontsize;
+    this.font = ctx.variables.numberfont;
+    this.weight = ctx.variables.numberweight;
   }
   loweringEnter() {
     return [new DashTemporalNode(this)];
@@ -6534,64 +6275,58 @@ var DashFunction = class extends ASTFunctionNode {
     return "-";
   }
 };
-var DashNode = DashFunction;
 var DashTemporalNode = class extends TemporalNodeBase {
-  lineWidth = 0;
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
     this.T.set(1);
-    this.mergeKey = DEFAULT_KEY;
-    this.initLayoutBox();
+    this.mergeKey = MERGE_KEY_DEFAULT;
   }
-  /** 固化记谱位置的速度，控制流直接跳到增时线时也能恢复正确状态 */
-  onTimeState(state) {
-    this.playbackState = { bpm: state.bpm };
-  }
-  prepareLayout() {
-    const size = this.ast.size;
-    this.lineWidth = size * 0.42;
-    this.box.w = this.lineWidth;
-    this.box.h = size;
-    this.box.anchor = this.lineWidth / 2;
-    this.box.visualAxis = size * 0.5;
-  }
-  finalizeLayout() {
-    this.ports["lyric"] = { x: this.box.anchor, y: this.box.h };
+  prepareLayout({ box, ports }, context) {
+    const { font, weight } = this.ast;
+    const size = sizeOf(this);
+    box.w = context.textMeasurer.measureText("0", {
+      fontSize: size,
+      fontFamily: font,
+      fontWeight: weight
+    }).w;
+    box.h = size;
+    box.anchor = box.w / 2;
+    box.visualAxis = size * 0.5;
+    ports["lyric"] = { x: box.anchor, y: box.h };
   }
   /**
    * 在结构阶段延长前方同轨、时间相接的一组区间
    * 有声与无声目标都保留原对象，后续声音变换才能使用延长后的完整时值
    */
   emitPlayback(emitter) {
-    const start = emitter.start.clone();
-    const track = emitter.track;
-    const sourceSpan = this.ast.sourceSpan;
-    emitter.defer((context) => {
-      let rootOrigin;
-      let extended = false;
-      for (let index = context.spans.length - 1; index >= 0; index--) {
-        const span = context.spans[index];
-        if (!rootOrigin) {
-          if (span.track !== track)
-            continue;
-          rootOrigin = span.origins[0];
-        } else if (span.origins[0] !== rootOrigin) {
-          break;
-        }
-        if (span.end.equals(start)) {
-          emitter.extend(span);
-          extended = true;
-        }
+    const { spans, start, track } = emitter;
+    let rootOrigin;
+    let extended = false;
+    for (let index = spans.length - 1; index >= 0; index--) {
+      const span = spans[index];
+      if (!rootOrigin) {
+        if (span.track !== track)
+          continue;
+        rootOrigin = span.origins[0];
+      } else if (span.origins[0] !== rootOrigin) {
+        break;
       }
-      if (!extended) {
-        context.diagnostics.push(new WarningDiagnostic("W_PLAYBACK_SUSTAIN_WITHOUT_TARGET", "\u589E\u65F6\u7EBF\u524D\u6CA1\u6709\u53EF\u5EF6\u7EED\u7684\u97F3\u6BB5", sourceSpan));
+      if (span.end.equals(start)) {
+        emitter.extend(span);
+        extended = true;
       }
-    });
+    }
+    if (!extended) {
+      emitter.diagnostics.push(new WarningDiagnostic("W_PLAYBACK_SUSTAIN_WITHOUT_TARGET", "\u589E\u65F6\u7EBF\u524D\u6CA1\u6709\u53EF\u5EF6\u7EED\u7684\u97F3\u6BB5", this.ast.sourceSpan));
+    }
   }
-  paint(painter) {
-    const h = Math.max(1, this.ast.size * 0.1);
-    painter.drawRect(this.box.x, this.box.y + this.box.visualAxis - h / 2, this.lineWidth, h, { fill: "#000" });
+  paint({ box }, painter) {
+    const size = sizeOf(this);
+    const w = size * 0.42;
+    const h = Math.max(1, size * 0.1);
+    painter.drawRect(box.x + box.anchor - w / 2, box.y + box.visualAxis - h / 2, w, h, { fill: "#000" });
   }
 };
 
@@ -6602,7 +6337,7 @@ function durationFactor(count) {
   const denominator = 2 ** count;
   return [2 * denominator - 1, denominator];
 }
-var DotFunction = class _DotFunction extends ASTFunctionNode {
+var DotNode = class _DotNode extends ASTFunctionNode {
   static def = {
     name: [DOT_FUNC_NAME, "."],
     description: "\u9644\u70B9",
@@ -6612,7 +6347,6 @@ var DotFunction = class _DotFunction extends ASTFunctionNode {
 **\u7B80\u5199**\uFF1A\u76EE\u6807\u540E\u52A0 \`.\`\uFF0C\u53EF\u91CD\u590D\u3002\`@dot(1, 2)\` \u7B49\u4EF7\u4E8E \`1..\`\uFF1B\`{1^2}.\` \u7B49\u4EF7\u4E8E \`{1.^2}\`\u3002
 
 \`@dot({1 2/ -}, 2)\` \u5305\u542B\u591A\u4E2A\u65F6\u95F4\u5143\u7D20\uFF0C\u4F1A\u62A5\u9519\uFF1B\u9700\u8981\u5206\u522B\u4E3A\u5404\u5143\u7D20\u6DFB\u52A0\u9644\u70B9\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         type: "content",
@@ -6638,32 +6372,28 @@ var DotFunction = class _DotFunction extends ASTFunctionNode {
       return null;
     const node = {
       kind: "sugar",
-      data: {
-        class: _DotFunction,
-        n: dotCnt
-      },
-      span: { start, end: pos }
+      data: dotCnt,
+      span: { start, end: pos },
+      relation: _DotNode.deSugarRelation
     };
     return { next: pos, node };
   }
   static deSugarRelation(ctx, nodes, at) {
     const n = nodes[at++];
-    if (n.data?.class !== _DotFunction)
-      return null;
     const prevIndex = ctx.findLastOperandIndex();
     if (prevIndex < 0)
       return at;
     const prev = ctx.nodes[prevIndex];
-    if (prev instanceof _DotFunction) {
-      prev.n += n.data.n;
+    if (prev instanceof _DotNode) {
+      prev.n += n.data;
       prev.sourceSpan.end = Math.max(prev.sourceSpan.end, n.span.end);
       return at;
     }
     const argMap = /* @__PURE__ */ new Map();
     argMap.set(0, prev);
-    argMap.set("n", n.data.n);
+    argMap.set("n", n.data);
     const spanPrev = prev.sourceSpan;
-    ctx.nodes[prevIndex] = new _DotFunction({
+    ctx.nodes[prevIndex] = new _DotNode({
       start: Math.min(spanPrev.start, n.span.start),
       end: Math.max(spanPrev.end, n.span.end)
     }, argMap, ctx, null);
@@ -6677,8 +6407,9 @@ var DotFunction = class _DotFunction extends ASTFunctionNode {
     const count = Math.max(0, Math.floor(Number(value) || 0));
     if (count === 0)
       return null;
-    const radius = host.ast.size * 0.075;
-    const gap = host.ast.size * 0.12;
+    const size = sizeOf(host.node);
+    const radius = size * 0.075;
+    const gap = size * 0.12;
     const anchor = host.ports["dot"] ?? {
       x: host.box.w,
       y: host.box.visualAxis
@@ -6719,7 +6450,7 @@ var DotFunction = class _DotFunction extends ASTFunctionNode {
   loweringExit(ctx) {
     const group = ctx.endLoweringGroup(this);
     if (group.temporalCount !== 1) {
-      throw new ErrorDiagnostic("E_DOT_INVALID_CONTENT", "\u51FD\u6570 @dot \u53EA\u80FD\u63A5\u6536 1\u4E2A\u5143\u7D20\uFF0C\u4F46\u627E\u5230\u4E86 {count} \u4E2A", this.sourceSpan, { count: group.temporalCount });
+      throw new ErrorDiagnostic("E_DOT_INVALID_CONTENT", "@dot \u53EA\u80FD\u63A5\u6536 1 \u4E2A\u5143\u7D20\uFF0C\u4F46\u627E\u5230\u4E86 {count} \u4E2A", this.sourceSpan, { count: group.temporalCount });
     }
     return [];
   }
@@ -6742,23 +6473,368 @@ var DotFunction = class _DotFunction extends ASTFunctionNode {
     return `@dot(${this.content.toString(source)}, ${this.n})`;
   }
 };
-var DotNode = DotFunction;
 
-// node_modules/jpfun/dist/functions/dyn/index.js
-function findRecordBoundary(records, time, after = false) {
+// node_modules/jpfun/dist/layout/range.js
+var EMPTY = Object.freeze({ start: 0, end: -1 });
+function liftInto(root) {
+  const tracks = /* @__PURE__ */ new Set();
+  const collect = (track) => {
+    tracks.add(track);
+    for (const group of track.groups) {
+      for (const member of group.members)
+        collect(member);
+    }
+  };
+  collect(root);
+  return (track) => {
+    for (let lane = track; lane; lane = lane.parent) {
+      if (tracks.has(lane))
+        return lane;
+    }
+    return void 0;
+  };
+}
+function columnOf(view, node) {
+  for (let current = node; current; current = current.foldedInto) {
+    const column = view.columnOf(current);
+    if (column >= 0)
+      return column;
+  }
+  return -1;
+}
+function resolveRange(view, lineOf, range2) {
+  if (!range2)
+    return { start: 0, end: view.columns.length - 1 };
+  let [from, to] = range2;
+  let first = lineOf(from), last = lineOf(to);
+  if (first > last) {
+    [from, to] = [to, from];
+    [first, last] = [last, first];
+  }
+  if (view.index < first || view.index > last)
+    return EMPTY;
+  const start = first < view.index ? 0 : columnOf(view, from);
+  const end = last > view.index ? view.columns.length - 1 : columnOf(view, to);
+  if (start < 0 || end < 0)
+    return EMPTY;
+  return { start: Math.min(start, end), end: Math.max(start, end) };
+}
+
+// node_modules/jpfun/dist/playback/timeline.js
+function checkWriteTime(at, span, start) {
+  if (at.compare(0) < 0 || start && at.compare(start) < 0 || !Number.isFinite(at.toNumber())) {
+    throw new ErrorDiagnostic("E_STATE_TIME", "\u5199\u5165\u4F4D\u7F6E\u987B\u4E3A\u975E\u8D1F\u6709\u9650\u503C\u4E14\u4E0D\u65E9\u4E8E\u5F53\u524D\u4F4D\u7F6E", span);
+  }
+  return at;
+}
+var Timeline = class {
+  data = [];
+  get points() {
+    return this.data;
+  }
+  at(time) {
+    if (!this.data.length)
+      return;
+    return this.data[nextIndex(this.data, time) - 1];
+  }
+  set(point2) {
+    const points = this.data;
+    while (points.length && points[points.length - 1].at.compare(point2.at) >= 0)
+      points.pop();
+    points.push({ ...point2, at: point2.at.clone() });
+  }
+  /** 分叉初值只填充子轨第一次写入之前的空白，保留已预写的点 */
+  start(point2) {
+    const first = this.data[0];
+    if (!first || first.at.compare(point2.at) > 0)
+      this.data.unshift({ ...point2, at: point2.at.clone() });
+  }
+};
+function nextIndex(points, time) {
+  const last = points[points.length - 1];
+  if (!last || last.at.compare(time) <= 0)
+    return points.length;
+  return boundaryIndex(points, (point2) => point2.at.compare(time) <= 0);
+}
+function boundaryIndex(points, before) {
   let low = 0;
-  let high = records.length;
+  let high = points.length;
   while (low < high) {
     const middle = low + high >>> 1;
-    const cmp2 = records[middle].host.t.compare(time);
-    if (after ? cmp2 <= 0 : cmp2 < 0)
+    if (before(points[middle]))
       low = middle + 1;
     else
       high = middle;
   }
   return low;
 }
-var DynFunction = class _DynFunction extends ASTFunctionNode {
+function stepAt(points, reached) {
+  return points[boundaryIndex(points, reached) - 1];
+}
+
+// node_modules/jpfun/dist/functions/symbol/symbols/dynamics.js
+var GLYPHS = {
+  m: [
+    { op: "M", x: 1.13, y: 10.3672 },
+    { op: "L", x: 2.9911, y: 5.3125 },
+    { op: "C", cx1: 3.0585, cy1: 5.0607, cx2: 3.0955, cy2: 4.8889, x: 3.0955, y: 4.8089 },
+    { op: "C", cx1: 3.0955, cy1: 4.6248, cx2: 2.9972, cy2: 4.5327, x: 2.7944, y: 4.5327 },
+    { op: "C", cx1: 2.5489, cy1: 4.5327, cx2: 2.217, cy2: 4.7782, x: 1.7994, y: 5.2758 },
+    { op: "C", cx1: 1.3881, cy1: 5.7671, cx2: 0.9766, cy2: 6.4856, x: 0.5774, y: 7.4254 },
+    { op: "L", x: 0, y: 7.4254 },
+    { op: "C", cx1: 0.4976, cy1: 6.3628, cx2: 1.0133, cy2: 5.4783, x: 1.5476, y: 4.7782 },
+    { op: "C", cx1: 2.0882, cy1: 4.0781, cx2: 2.7576, cy2: 3.7279, x: 3.5498, y: 3.7279 },
+    { op: "C", cx1: 4.1518, cy1: 3.7279, cx2: 4.4773, cy2: 4.0534, x: 4.5264, y: 4.7045 },
+    { op: "C", cx1: 5.2818, cy1: 4.0167, cx2: 5.9512, cy2: 3.6728, x: 6.5409, y: 3.6728 },
+    { op: "C", cx1: 7.1796, cy1: 3.6728, cx2: 7.5235, cy2: 4.0167, x: 7.5728, y: 4.7045 },
+    { op: "C", cx1: 7.8797, cy1: 4.3976, cx2: 8.2483, cy2: 4.1518, x: 8.6843, y: 3.9614 },
+    { op: "C", cx1: 9.1205, cy1: 3.7709, cx2: 9.5197, cy2: 3.6728, x: 9.8882, y: 3.6728 },
+    { op: "C", cx1: 10.5393, cy1: 3.6728, cx2: 10.8645, cy2: 3.943, x: 10.8645, y: 4.4834 },
+    { op: "C", cx1: 10.8645, cy1: 4.6001, cx2: 10.8339, cy2: 4.7905, x: 10.7664, y: 5.0607 },
+    { op: "L", x: 9.3846, y: 9.0345 },
+    { op: "C", cx1: 9.3109, cy1: 9.3353, cx2: 9.2616, cy2: 9.4951, x: 9.2309, y: 9.6364 },
+    { op: "C", cx1: 9.2309, cy1: 9.7959, cx2: 9.3169, cy2: 9.9066, x: 9.4827, y: 9.9619 },
+    { op: "C", cx1: 10.011, cy1: 9.8943, cx2: 10.6988, cy2: 9.1512, x: 11.5463, y: 7.7263 },
+    { op: "L", x: 12.0499, y: 7.7263 },
+    { op: "C", cx1: 11.7981, cy1: 8.1502, cx2: 11.5279, cy2: 8.6045, x: 11.227, y: 9.0958 },
+    { op: "C", cx1: 10.9322, cy1: 9.5811, cx2: 10.6006, cy2: 9.9864, x: 10.2381, y: 10.2996 },
+    { op: "C", cx1: 9.8759, cy1: 10.613, cx2: 9.4583, cy2: 10.7725, x: 8.9791, y: 10.7725 },
+    { op: "C", cx1: 8.1499, cy1: 10.7725, cx2: 7.6279, cy2: 10.3919, x: 7.4191, y: 9.6365 },
+    { op: "C", cx1: 7.4437, cy1: 9.397, cx2: 7.5235, cy2: 9.0775, x: 7.6649, y: 8.6783 },
+    { op: "C", cx1: 7.806, cy1: 8.279, cx2: 7.8797, cy2: 8.0395, x: 7.8981, y: 7.9535 },
+    { op: "L", x: 8.9054, y: 5.3619 },
+    { op: "C", cx1: 8.924, cy1: 5.2572, cx2: 8.9791, cy2: 5.0117, x: 8.9791, y: 4.9073 },
+    { op: "C", cx1: 8.9791, cy1: 4.6922, cx2: 8.887, cy2: 4.5818, x: 8.7028, y: 4.5818 },
+    { op: "C", cx1: 8.1992, cy1: 4.5818, cx2: 7.8246, cy2: 4.9257, x: 7.5728, y: 5.6137 },
+    { op: "L", x: 5.8838, y: 10.3673 },
+    { op: "L", x: 4.0781, y: 10.3673 },
+    { op: "L", x: 5.9389, y: 5.2635 },
+    { op: "C", cx1: 5.9696, cy1: 5.1591, cx2: 5.9882, cy2: 5.0424, x: 5.9882, y: 4.9073 },
+    { op: "C", cx1: 5.9882, cy1: 4.6922, cx2: 5.8592, cy2: 4.5818, x: 5.6073, y: 4.5818 },
+    { op: "C", cx1: 5.159, cy1: 4.6002, cx2: 4.8335, cy2: 4.944, x: 4.6308, y: 5.6137 },
+    { op: "L", x: 2.8927, y: 10.3673 },
+    { op: "L", x: 1.13, y: 10.3673 },
+    { op: "L", x: 1.13, y: 10.3672 },
+    { op: "Z" }
+  ],
+  f: [
+    { op: "M", x: 6.1601, y: 4.0781 },
+    { op: "C", cx1: 6.4302, cy1: 3.3717, cx2: 6.8234, cy2: 2.7086, x: 7.3391, y: 2.0882 },
+    { op: "C", cx1: 7.8551, cy1: 1.4679, cx2: 8.4754, cy2: 0.9642, x: 9.2062, y: 0.5773 },
+    { op: "C", cx1: 9.937, cy1: 0.1904, cx2: 10.7355, cy2: 0, x: 11.5953, y: 0 },
+    { op: "C", cx1: 12.0559, cy1: 0.043, cx2: 12.4061, cy2: 0.2088, x: 12.6333, y: 0.4913 },
+    { op: "C", cx1: 12.8607, cy1: 0.7678, cx2: 12.9772, cy2: 1.1117, x: 12.9772, y: 1.5109 },
+    { op: "C", cx1: 12.9772, cy1: 1.9345, cx2: 12.8421, cy2: 2.3154, x: 12.5659, y: 2.6472 },
+    { op: "C", cx1: 12.2954, cy1: 2.9788, cx2: 11.9578, cy2: 3.1446, x: 11.5463, y: 3.1446 },
+    { op: "C", cx1: 11.0487, cy1: 3.1446, cx2: 10.7662, cy2: 2.9174, x: 10.7111, y: 2.4691 },
+    { op: "C", cx1: 10.7418, cy1: 2.1743, cx2: 10.8522, cy2: 1.8918, x: 11.0427, y: 1.6276 },
+    { op: "C", cx1: 11.2331, cy1: 1.3635, cx2: 11.4666, cy2: 1.1793, x: 11.7428, y: 1.087 },
+    { op: "C", cx1: 11.8472, cy1: 1.087, cx2: 11.8965, cy2: 1.0379, x: 11.8965, y: 0.9335 },
+    { op: "C", cx1: 11.8965, cy1: 0.8108, cx2: 11.614, cy2: 0.6327, x: 11.2147, y: 0.6327 },
+    { op: "C", cx1: 10.0908, cy1: 0.6327, cx2: 9.237, cy2: 1.7811, x: 8.6535, y: 4.0781 },
+    { op: "L", x: 10.8646, y: 4.0781 },
+    { op: "L", x: 10.8646, y: 4.9073 },
+    { op: "L", x: 8.4508, y: 4.9073 },
+    { op: "C", cx1: 8.2483, cy1: 5.7918, cx2: 7.9902, cy2: 6.6944, x: 7.671, y: 7.6156 },
+    { op: "C", cx1: 7.3577, cy1: 8.5308, cx2: 7.026, cy2: 9.3723, x: 6.676, y: 10.1401 },
+    { op: "C", cx1: 6.3319, cy1: 10.9076, cx2: 6.0064, cy2: 11.5156, x: 5.7055, y: 11.9762 },
+    { op: "C", cx1: 5.2632, cy1: 12.658, cx2: 4.7966, cy2: 13.2353, x: 4.299, y: 13.7145 },
+    { op: "C", cx1: 3.8016, cy1: 14.1995, cx2: 3.206, cy2: 14.5067, x: 2.5119, y: 14.6418 },
+    { op: "C", cx1: 2.211, cy1: 14.6788, cx2: 2.0266, cy2: 14.6972, x: 1.9592, y: 14.6972 },
+    { op: "C", cx1: 1.3632, cy1: 14.6972, cx2: 0.8905, cy2: 14.5128, x: 0.5527, y: 14.1382 },
+    { op: "C", cx1: 0.2149, cy1: 13.7636, cx2: 0.0307, cy2: 13.3276, x: 0, y: 12.83 },
+    { op: "C", cx1: 0.0428, cy1: 12.3941, cx2: 0.1718, cy2: 12.0623, x: 0.3869, y: 11.8351 },
+    { op: "C", cx1: 0.6017, cy1: 11.6079, cx2: 0.9149, cy2: 11.4298, x: 1.3326, y: 11.3008 },
+    { op: "C", cx1: 1.6458, cy1: 11.3254, cx2: 1.9039, cy2: 11.4359, x: 2.1066, y: 11.6324 },
+    { op: "C", cx1: 2.3091, cy1: 11.8352, cx2: 2.4135, cy2: 12.0809, x: 2.4135, y: 12.3818 },
+    { op: "C", cx1: 2.4135, cy1: 12.9405, cx2: 1.8548, cy2: 13.4134, x: 1.4309, y: 13.8127 },
+    { op: "C", cx1: 1.4309, cy1: 13.9171, cx2: 1.5476, cy2: 13.9664, x: 1.7811, y: 13.9664 },
+    { op: "C", cx1: 2.7453, cy1: 13.9664, cx2: 3.5129, cy2: 12.9405, x: 4.0718, y: 10.8955 },
+    { op: "C", cx1: 4.2683, cy1: 10.3426, cx2: 4.4404, cy2: 9.8083, x: 4.5938, y: 9.2926 },
+    { op: "C", cx1: 4.7475, cy1: 8.7703, cx2: 4.9624, cy2: 8.0028, x: 5.2449, y: 6.9832 },
+    { op: "C", cx1: 5.5337, cy1: 5.9575, cx2: 5.7362, cy2: 5.2695, x: 5.8592, y: 4.9073 },
+    { op: "L", x: 4.1702, y: 4.9073 },
+    { op: "L", x: 4.1702, y: 4.0781 },
+    { op: "L", x: 6.1601, y: 4.0781 },
+    { op: "Z" }
+  ],
+  p: [
+    { op: "M", x: 3.767, y: 8.5573 },
+    { op: "L", x: 5.0097, y: 5.0738 },
+    { op: "C", cx1: 5.0804, cy1: 4.7969, cx2: 5.1126, cy2: 4.5909, x: 5.1126, y: 4.443 },
+    { op: "C", cx1: 5.1126, cy1: 4.2497, cx2: 5.0224, cy2: 4.1531, x: 4.8486, y: 4.1531 },
+    { op: "C", cx1: 4.7262, cy1: 4.1531, cx2: 4.5653, cy2: 4.2497, x: 4.3786, y: 4.443 },
+    { op: "C", cx1: 3.9471, cy1: 4.9001, cx2: 3.6059, cy2: 5.383, x: 3.3484, y: 5.8917 },
+    { op: "L", x: 2.6851, y: 5.8917 },
+    { op: "C", cx1: 2.8138, cy1: 5.5117, cx2: 3.0264, cy2: 5.1126, x: 3.3163, y: 4.7004 },
+    { op: "C", cx1: 3.6059, cy1: 4.2818, cx2: 3.9471, cy2: 3.9406, x: 4.3335, y: 3.6702 },
+    { op: "C", cx1: 4.7262, cy1: 3.3933, cx2: 5.1192, cy2: 3.258, x: 5.5119, y: 3.258 },
+    { op: "C", cx1: 6.1623, cy1: 3.258, cx2: 6.613, cy2: 3.5671, x: 6.8575, y: 4.179 },
+    { op: "C", cx1: 7.1987, cy1: 3.8891, cx2: 7.6044, cy2: 3.6444, x: 8.0617, y: 3.4447 },
+    { op: "C", cx1: 8.5188, cy1: 3.2454, cx2: 8.9632, cy2: 3.1486, x: 9.388, y: 3.1486 },
+    { op: "C", cx1: 10.1286, cy1: 3.1486, cx2: 10.7017, cy2: 3.4447, x: 11.1008, y: 4.0437 },
+    { op: "C", cx1: 11.5064, cy1: 4.636, cx2: 11.706, cy2: 5.3249, x: 11.706, y: 6.104 },
+    { op: "C", cx1: 11.706, cy1: 6.8187, cx2: 11.5322, cy2: 7.5464, x: 11.178, y: 8.274 },
+    { op: "C", cx1: 10.8304, cy1: 9.0017, cx2: 10.3538, cy2: 9.6004, x: 9.7422, y: 10.0704 },
+    { op: "C", cx1: 9.1306, cy1: 10.5406, cx2: 8.4607, cy2: 10.7724, x: 7.7267, y: 10.7724 },
+    { op: "C", cx1: 7.0442, cy1: 10.7724, cx2: 6.4133, cy2: 10.5148, x: 5.8273, y: 10.006 },
+    { op: "L", x: 4.7972, y: 12.9614 },
+    { op: "C", cx1: 4.765, cy1: 13.0453, cx2: 4.7133, cy2: 13.1998, x: 4.6426, y: 13.4122 },
+    { op: "C", cx1: 4.6684, cy1: 13.6377, cx2: 4.7842, cy2: 13.7922, x: 4.9902, y: 13.8695 },
+    { op: "C", cx1: 5.2028, cy1: 13.9531, cx2: 5.5504, cy2: 13.9919, x: 6.0399, y: 13.9919 },
+    { op: "L", x: 6.0399, y: 14.8095 },
+    { op: "L", x: 0, y: 14.8095 },
+    { op: "L", x: 0, y: 13.9919 },
+    { op: "C", cx1: 0.7469, cy1: 13.9919, cx2: 1.2815, cy2: 13.8759, x: 1.5969, y: 13.6506 },
+    { op: "C", cx1: 1.9124, cy1: 13.4251, cx2: 2.1379, cy2: 13.1289, x: 2.2666, y: 12.7491 },
+    { op: "L", x: 3.767, y: 8.5573 },
+    { op: "Z" },
+    { op: "M", x: 7.0637, y: 6.3166 },
+    { op: "C", cx1: 6.7802, cy1: 6.9604, cx2: 6.6064, cy2: 7.8104, x: 6.5357, y: 8.8727 },
+    { op: "C", cx1: 6.6064, cy1: 9.5619, cx2: 6.7609, cy2: 9.9031, x: 7.012, y: 9.9031 },
+    { op: "C", cx1: 7.8879, cy1: 9.7356, cx2: 8.609, cy2: 8.7248, x: 9.1755, y: 6.8704 },
+    { op: "C", cx1: 9.3495, cy1: 6.2071, cx2: 9.4395, cy2: 5.6084, x: 9.4395, y: 5.0738 },
+    { op: "C", cx1: 9.4395, cy1: 4.4108, cx2: 9.2657, cy2: 4.05, x: 8.9115, y: 3.9923 },
+    { op: "C", cx1: 8.332, cy1: 3.9923, cx2: 7.7139, cy2: 4.7647, x: 7.0637, y: 6.3166 },
+    { op: "Z" }
+  ]
+};
+var ADVANCE = {
+  mf: 8.0028,
+  mp: 9.523,
+  ff: 6.67866,
+  pp: 8.8083
+  // 没有 pp 连字可量，沿用 m 与 p 的墨迹重叠量
+};
+var INK = { fill: "#000" };
+var P_WEIGHT = 0.79341;
+var P_VELOCITIES = [49, 33, 16, 10, 5, 1];
+var F_VELOCITIES = [96, 112, 126, 127];
+var DYNAMIC_VELOCITY = /* @__PURE__ */ Symbol("dynamic.velocity");
+function dynamicMarkVelocity(node) {
+  return node.onPlaybackState?.[DYNAMIC_VELOCITY];
+}
+function dynamic(name, velocity, description) {
+  const onPlaybackState = Object.assign((state) => {
+    state.velocity = velocity;
+  }, { [DYNAMIC_VELOCITY]: velocity });
+  let dx = 0;
+  const shapes = Array.from(name, (letter, index) => {
+    const shape = { path: GLYPHS[letter], style: INK, dx };
+    dx += ADVANCE[letter + name[index + 1]] ?? 0;
+    return shape;
+  });
+  return {
+    name,
+    description,
+    shapes,
+    weight: name.includes("f") ? 1 : P_WEIGHT,
+    onPlaybackState
+  };
+}
+var dynamicSymbols = [
+  {
+    ...dynamic("p", P_VELOCITIES[0], "\u5F31\uFF1B\u652F\u6301 `$p`\u3001`$pp`\u3001`$ppp` \u7B49\u8FDE\u7EED p\uFF0C\u6574\u4F53\u5C45\u4E2D"),
+    pattern: {
+      regex: /^p+$/,
+      resolve: ([name]) => dynamic(name, P_VELOCITIES[Math.min(name.length, P_VELOCITIES.length) - 1], "\u5F31\u529B\u5EA6\u8BB0\u53F7")
+    }
+  },
+  dynamic("mp", 64, "\u4E2D\u5F31"),
+  dynamic("mf", 80, "\u4E2D\u5F3A"),
+  {
+    ...dynamic("f", F_VELOCITIES[0], "\u5F3A\uFF1B\u652F\u6301 `$f`\u3001`$ff`\u3001`$fff` \u7B49\u8FDE\u7EED f\uFF0C\u6574\u4F53\u5C45\u4E2D"),
+    pattern: {
+      regex: /^f+$/,
+      resolve: ([name]) => dynamic(name, F_VELOCITIES[Math.min(name.length, F_VELOCITIES.length) - 1], "\u5F3A\u529B\u5EA6\u8BB0\u53F7")
+    }
+  }
+];
+
+// node_modules/jpfun/dist/functions/dyn/index.js
+var clampVelocity = (velocity) => Math.max(1, Math.min(127, velocity));
+function offsetAt(point2, time) {
+  return point2 ? point2.offset + point2.slope * time.clone().sub(point2.at).toNumber() : 0;
+}
+function rampGroup(mark) {
+  const changes = [];
+  let active;
+  let targetFrom;
+  let offset = 0;
+  function schedule(from, ramps) {
+    while (ramps.at(-1)?.fromHost.t.equals(from)) {
+      const { toHost, dv } = ramps.pop();
+      const to = toHost.t;
+      if (mark?.at.equals(to))
+        targetFrom = from;
+      else {
+        const slope = dv / to.clone().sub(from).toNumber();
+        changes.push({ at: from, from, delta: slope }, { at: to, from, delta: -slope });
+        if (mark)
+          offset += to.compare(mark.at) < 0 ? dv : slope * mark.at.clone().sub(from).toNumber();
+      }
+    }
+    const target = targetFrom && { from: targetFrom, offset };
+    return (state) => {
+      if (!active)
+        changes.sort((a, b) => a.at.compare(b.at));
+      const points = state.timeline.velocity;
+      if (!active || points[nextIndex(points, state.time) - 1]?.value !== active) {
+        active = curve(from, state.velocity, target);
+      }
+      state.velocity = active;
+    };
+  }
+  function curve(start, initial2, target) {
+    let next = boundaryIndex(changes, (change) => change.at.compare(start) < 0);
+    const points = [];
+    const slope = target && mark ? (mark.value - clampVelocity(initial2 + target.offset)) / mark.at.clone().sub(target.from).toNumber() : 0;
+    return (time) => {
+      while (next < changes.length && changes[next].at.compare(time) <= 0) {
+        const { at, from, delta } = changes[next++];
+        if (from.compare(start) < 0)
+          continue;
+        const last = points.at(-1);
+        points.push({ at, offset: offsetAt(last, at), slope: (last?.slope ?? 0) + delta });
+      }
+      const point2 = points[nextIndex(points, time) - 1];
+      const velocity = clampVelocity(initial2 + offsetAt(point2, time));
+      if (!target || !mark || time.compare(target.from) <= 0 || time.compare(mark.at) >= 0)
+        return velocity;
+      return clampVelocity(velocity + slope * time.clone().sub(target.from).toNumber());
+    };
+  }
+  return { at: mark?.at, schedule };
+}
+var prepareDynamics = (result, time) => {
+  const tracks = /* @__PURE__ */ new Map();
+  for (const item of result.attachments) {
+    if (!(item instanceof DynAttachment) || item.fromHost.rootHost.t.equals(item.toHost.rootHost.t))
+      continue;
+    const lane = tracks.get(item.track);
+    if (lane)
+      lane.ramps.push(item);
+    else
+      tracks.set(item.track, { ramps: [item] });
+  }
+  for (const { ramps } of tracks.values())
+    ramps.sort((a, b) => a.fromHost.t.compare(b.fromHost.t));
+  for (let i = result.timeOrder.length - 1; i >= 0; i--) {
+    const node = result.timeOrder[i];
+    const { track, t } = node.rootHost;
+    const lane = tracks.get(track);
+    if (!lane?.ramps.length)
+      continue;
+    if (lane.ramps.at(-1).fromHost.t.equals(t)) {
+      lane.group ??= rampGroup();
+      time.edit(node, lane.group.schedule(t, lane.ramps));
+    }
+    const value = dynamicMarkVelocity(node);
+    if (value !== void 0 && !lane.group?.at?.equals(t))
+      lane.group = rampGroup({ at: t, value });
+  }
+};
+var DynNode = class extends ASTFunctionNode {
   static def = {
     name: ["dyn"],
     description: "\u6E10\u5F3A\u6E10\u5F31",
@@ -6766,99 +6842,36 @@ var DynFunction = class _DynFunction extends ASTFunctionNode {
 1 ^ $p 2@a 3 4@b
 @dyn(a, b, 24)
 ~~~
-\u7AEF\u70B9\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68\u3001\u4E0D\u540C\u65F6\u95F4\uFF1B\u53D8\u5316\u91CF\u6CBF\u533A\u95F4\u7EBF\u6027\u589E\u52A0\uFF0C\u53E0\u52A0\u5728\u6BCF\u4E2A\u97F3\u7B26\u539F\u6709\u529B\u5EA6\u4E0A\u3002\u672C\u4F8B\u4ECE \`a\` \u5230 \`b\` \u6E10\u5F3A\uFF0C\u7EC8\u70B9\u589E\u52A0 24 \u7684\u529B\u5EA6\u3002
+\u7AEF\u70B9\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68\u3001\u4E0D\u540C\u65F6\u95F4\u3002\u529B\u5EA6\u589E\u91CF\u6CBF\u533A\u95F4\u7EBF\u6027\u53D8\u5316\uFF0C\u7EC8\u70B9\u540E\u4FDD\u6301\u3002\u672C\u4F8B\u4ECE \`a\` \u5230 \`b\` \u6E10\u5F3A\uFF0C\u7EC8\u70B9\u589E\u52A0 24 \u7684\u529B\u5EA6\u3002
 
-\u7AEF\u70B9\u4E5F\u53EF\u6807\u5728\u589E\u65F6\u7EBF\u4E0A\u3002\u7EC8\u70B9\u6CA1\u6709\u529B\u5EA6\u65F6\uFF0C\u53D6\u540C\u8F68\u3001\u4E0D\u665A\u4E8E\u7EC8\u70B9\u7684\u6700\u540E\u4E00\u4E2A\u539F\u59CB\u529B\u5EA6\u4F5C\u4E3A\u4FDD\u6301\u57FA\u51C6\uFF1B\u627E\u4E0D\u5230\u65F6\u7ED9\u51FA\u8B66\u544A\u5E76\u4EC5\u7ED8\u5236\u3002\u589E\u65F6\u7EBF\u5EF6\u7EED\u7684\u97F3\u7B26\u4FDD\u6301\u8D77\u97F3\u65F6\u7684\u529B\u5EA6\u3002`,
-    allowExtraArgs: false,
+\u540C\u8F68\u7684\u6E10\u53D8\u53EF\u4EE5\u53E0\u52A0\u3002\u4E2D\u9014\u5199\u5165\u529B\u5EA6\u8BB0\u53F7\u4F1A\u7ED3\u675F\u6B64\u524D\u7684\u6240\u6709\u6E10\u53D8\u548C\u4FDD\u6301\u503C\u3002\u8D77\u70B9\u4E4B\u540E\u7684\u7B2C\u4E00\u4E2A\u529B\u5EA6\u8BB0\u53F7\u6070\u5728\u7EC8\u70B9\u65F6\uFF0C\u4EE5\u8BE5\u8BB0\u53F7\u4E3A\u76EE\u6807\uFF0C\`dv\` \u53EA\u51B3\u5B9A\u6954\u5F62\u65B9\u5411\u3002
+
+\u6E10\u53D8\u4ECE\u8D77\u70B9\u5904\u672C\u8F68\u7684\u529B\u5EA6\u51FA\u53D1\uFF0C\u4F11\u6B62\u671F\u95F4\u4E5F\u968F\u65F6\u95F4\u63A8\u8FDB\u3002\u7AEF\u70B9\u4E5F\u53EF\u6807\u5728\u589E\u65F6\u7EBF\u4E0A\uFF0C\u5EF6\u7EED\u7684\u97F3\u7B26\u4FDD\u6301\u8D77\u97F3\u65F6\u7684\u529B\u5EA6\u3002`,
     args: [
       { name: "from", description: "\u6E10\u53D8\u8D77\u70B9\u7684\u6807\u7B7E", type: "label", default: null },
       { name: "to", description: "\u6E10\u53D8\u7EC8\u70B9\u7684\u6807\u7B7E", type: "label", default: null },
       { name: "dv", description: "\u529B\u5EA6\u53D8\u5316\u91CF\uFF0C\u6B63\u6570\u6E10\u5F3A\uFF0C\u8D1F\u6570\u6E10\u5F31", type: "number", default: null }
     ]
   };
-  static loweringFinalize(result) {
-    const dynamics = result.attachments.filter((attachment) => attachment instanceof DynAttachment);
-    if (dynamics.length === 0)
-      return;
-    const recordsByTrack = new Map(dynamics.map((d) => [d.track, []]));
-    for (const nodes of result.astToTemporal.values()) {
-      for (const node of nodes) {
-        const velocity = node.playbackState?.velocity;
-        if (velocity === void 0)
-          continue;
-        const host = node.rootHost;
-        recordsByTrack.get(host.track)?.push({ node, host, velocity, increment: 0 });
-      }
-    }
-    for (const list of recordsByTrack.values()) {
-      list.sort((left, right) => left.host.t.compare(right.host.t) || left.node.order - right.node.order);
-    }
-    for (const dynamic2 of dynamics) {
-      const records = recordsByTrack.get(dynamic2.track);
-      const endStart = findRecordBoundary(records, dynamic2.toHost.t);
-      const afterEnd = findRecordBoundary(records, dynamic2.toHost.t, true);
-      let endVelocity = dynamic2.end.playbackState?.velocity;
-      for (let i = endStart; endVelocity === void 0 && i < afterEnd; i++) {
-        if (records[i].host === dynamic2.toHost)
-          endVelocity = records[i].velocity;
-      }
-      endVelocity ??= records[afterEnd - 1]?.velocity;
-      if (endVelocity === void 0) {
-        result.diagnostics.push(new WarningDiagnostic("W_DYN_NO_VELOCITY", "@dyn \u7EC8\u70B9\u53CA\u6B64\u524D\u540C\u8F68\u6CA1\u6709\u53EF\u7528\u7684\u529B\u5EA6\u57FA\u51C6\uFF0C\u4EC5\u7ED8\u5236\u6E10\u53D8\u7EBF", dynamic2.sourceSpan));
-        continue;
-      }
-      let stopIndex = records.length;
-      for (let i = afterEnd; i < records.length; i++) {
-        if (records[i].velocity !== endVelocity) {
-          stopIndex = findRecordBoundary(records, records[i].host.t);
-          break;
-        }
-      }
-      const startIndex = findRecordBoundary(records, dynamic2.fromHost.t);
-      const duration = dynamic2.toHost.t.clone().sub(dynamic2.fromHost.t);
-      for (let i = startIndex; i < stopIndex; i++) {
-        const progress = i >= endStart ? 1 : records[i].host.t.clone().sub(dynamic2.fromHost.t).div(duration).toNumber();
-        records[i].increment += dynamic2.dv * progress;
-      }
-    }
-    for (const records of recordsByTrack.values()) {
-      for (const record of records) {
-        if (record.increment === 0)
-          continue;
-        const velocity = Math.max(1, Math.min(127, record.velocity + record.increment));
-        record.node.playbackState = { ...record.node.playbackState, velocity };
-      }
-    }
-  }
   from;
   to;
   dv;
   size;
-  loweringEnter(ctx) {
-    const from = ctx.getTemporalNodes(this.from).at(0);
-    const to = ctx.getTemporalNodes(this.to).at(-1);
-    if (!from || !to) {
-      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("dyn", this.sourceSpan));
+  loweringEnter(ctx, track) {
+    const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
+    const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
+    if (!from?.visual || !to?.visual) {
+      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(this.callName, this.sourceSpan));
       return [];
     }
-    const fromHost = from.rootHost;
-    const toHost = to.rootHost;
-    if (!isVisualTemporalNode(fromHost) || !isVisualTemporalNode(toHost)) {
-      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("dyn", this.sourceSpan));
-      return [];
-    }
-    if (fromHost.track !== toHost.track) {
+    if (from.track !== to.track) {
       throw new ErrorDiagnostic("E_DYN_CROSS_TRACK", "@dyn \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
     }
-    if (fromHost.t.equals(toHost.t)) {
-      throw new ErrorDiagnostic("E_DYN_ZERO_SPAN", "@dyn \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u4E0D\u540C\u65F6\u95F4", this.sourceSpan);
-    }
-    if (fromHost.t.compare(toHost.t) < 0) {
-      ctx.addAttachment(new DynAttachment(this, to, fromHost, toHost));
-    } else {
-      ctx.addAttachment(new DynAttachment(this, from, toHost, fromHost));
-    }
-    ctx.deferFinalize(_DynFunction.loweringFinalize);
+    const order = from.t.compare(to.t);
+    const attachment = order > 0 ? new DynAttachment(this, track, to, from) : new DynAttachment(this, track, from, to);
+    ctx.addAttachment(attachment);
+    if (order === 0)
+      ctx.deferFinalize(() => attachment.orient());
     return [];
   }
   constructor(span, args, ctx, parent = null) {
@@ -6882,19 +6895,28 @@ var DynFunction = class _DynFunction extends ASTFunctionNode {
     return `@dyn(${name(this.from)}, ${name(this.to)}, ${this.dv})`;
   }
 };
-var DynNode = DynFunction;
 var DynAttachment = class {
   ast;
-  end;
+  sourceTrack;
   fromHost;
   toHost;
   kind = "dyn";
   layer = "foreground";
-  constructor(ast, end, fromHost, toHost) {
+  playbackSetup = prepareDynamics;
+  constructor(ast, sourceTrack, fromHost, toHost) {
     this.ast = ast;
-    this.end = end;
+    this.sourceTrack = sourceTrack;
     this.fromHost = fromHost;
     this.toHost = toHost;
+  }
+  /** lowering 时两端同刻，方向要等时间固化后才能确定 */
+  orient() {
+    const cmp2 = this.fromHost.rootHost.t.compare(this.toHost.rootHost.t);
+    if (cmp2 === 0) {
+      throw new ErrorDiagnostic("E_DYN_ZERO_SPAN", "@dyn \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u4E0D\u540C\u65F6\u95F4", this.sourceSpan);
+    }
+    if (cmp2 > 0)
+      [this.fromHost, this.toHost] = [this.toHost, this.fromHost];
   }
   get sourceSpan() {
     return this.ast.sourceSpan;
@@ -6908,129 +6930,88 @@ var DynAttachment = class {
   get track() {
     return this.fromHost.track;
   }
-  createGeometry(context) {
-    const fromLine = this.fromHost.layoutLine;
-    const toLine = this.toHost.layoutLine;
-    const endpoints = [this.fromHost, this.toHost];
-    const ranges = [];
-    let size = this.ast.size;
-    for (let line = fromLine; line <= toLine; line++) {
-      const columns = context.getRangeColumns(line, endpoints, this.track);
-      if (!columns.some((column) => column.length > 0))
-        continue;
-      for (const column of columns) {
-        for (const host of column) {
-          size = Math.max(size, host.ast.size);
-        }
-      }
-      ranges.push({
-        line,
-        startX: line === fromLine ? this.fromHost.box.x : lineEntryX(context, line, this.track),
-        endX: line === toLine ? this.toHost.box.x + this.toHost.box.w : lineRightX(context, line)
-      });
-    }
-    for (const range2 of ranges) {
-      if (range2.line > fromLine)
-        range2.startX -= size / 4;
-    }
-    const strokeWidth = Math.max(0.75, size * 0.035);
-    const valid = ranges.filter((range2) => range2.startX !== range2.endX);
-    const total = valid.reduce((sum, range2) => sum + Math.abs(range2.endX - range2.startX), 0);
-    if (total === 0)
-      return { regions: [], paint() {
-      } };
-    const aperture = size * 0.4;
-    const halfStroke = strokeWidth / 2;
-    let covered = 0;
-    const segments = valid.map((range2) => {
-      const width = Math.abs(range2.endX - range2.startX);
-      const start = covered / total;
-      const end = (covered + width) / total;
-      covered += width;
-      const extent = context.getRangeExtents(range2.line, endpoints, this.track);
-      const axis = context.getVisualAxis(range2.line, this.track);
-      const hostTop = extent ? axis + extent.top : axis;
-      return {
-        line: range2.line,
-        startX: range2.startX,
-        endX: range2.endX,
-        lineY: hostTop - size * 0.62,
-        startOpen: aperture * (this.dv > 0 ? start : 1 - start),
-        endOpen: aperture * (this.dv > 0 ? end : 1 - end)
-      };
-    });
+  /** 本段在谱面行 line 上的横向范围；行首段允许左边超出一点 */
+  rangeOf(context, line, size) {
+    const to = line === context.lineOf(this.toHost) ? context.hostOf(this.toHost).box : void 0;
+    const span = context.lineSpan(line, this.track);
     return {
-      regions: segments.map((segment) => ({
-        x: Math.min(segment.startX, segment.endX) - halfStroke,
-        y: segment.lineY - Math.max(segment.startOpen, segment.endOpen) / 2 - halfStroke,
-        w: Math.abs(segment.endX - segment.startX) + strokeWidth,
-        h: Math.max(segment.startOpen, segment.endOpen) + strokeWidth,
-        line: segment.line,
-        track: this.track
-      })),
-      paint(painter) {
-        const style = { stroke: "#000", strokeWidth };
-        for (const segment of segments) {
-          painter.drawLine(segment.startX, segment.lineY - segment.startOpen / 2, segment.endX, segment.lineY - segment.endOpen / 2, style);
-          painter.drawLine(segment.startX, segment.lineY + segment.startOpen / 2, segment.endX, segment.lineY + segment.endOpen / 2, style);
-        }
-      }
+      startX: line === context.lineOf(this.fromHost) ? context.hostOf(this.fromHost).box.x : span.left - size / 4,
+      endX: to ? to.x + to.w : span.right
     };
   }
-};
-
-// node_modules/jpfun/dist/lowering/track.js
-var Track = class _Track {
-  parent;
   /**
-   * 挂在本轨上的分组；无需宿主定位的先合并，其余按声明顺序向外放置
-   * 一个 group 理解为时间线上的一次分叉，但分叉模式相同会直接复用
+   * 开口按各行的横向长度连续变化：按布局位置一次算出各段在全长上的起止比例与字号，后置平移只移动各段自己的端点
+   * 只画本轨所在行在范围内有主体的谱面行，字号取这些主体中最大的
    */
-  groups = [];
-  /** 本轨从哪条基线分叉而来，根轨为 null；新声部据此继承力度这类持续状态 */
-  constructor(parent = null) {
-    this.parent = parent;
+  progress(context) {
+    return context.scratch(this, () => {
+      const fromLine = context.lineOf(this.fromHost);
+      const toLine = context.lineOf(this.toHost);
+      const lines = [];
+      let size = this.ast.size * this.sourceTrack.scale;
+      for (let at = fromLine; at <= toLine; at++) {
+        const view = context.lines[at];
+        const row = context.rowOf(this.track, at);
+        const { start, end } = resolveRange(view, context.lineOf, this.endPoints);
+        let empty = true;
+        for (let column = start; column <= end; column++) {
+          for (const host of view.columns[column]) {
+            if (context.rowOf(host.node.track, at) !== row)
+              continue;
+            empty = false;
+            size = Math.max(size, sizeOf(host.node));
+          }
+        }
+        if (!empty)
+          lines.push(at);
+      }
+      const widths = lines.map((line) => {
+        const { startX, endX } = this.rangeOf(context, line, size);
+        return Math.abs(endX - startX);
+      });
+      const total = widths.reduce((sum, width) => sum + width, 0);
+      const ratios = /* @__PURE__ */ new Map();
+      let covered = 0;
+      lines.forEach((line, index) => {
+        if (widths[index])
+          ratios.set(line, [covered / total, (covered += widths[index]) / total]);
+      });
+      return { size, ratios };
+    });
   }
-  /**
-   * 申请一组分支音轨
-   *
-   * laneKey 相同的两次调用复用同一批 Track 对象，也就是共用同一条基线：
-   * - stack 固定用 "stack"，让同一行里先后出现的多个 stack 落在同一条伴奏轨上，基线不抖；
-   * - voices 用 `voices/成员数`，让成员数相同的块共线、成员数不同的块各自围绕宿主居中。
-   *
-   * 同一个 laneKey 首次注册的排列策略生效，后续调用只负责按需扩充成员数量。
-   */
-  group(spec, count) {
-    let group = this.groups.find((group2) => group2.laneKey === spec.laneKey);
-    if (!group) {
-      group = { laneKey: spec.laneKey, members: [], measure: spec.measure, place: spec.place };
-      this.groups.push(group);
-    }
-    while (group.members.length < count)
-      group.members.push(new _Track(this));
-    return group;
+  createGeometry(context) {
+    const { size, ratios } = this.progress(context);
+    const ratio = ratios.get(context.line);
+    if (!ratio)
+      return { regions: [], paint() {
+      } };
+    const { startX, endX } = this.rangeOf(context, context.line, size);
+    const strokeWidth = Math.max(0.75, size * 0.035);
+    const halfStroke = strokeWidth / 2;
+    const aperture = size * 0.4;
+    const [startOpen, endOpen] = ratio.map((at) => aperture * (this.dv > 0 ? at : 1 - at));
+    const hostTop = context.getRangeExtents(this.endPoints, this.track)?.top ?? context.getVisualAxis(this.track);
+    const lineY = hostTop - size * 0.62;
+    return {
+      regions: [{
+        x: Math.min(startX, endX) - halfStroke,
+        y: lineY - Math.max(startOpen, endOpen) / 2 - halfStroke,
+        w: Math.abs(endX - startX) + strokeWidth,
+        h: Math.max(startOpen, endOpen) + strokeWidth
+      }],
+      paint(painter) {
+        const style = { stroke: "#000", strokeWidth };
+        painter.drawLine(startX, lineY - startOpen / 2, endX, lineY - endOpen / 2, style);
+        painter.drawLine(startX, lineY + startOpen / 2, endX, lineY + endOpen / 2, style);
+      }
+    };
   }
 };
 
 // node_modules/jpfun/dist/functions/grace/index.js
 var GRACE_SCALE = 0.7;
 var SHOULDER_PORT = "shoulder";
-function scaleFontSize(node, factor) {
-  if (factor === 1)
-    return;
-  const sized = node;
-  if (typeof sized.size === "number")
-    sized.size *= factor;
-  if (typeof sized.gap === "number")
-    sized.gap *= factor;
-  if (typeof sized.minGap === "number")
-    sized.minGap *= factor;
-  sized.aboveGaps?.forEach((_, i, a) => a[i] *= factor);
-  sized.belowGaps?.forEach((_, i, a) => a[i] *= factor);
-  for (const child of node.children ?? [])
-    scaleFontSize(child, factor);
-}
-var GraceFunction = class _GraceFunction extends ASTFunctionNode {
+var GraceNode = class _GraceNode extends ASTFunctionNode {
   static def = {
     name: ["grace"],
     description: "\u501A\u97F3",
@@ -7046,7 +7027,6 @@ var GraceFunction = class _GraceFunction extends ASTFunctionNode {
 \u501A\u97F3\u9ED8\u8BA4\u5E26\u4E00\u6761\u51CF\u65F6\u7EBF\uFF0C\u6309\u516B\u5206\u97F3\u7B26\u4E66\u5199\uFF1B\u518D\u52A0 \`/\` \u53D8\u4E3A\u5341\u516D\u5206\u97F3\u7B26
 
 \u501A\u97F3\u5185\u5BB9\u53EF\u4EE5\u662F\u6362\u884C\u4EE5\u5916\u7684\u4EFB\u610F\u7ED3\u6784\uFF0C\u4F8B\u5982 \`{1 & 3}>2\` \u7684\u4E24\u4E2A\u58F0\u90E8\u540C\u65F6\u594F\u51FA`,
-    allowExtraArgs: false,
     args: [
       {
         name: "host",
@@ -7087,70 +7067,42 @@ var GraceFunction = class _GraceFunction extends ASTFunctionNode {
       next: start + 1,
       node: {
         kind: "sugar",
-        data: {
-          class: _GraceFunction,
-          side: char
-        },
-        span: { start, end: start + 1 }
+        data: char,
+        span: { start, end: start + 1 },
+        relation: _GraceNode.deSugarRelation
       }
     };
   }
   // 取左右操作数的流程同 stack / up
   static deSugarRelation(ctx, nodes, at) {
     const n = nodes[at++];
-    if (n.kind !== "sugar" || n.data?.class !== _GraceFunction)
-      return null;
-    const side = n.data.side;
-    const leftNode = ctx.takeLeftOperand();
+    const side = n.data;
+    const chain = side === "pre" ? _GraceNode : void 0;
+    const leftNode = ctx.takeLeftOperand(chain);
     if (!leftNode) {
-      throw new ErrorDiagnostic("E_GRACE_NO_TARGET", "@grace\u8BED\u6CD5\u7CD6\u9519\u8BEF: \u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u76EE\u6807", n.span);
+      throw new ErrorDiagnostic("E_GRACE_NO_TARGET", "@grace \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u76EE\u6807", n.span);
     }
-    const next = ctx.consumeRightOperand(nodes, at, (right) => (
-      // '<' 的倚音在右侧，右结合的解析结果本来就是嵌套语义，不必像 '>' 那样重排
-      side === "pre" ? _GraceFunction.attachPre(leftNode, right, n.span, ctx) : _GraceFunction.create(ctx, n.span, "post", leftNode, right)
-    ));
-    if (next !== null)
-      return next;
-    throw new ErrorDiagnostic("E_GRACE_NO_TARGET", "@grace\u8BED\u6CD5\u7CD6\u9519\u8BEF: \u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u76EE\u6807", n.span);
+    const size = ctx.variables.fontsize;
+    ctx.deferRightOperand((right) => {
+      if (!right)
+        throw new ErrorDiagnostic("E_GRACE_NO_TARGET", "@grace \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u76EE\u6807", n.span);
+      const [host, grace] = side === "pre" ? [right, leftNode] : [leftNode, right];
+      const args = /* @__PURE__ */ new Map([[0, host], [1, grace], ["side", side]]);
+      return Object.assign(new _GraceNode(n.span, args, ctx), { size });
+    }, chain);
+    return at;
   }
   host;
   grace;
   side = "pre";
   size;
-  /**
-   * `A > B`：前倚音必须左结合，而右操作数是把后续全部解析完才取的，
-   * 所以 `1>2>3` 到这里已经成了 `1>(2>3)`。把 A 插回链条最深处就能恢复为 `(1>2)>3`
-   */
-  static attachPre(left, right, span, ctx) {
-    if (right instanceof _GraceFunction && right.side === "pre") {
-      let deepest = right;
-      let depth = 1;
-      while (deepest.grace instanceof _GraceFunction && deepest.grace.side === "pre") {
-        deepest = deepest.grace;
-        depth++;
-      }
-      const scale = GRACE_SCALE ** depth;
-      const inner = _GraceFunction.create(ctx, span, "pre", deepest.grace, left, GRACE_SCALE * scale);
-      inner.size *= scale;
-      deepest.setGrace(inner, 1);
-      return right;
-    }
-    return _GraceFunction.create(ctx, span, "pre", right, left);
-  }
-  static create(ctx, span, side, host, grace, scale = GRACE_SCALE) {
-    const argMap = /* @__PURE__ */ new Map();
-    argMap.set(0, host);
-    argMap.set(1, grace);
-    argMap.set("side", side);
-    return new _GraceFunction(span, argMap, ctx, null, scale);
-  }
   get children() {
     return [this.host, this.grace];
   }
   timeFlowModel() {
     return null;
   }
-  constructor(span, args, ctx, parent = null, scale = GRACE_SCALE) {
+  constructor(span, args, ctx, parent = null) {
     super(span, parent);
     this.size = ctx.variables.fontsize;
     [this.host, this.grace, this.side] = this.getArgValue(args, ctx);
@@ -7158,12 +7110,7 @@ var GraceFunction = class _GraceFunction extends ASTFunctionNode {
       throw new ErrorDiagnostic("E_GRACE_INVALID_SIDE", "@grace \u7684 side \u53C2\u6570\u5FC5\u987B\u662F 'pre' \u6216 'post'", span);
     }
     this.adopt(this.host);
-    this.setGrace(this.grace, scale);
-  }
-  setGrace(node, factor = GRACE_SCALE) {
-    scaleFontSize(node, factor);
-    this.grace = node;
-    this.adopt(node);
+    this.adopt(this.grace);
   }
   adopt(node) {
     node.parent = this;
@@ -7173,7 +7120,7 @@ var GraceFunction = class _GraceFunction extends ASTFunctionNode {
   /** 宿主收敛成一个可见 Temporal，倚音展开成局部时间列，然后整体折叠进一个复合节点 */
   loweringEnter(ctx, track) {
     const { host, grace } = this;
-    const root = new Track(track);
+    const root = new Track(track, void 0, GRACE_SCALE);
     let hostEvents = [];
     let columns = [];
     const attachments = [];
@@ -7181,55 +7128,81 @@ var GraceFunction = class _GraceFunction extends ASTFunctionNode {
     ctx.isolateFromLoweringGroups(() => {
       if (this.side === "post")
         hostEvents = lower(host, track).flat();
-      ctx.beginLoweringGroup(this, { onAttachment(attachment) {
-        attachments.push(attachment);
-      } });
+      ctx.beginLoweringGroup(this, {
+        // 倚音默认就是八分音符，推进局部时间游标前补一层减时
+        onTemporal(node) {
+          if (node.visual && !node.T.isZero())
+            applyDiv(node);
+        },
+        onAttachment(attachment) {
+          attachments.push(attachment);
+        }
+      });
       columns = lower(grace, root);
       ctx.endLoweringGroup(this);
       if (this.side === "pre")
         hostEvents = lower(host, track).flat();
+    }, (attachment) => {
+      const ends = relationEndpoints(attachment);
+      if (attachment instanceof BeamLayoutAttachment || ends?.some((node) => !node.track.within(root)))
+        return ends;
     });
     const [hostNode] = hostEvents;
-    if (hostEvents.length !== 1 || !isVisualTemporalNode(hostNode)) {
-      throw new ErrorDiagnostic("E_GRACE_INVALID_HOST", "@grace \u7684\u5BBF\u4E3B\u5FC5\u987B\u6070\u597D\u4EA7\u751F\u4E00\u4E2A\u53EF\u89C1 Temporal", host.sourceSpan);
+    if (hostEvents.length !== 1 || !hostNode.visual) {
+      throw new ErrorDiagnostic("E_GRACE_INVALID_HOST", "@grace \u7684\u5BBF\u4E3B\u5FC5\u987B\u6070\u597D\u4EA7\u751F\u4E00\u4E2A\u53EF\u89C1\u5143\u7D20", host.sourceSpan);
     }
     const events = columns.flat();
-    if (!events.some(isVisualTemporalNode) || events.some((event) => (event.addon?.breakBefore ?? 0) > 0)) {
-      throw new ErrorDiagnostic("E_GRACE_INVALID_CONTENT", "@grace \u7684\u501A\u97F3\u81F3\u5C11\u4EA7\u751F\u4E00\u4E2A\u53EF\u89C1\u5BF9\u8C61\uFF0C\u4E14\u4E0D\u80FD\u6362\u884C", grace.sourceSpan);
+    if (!events.some((event) => event.visual)) {
+      throw new ErrorDiagnostic("E_GRACE_INVALID_CONTENT", "@grace \u7684\u501A\u97F3\u81F3\u5C11\u9700\u8981\u4E00\u4E2A\u53EF\u89C1\u5BF9\u8C61", grace.sourceSpan);
     }
-    return [new GraceTemporal(this, hostNode, columns, root, attachments, ctx)];
+    if (events.some((event) => event.addon?.breakBefore)) {
+      throw new ErrorDiagnostic("E_GRACE_INVALID_CONTENT", "@grace \u7684\u501A\u97F3\u4E0D\u80FD\u6362\u884C\u6216\u6362\u9875", grace.sourceSpan);
+    }
+    ctx.deferFinalize(placeGraceMembers, -30);
+    const composite = new GraceTemporal(this, hostNode, columns, root, attachments);
+    const beams = scopeBeams(composite.graces, { span: grace.sourceSpan, breakAt: (node) => node.T.isZero() });
+    for (const beam of beams)
+      ctx.addAttachment(beam);
+    return [composite];
   }
   toString(source) {
     return `@grace(${this.host.toString(source)}, ${this.grace.toString(source)}, side=${this.side})`;
   }
 };
-var GraceNode = GraceFunction;
-var HOOK_COMMANDS = [
+function placeGraceMembers({ timeOrder }) {
+  for (const node of timeOrder) {
+    const parent = node.foldedInto;
+    if (parent?.playDuration && !node.playDuration) {
+      node.t.copyFrom(parent.t);
+      node.playDuration = parent.playDuration;
+    }
+    if (node instanceof GraceTemporal)
+      node.placeMembers();
+  }
+  timeOrder.sort((a, b) => a.t.compare(b.t));
+}
+var HOOK_COMMANDS = deepFreeze([
   { op: "M", x: 0, y: 0 },
   { op: "C", cx1: -0.01, cy1: 0.26, cx2: 0.14, cy2: 0.42, x: 0.29, y: 0.36 }
-];
+]);
 var HOOK_WIDTH = 0.07;
 var GRACE_RISE = 0.18;
 var GraceTemporal = class extends TemporalNodeBase {
+  ast;
   host;
+  root;
+  attachments;
   /** 可见倚音按局部时间成列，同列成员分属不同声部 */
   graceColumns;
   /** graceColumns 按列展开 */
   graces;
-  /** 倚音子域的根轨：由宿主轨分出，不挂进它的分组，子域之外不可见 */
-  root;
-  /** 倚音内容里声明的附件，随子域排版 */
-  attachments;
-  /** 倚音内容的全部事件，含不可见的状态事件，按局部时间列展开 */
-  events;
-  /** 与 events 一一对应的局部起点，已随时值减半 */
+  /**
+   * 倚音内容的全部事件（含不可见的状态事件）按局部时间列展开，映射到已随时值减半的局部起点
+   * 成员的 t 包含借时，倚音之间的书写顺序与相接看这里
+   */
   starts;
-  /** 成员相对本盒左上角的局部偏移，onPlaced 时同步为绝对坐标 */
-  hostOffset = { x: 0, y: 0 };
-  graceOffsets = [];
-  /** 倚音线起点，同样是局部偏移 */
-  hookOrigin = null;
-  constructor(ast, host, columns, root, attachments, ctx) {
+  members;
+  constructor(ast, host, columns, root, attachments) {
     super();
     this.ast = ast;
     this.host = host;
@@ -7237,22 +7210,19 @@ var GraceTemporal = class extends TemporalNodeBase {
     this.attachments = attachments;
     this.T.copyFrom(host.T);
     this.mergeKey = host.mergeKey;
-    this.initLayoutBox();
     if (host.addon)
       this.addon = { ...host.addon };
     host.addon = void 0;
     host.foldedInto = this;
     const graceColumns = [];
-    const events = [];
-    const starts = [];
+    const starts = /* @__PURE__ */ new Map();
     for (const column of columns) {
-      const start = column[0].t.clone().divPow2();
+      const start = column[0].t.clone();
       const visible = [];
       for (const event of column) {
         event.foldedInto = this;
-        events.push(event);
-        starts.push(start);
-        if (isVisualTemporalNode(event))
+        starts.set(event, start);
+        if (event.visual)
           visible.push(event);
       }
       if (visible.length > 0)
@@ -7260,38 +7230,16 @@ var GraceTemporal = class extends TemporalNodeBase {
     }
     this.graceColumns = graceColumns;
     this.graces = graceColumns.flat();
-    this.events = events;
     this.starts = starts;
-    const runs = /* @__PURE__ */ new Map();
-    const graceRuns = [];
-    for (const grace of this.graces) {
-      if (grace.T.isZero()) {
-        runs.delete(grace.track);
-        continue;
-      }
-      let run = runs.get(grace.track);
-      if (!run) {
-        runs.set(grace.track, run = []);
-        graceRuns.push(run);
-      }
-      run.push(grace);
-      const addon = grace.addon = { ...grace.addon };
-      addon[DIV_ADDON_KEY] = (Number(addon[DIV_ADDON_KEY]) || 0) + 1;
-      grace.T.divPow2();
-    }
-    for (const run of graceRuns) {
-      if (run.length >= 2)
-        ctx.addAttachment(createBeamLayoutAttachment(run, false, ast.grace.sourceSpan));
-    }
+    this.members = ast.side === "pre" ? [...starts.keys(), host] : [host, ...starts.keys()];
   }
   /** 成员共享全局时间状态，按发声顺序固化 */
   onTimeState(state) {
     this.host.T.copyFrom(this.T);
     let offset = void 0;
-    for (const member of this.ast.side === "pre" ? [...this.events, this.host] : [this.host, ...this.events]) {
-      member.t.copyFrom(this.t);
-      member.layoutLine = this.layoutLine;
-      const result = member.onTimeState?.(state);
+    const hostAt = this.members.indexOf(this.host);
+    for (const [index, member] of this.members.entries()) {
+      const result = state.accidentals.at(index - hostAt, () => state.visit(member));
       if (member === this.host) {
         this.T.copyFrom(member.T);
         offset = result;
@@ -7299,107 +7247,103 @@ var GraceTemporal = class extends TemporalNodeBase {
     }
     return offset;
   }
-  prepareHorizontal(line) {
-    this.host.prepareHorizontal?.(line);
+  prepareHorizontal({ data: { host } }, line, context) {
+    host.painter.prepareHorizontal?.(host, line, context);
   }
   /** 按最长声部的书写时长 × 1/4 借时，最多占宿主一半；前倚音借开头，后倚音借末尾。 */
-  emitPlayback(emitter) {
+  placeMembers() {
+    const duration = this.playDuration ?? this.T;
     const written = new Fraction();
     const end = new Fraction();
-    this.events.forEach((event, index) => {
-      end.copyFrom(this.starts[index]).add(event.T);
+    for (const [event, start] of this.starts) {
+      end.copyFrom(start).add(event.T);
       if (end.compare(written) > 0)
         written.copyFrom(end);
-    });
-    const total = emitter.end.clone().sub(emitter.start);
+    }
     const scale = new Fraction(1, 4);
     const steal = written.clone().mul(scale);
-    const limit = total.clone().divPow2();
+    const limit = duration.clone().divPow2();
     if (steal.compare(limit) > 0) {
       scale.copyFrom(limit).div(written);
       steal.copyFrom(limit);
     }
-    const hostDuration = total.sub(steal);
-    const pre = this.ast.side === "pre";
-    const base = pre ? emitter.start.clone() : emitter.start.clone().add(hostDuration);
-    if (!pre)
-      emitter.play(this.host, emitter.start.clone(), hostDuration);
-    this.events.forEach((event, index) => {
-      emitter.play(event, this.starts[index].clone().mul(scale).add(base), event.T.clone().mul(scale));
-    });
-    if (pre)
-      emitter.play(this.host, base.add(steal), hostDuration);
+    this.host.playDuration = duration.clone().sub(steal);
+    this.host.t.copyFrom(this.t);
+    const base = this.t.clone();
+    if (this.ast.side === "pre")
+      this.host.t.add(steal);
+    else
+      base.add(this.host.playDuration);
+    for (const [event, start] of this.starts) {
+      event.t.copyFrom(start).mul(scale).add(base);
+      event.playDuration = event.T.clone().mul(scale);
+    }
+  }
+  emitPlayback(emitter) {
+    for (const member of this.members)
+      emitter.play(member);
+  }
+  /**
+   * 倚音内容作为子域排成一个刚性块，块内的附件随它就位；块的成员是各倚音的主体
+   * 各记谱法的倚音画法共用它，只决定块与宿主的相对位置
+   */
+  layoutGraces(context) {
+    return context.layoutSubdomain(this, this.graceColumns.map((column) => column.map(context.hostOf)), this.root, this.attachments);
   }
   /**
    * 宿主留在轨道基线上，倚音整体抬到它的左上或右上角
    *
-   * 倚音内容作为子域先排成一个刚性块，块内的附件同时就位；含约束留白的宽度计入复合盒，
-   * 因此左右邻居会被固有宽度推开，不会在空间紧张时被压穿。
+   * 倚音块含约束留白的宽度计入复合盒，因此左右邻居会被固有宽度推开，不会在空间紧张时被压穿。
    */
-  prepareLayout(context) {
-    transferFunctionAddons(this, this.host);
-    const block = context.layoutSubdomain(this, this.graceColumns, this.root, this.attachments);
-    const hostWidth = layoutLocalSequence([this.host], context);
-    this.springConfig = { ...this.host.springConfig };
-    const graceEm = this.ast.size * GRACE_SCALE;
+  prepareLayout(self, context) {
+    const block = this.layoutGraces(context);
+    const host = context.hostOf(this.host);
+    host.addon = self.addon;
+    self.addon = void 0;
+    const hostWidth = context.prepareHost(host);
+    const { box, ports } = self;
+    const graceEm = this.ast.size * this.root.scale;
     const sideGap = graceEm * 0.2;
     const rise = graceEm * GRACE_RISE;
     const pre = this.ast.side === "pre";
-    const shoulder = this.host.ports[SHOULDER_PORT]?.y ?? 0;
-    const graceTop = shoulder - rise - block.height;
-    const hostBounds = getLayoutBounds(this.host);
+    const shoulder = host.ports[SHOULDER_PORT]?.y ?? 0;
+    const { w: blockWidth, h: blockHeight } = block.box;
+    const graceTop = shoulder - rise - blockHeight;
+    const hostBounds = getLayoutBounds(host);
     const lift = Math.max(0, -graceTop, -hostBounds.y);
     const graceX = pre ? 0 : hostWidth + sideGap;
-    this.hostOffset = {
-      x: this.host.box.x + (pre ? block.width + sideGap : 0),
+    const hostOffset = {
+      x: host.box.x + (pre ? blockWidth + sideGap : 0),
       y: lift
     };
-    this.graceOffsets = block.positions.map((position) => ({
-      x: graceX + position.x,
-      y: graceTop + lift + position.y
-    }));
-    this.box.w = hostWidth + sideGap + block.width;
-    this.box.h = lift + hostBounds.y + hostBounds.h;
-    this.box.anchor = this.hostOffset.x + this.host.box.anchor;
-    this.box.visualAxis = lift + this.host.box.visualAxis;
-    for (const name in this.host.ports) {
-      const port = this.host.ports[name];
-      this.ports[name] = {
-        ...port,
-        x: this.hostOffset.x + port.x,
-        y: this.hostOffset.y + port.y
-      };
-    }
-    this.ports[SHOULDER_PORT] ??= { x: this.box.anchor, y: this.hostOffset.y };
-    const rhythmic = this.graces.filter((grace) => !grace.T.isZero());
+    const blockOffset = { x: graceX, y: graceTop + lift };
+    box.w = hostWidth + sideGap + blockWidth;
+    box.h = lift + hostBounds.y + hostBounds.h;
+    box.anchor = hostOffset.x + host.box.anchor;
+    box.visualAxis = lift + host.box.visualAxis;
+    composeHost(self, [{ host, ...hostOffset }, { host: block, ...blockOffset }]);
+    ports[SHOULDER_PORT] ??= { x: box.anchor, y: hostOffset.y };
+    const graces = block.members;
+    const rhythmic = graces.filter((grace) => !grace.host.node.T.isZero());
     const near = pre ? rhythmic.at(-1) : rhythmic[0];
-    this.hookOrigin = near ? {
-      x: this.graceOffsets[this.graces.indexOf(near)].x + near.box.anchor,
-      y: Math.max(...this.graces.map((grace, index) => this.graceOffsets[index].y + grace.box.h))
+    const hookOrigin = near ? {
+      x: blockOffset.x + near.x + near.host.box.anchor,
+      y: blockOffset.y + Math.max(...graces.map((grace) => grace.y + grace.host.box.h))
     } : null;
+    self.data = { host, block, hookOrigin };
   }
-  /** 引擎每次改变本节点坐标后，按准备阶段保存的局部偏移重算成员绝对坐标 */
-  onPlaced() {
-    this.host.box.x = this.box.x + this.hostOffset.x;
-    this.host.box.y = this.box.y + this.hostOffset.y;
-    this.host.onPlaced?.();
-    this.graces.forEach((grace, i) => {
-      grace.box.x = this.box.x + this.graceOffsets[i].x;
-      grace.box.y = this.box.y + this.graceOffsets[i].y;
-      grace.onPlaced?.();
-    });
-  }
-  paint(painter) {
-    for (const member of [this.host, ...this.graces])
-      paintVisual(painter, member);
-    if (!this.hookOrigin)
+  paint({ box, data }, painter) {
+    paintVisual(painter, data.host);
+    for (const grace of data.block.members)
+      paintVisual(painter, grace.host);
+    const { hookOrigin } = data;
+    if (!hookOrigin)
       return;
-    const graceEm = this.ast.size * GRACE_SCALE;
-    const hookOrigin = this.hookOrigin;
+    const graceEm = this.ast.size * this.root.scale;
     const dir = this.ast.side === "pre" ? 1 : -1;
     painter.drawPath(HOOK_COMMANDS, { stroke: "#000", strokeWidth: Math.max(0.8, graceEm * HOOK_WIDTH) }, {
-      x: this.box.x + hookOrigin.x,
-      y: this.box.y + hookOrigin.y,
+      x: box.x + hookOrigin.x,
+      y: box.y + hookOrigin.y,
       scaleX: graceEm * dir,
       scaleY: graceEm
     });
@@ -7417,7 +7361,7 @@ function findPitchNode(columns, node, host) {
       return check(previous);
   }
 }
-var GlissFunction = class extends ASTFunctionNode {
+var GlissNode = class extends ASTFunctionNode {
   static def = {
     name: ["gliss"],
     description: "\u6ED1\u97F3\u8FDE\u7EBF",
@@ -7425,7 +7369,6 @@ var GlissFunction = class extends ASTFunctionNode {
 1 -@a 5@b @gliss(a, b)
 ~~~
 \u82E5\u9644\u5C5E\u5BF9\u8C61\u65E0\u97F3\u9AD8\uFF0C\u5C06\u4F7F\u7528\u524D\u9762\u6700\u8FD1\u7684\u540C\u8F68\u6709\u97F3\u9AD8\u5BF9\u8C61\u7684\u97F3\u9AD8\uFF1B\u64AD\u653E\u65F6\u4ECE\u8D77\u70B9\u97F3\u6BB5\u6309\u534A\u97F3\u9636\u79BB\u6563\u8FC7\u6E21\u81F3\u7EC8\u70B9\u97F3\u9AD8\u3002`,
-    allowExtraArgs: false,
     args: [
       { type: "label", default: null, description: "\u4E00\u4E2A\u7AEF\u70B9\u7684\u6807\u7B7E\uFF0C\u5148\u540E\u6309\u8C31\u9762\u65F6\u95F4\u786E\u5B9A" },
       { type: "label", default: null, description: "\u53E6\u4E00\u4E2A\u7AEF\u70B9\u7684\u6807\u7B7E" }
@@ -7440,7 +7383,7 @@ var GlissFunction = class extends ASTFunctionNode {
   loweringEnter(ctx) {
     const from = ctx.getTemporalNodes(this.from).at(-1);
     const to = ctx.getTemporalNodes(this.to).at(-1);
-    if (!from || !to || !isVisualTemporalNode(from) || !isVisualTemporalNode(to)) {
+    if (!from?.visual || !to?.visual) {
       ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("gliss", this.sourceSpan));
       return [];
     }
@@ -7455,70 +7398,10 @@ var GlissFunction = class extends ASTFunctionNode {
     return from && to ? `@gliss(${from}, ${to})` : source.slice(this.sourceSpan.start, this.sourceSpan.end);
   }
 };
-var GlissNode = GlissFunction;
-function layoutHost(node, line) {
-  while (node.foldedInto && isVisualTemporalNode(node.foldedInto) && (!line || line.columnOf(node) < 0)) {
+function columnNode(node, line) {
+  while (node.foldedInto?.visual && (!line || line.columnOf(node) < 0))
     node = node.foldedInto;
-  }
   return node;
-}
-function reserveSide(el, side, min) {
-  const w = side === "L" ? "WL" : "WR";
-  const m = side === "L" ? "margin_L" : "margin_R";
-  if (min > el[w]) {
-    el[m] = Math.max(0, el[w] + el[m] - min);
-    el[w] = min;
-  }
-}
-function reserveSpan(line, track, from, to, minSpan) {
-  if (minSpan <= 0)
-    return;
-  line.registerHorizontalLayoutHook(from, to, ({ columns, rows, start, end, X, fixed }) => {
-    let row = 0;
-    while (row < rows && columns[start][row].time.track !== track)
-      row++;
-    if (row >= rows)
-      return;
-    let needed = minSpan;
-    let total = 0;
-    const gaps = new Float64Array(end - start);
-    for (let c = start; c < end; c++) {
-      if (fixed[c]) {
-        needed -= X[c + 1] - X[c];
-        continue;
-      }
-      let gap = 0;
-      for (let r = 0; r < rows; r++) {
-        const a = columns[c][r], b = columns[c + 1][r];
-        gap = Math.max(gap, a.WR + a.margin_R + b.WL + b.margin_L);
-      }
-      gaps[c - start] = gap;
-      total += gap;
-    }
-    if (needed <= 0)
-      return;
-    if (total <= 0) {
-      for (let c = start; c < end; c++) {
-        if (!fixed[c]) {
-          reserveSide(columns[c][row], "R", needed);
-          break;
-        }
-      }
-      return;
-    }
-    const scale = needed / total;
-    for (let c = start; c < end; c++) {
-      if (fixed[c])
-        continue;
-      const a = columns[c][row], b = columns[c + 1][row];
-      const target = gaps[c - start] * scale;
-      const wA = a.WR + a.margin_R;
-      const pair = wA + b.WL + b.margin_L;
-      const rightTarget = pair > 0 ? target * (wA / pair) : target / 2;
-      reserveSide(a, "R", rightTarget);
-      reserveSide(b, "L", target - rightTarget);
-    }
-  });
 }
 var GlissAttachment = class {
   sourceSpan;
@@ -7532,8 +7415,8 @@ var GlissAttachment = class {
   }
   finalize({ columns, diagnostics }) {
     const [a, b] = this.endPoints;
-    let fromHost = layoutHost(a);
-    let toHost = layoutHost(b);
+    let fromHost = columnNode(a);
+    let toHost = columnNode(b);
     if (fromHost.t.equals(toHost.t)) {
       throw new ErrorDiagnostic("E_GLISS_ORDER", "@gliss \u4E24\u4E2A\u7AEF\u70B9\u4E0D\u80FD\u4F4D\u4E8E\u540C\u4E00\u65F6\u523B", this.sourceSpan);
     }
@@ -7550,103 +7433,109 @@ var GlissAttachment = class {
     }
     this.direction = Math.sign(targetPitchNode.resolvedMidi - sourcePitchNode.resolvedMidi);
     const emit = endpoint.emitPlayback;
-    const targetMidi2 = targetPitchNode.resolvedMidi + (targetPitchNode.playbackState?.pitchShift ?? 0);
     endpoint.emitPlayback = (emitter) => {
       emit?.call(endpoint, emitter);
-      const { start: glissStart, end: glissEnd } = emitter;
-      emitter.defer((context) => {
-        for (let i = context.notes.length - 1; i >= 0; i--) {
-          const note = context.notes[i];
-          if (note.track !== emitter.track)
-            continue;
-          if (!note.end.equals(glissEnd))
-            return;
-          context.transform(note, (_ctx, owned) => {
-            const item = owned.at(-1);
-            const startFrom = glissStart.compare(item.start) > 0 ? glissStart : item.start;
-            const steps = Math.abs(targetMidi2 - item.midi);
-            if (item.end.compare(startFrom) <= 0 || steps <= 1)
-              return;
-            const dir = Math.sign(targetMidi2 - item.midi);
-            const step = item.end.clone().sub(startFrom).div(steps);
-            return [
-              ...owned.slice(0, -1),
-              ...Array.from({ length: steps }, (_, k) => ({
-                ...item,
-                start: k === 0 ? item.start.clone() : step.clone().mul(k).add(startFrom),
-                end: step.clone().mul(k + 1).add(startFrom),
-                midi: item.midi + k * dir
-              }))
-            ];
-          });
+      const targetMidi2 = targetPitchNode.resolvedMidi + emitter.stateAt(targetPitchNode).pitchShift;
+      const { start: glissStart, end: glissEnd, notes, track } = emitter;
+      for (let i = notes.length - 1; i >= 0; i--) {
+        const note = notes[i];
+        if (note.track !== track)
+          continue;
+        if (!note.end.equals(glissEnd))
           return;
-        }
-      });
+        emitter.transform(note, (_ctx, owned) => {
+          const item = owned.at(-1);
+          const startFrom = glissStart.compare(item.start) > 0 ? glissStart : item.start;
+          const interval = targetMidi2 - item.midi;
+          const steps = Math.abs(interval);
+          if (item.end.compare(startFrom) <= 0 || steps <= 1)
+            return;
+          const dir = Math.sign(interval);
+          const step = item.end.clone().sub(startFrom).div(steps);
+          return [
+            ...owned.slice(0, -1),
+            ...Array.from({ length: steps }, (_, k) => ({
+              ...item,
+              start: k === 0 ? item.start.clone() : step.clone().mul(k).add(startFrom),
+              end: step.clone().mul(k + 1).add(startFrom),
+              midi: item.midi + k * dir
+            }))
+          ];
+        });
+        return;
+      }
     };
   }
-  /** 定位端点所在时间列，并为箭头登记水平留白 */
-  prepareHorizontal(lines) {
+  /** 端点所在的行与时间列；不在同一排版域的不同时间列时为 undefined */
+  locate(lines, lineOf) {
     const [endpoint, target] = this.endPoints;
-    const fromLine = lines[endpoint.layoutLine];
-    const toLine = lines[target.layoutLine];
-    const from = fromLine && layoutHost(endpoint, fromLine);
-    const to = toLine && layoutHost(target, toLine);
-    const start = from ? fromLine.columnOf(from) : -1;
-    const end = to ? toLine.columnOf(to) : -1;
-    if (!fromLine || !toLine || start < 0 || end < 0 || fromLine === toLine && end <= start) {
+    const fromLine = lines[lineOf(endpoint)];
+    const toLine = lines[lineOf(target)];
+    const fromNode = fromLine && columnNode(endpoint, fromLine);
+    const toNode = toLine && columnNode(target, toLine);
+    const start = fromNode ? fromLine.columnOf(fromNode) : -1;
+    const end = toNode ? toLine.columnOf(toNode) : -1;
+    if (!fromLine || !toLine || start < 0 || end < 0 || fromLine === toLine && end <= start)
+      return;
+    return { fromLine, toLine, fromNode, toNode, start, end };
+  }
+  /** 为箭头登记水平留白 */
+  prepareHorizontal(lines, { lineOf, hostOf }) {
+    const [endpoint, target] = this.endPoints;
+    const located = this.locate(lines, lineOf);
+    if (!located)
       throw new ErrorDiagnostic("E_GLISS_DOMAIN", "@gliss \u7684\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u6392\u7248\u57DF\u7684\u4E0D\u540C\u65F6\u95F4\u5217", this.sourceSpan);
-    }
-    const span = Math.max(endpoint.ast.size, target.ast.size) * 1.4;
+    const { fromLine, toLine, fromNode, toNode, start, end } = located;
+    const from = hostOf(fromNode), to = hostOf(toNode);
+    const span = Math.max(sizeOf(endpoint), sizeOf(target)) * 1.4;
     const right = from.box.w - from.box.anchor + span;
     if (fromLine === toLine) {
-      reserveSpan(fromLine, from.track, from, to, right + to.box.anchor);
+      reserveSpan(fromLine, fromNode, toNode, { width: right + to.box.anchor });
       return;
     }
     const lastCol = fromLine.columns.length - 1;
     if (start < lastCol) {
       const lastRight = Math.max(...fromLine.columns[lastCol].map((h) => h.box.w - h.box.anchor));
-      reserveSpan(fromLine, from.track, from, fromLine.columns[lastCol][0], right - lastRight);
+      reserveSpan(fromLine, fromNode, fromLine.columns[lastCol][0].node, { width: right - lastRight });
     } else {
-      fromLine.registerHorizontalLayoutHook(from, from, ({ columns }) => {
-        for (const element of columns[start])
-          element.WR = Math.max(element.WR, right);
-      });
+      fromLine.registerHorizontalLayoutHook([fromNode, fromNode], (context) => padSide(context, start, fromNode, "R", right));
     }
     const left = to.box.anchor + span;
-    const entry = toLine.trackRuns.get(target.track)?.find((item) => !item.T.isZero());
-    if (entry && toLine.columnOf(entry) < end) {
-      reserveSpan(toLine, to.track, entry, to, left - entry.box.anchor);
+    const entry = toLine.trackRuns.get(target.track)?.find((item) => !item.node.T.isZero());
+    if (entry && toLine.columnOf(entry.node) < end) {
+      reserveSpan(toLine, entry.node, toNode, { width: left - entry.box.anchor });
     } else {
-      toLine.registerHorizontalLayoutHook(to, to, ({ columns }) => {
-        for (const element of columns[end])
-          element.WL = Math.max(element.WL, left);
-      });
+      toLine.registerHorizontalLayoutHook([toNode, toNode], (context) => padSide(context, end, toNode, "L", left));
     }
   }
   createGeometry(context) {
-    const [from, to] = this.endPoints;
-    const size = Math.max(from.ast.size, to.ast.size);
+    const { line } = context;
+    const [from, to] = this.endPoints.map(context.hostOf);
+    const first = context.lineOf(from.node), last = context.lineOf(to.node);
+    const size = Math.max(sizeOf(from.node), sizeOf(to.node));
     const gap = size * 0.12;
-    const dy = from.track === to.track ? (this.direction ?? 0) * size * 0.24 : 0;
+    const dy = from.node.track === to.node.track ? (this.direction ?? 0) * size * 0.24 : 0;
     const start = { x: from.box.x + from.box.w + gap, y: from.box.y + from.box.visualAxis + dy };
     const end = {
       x: to.box.x - gap,
-      y: from.track === to.track && this.direction === void 0 && from.layoutLine === to.layoutLine ? start.y : to.box.y + to.box.visualAxis - dy
+      y: from.node.track === to.node.track && this.direction === void 0 && first === last ? start.y : to.box.y + to.box.visualAxis - dy
     };
-    const pairs = [[start, end, from.layoutLine, from.track]];
-    if (from.layoutLine !== to.layoutLine) {
-      const end1X = Math.max(start.x + size, lineRightX(context, from.layoutLine));
-      const start2X = Math.min(end.x - size, lineEntryX(context, to.layoutLine, to.track, end.x));
+    const pairs = [[start, end, first]];
+    if (first !== last) {
+      const end1X = Math.max(start.x + size, context.lineSpan(first, from.node.track).right);
+      const start2X = Math.min(end.x - size, context.lineSpan(last, to.node.track).left);
       const w1 = end1X - start.x;
-      const cut = dy * (1 - 2 * w1 / (w1 + end.x - start2X));
-      pairs[0] = [start, { x: end1X, y: start.y - dy + cut }, from.layoutLine, from.track];
-      pairs.push([{ x: start2X, y: end.y + dy + cut }, end, to.layoutLine, to.track]);
+      const cut = context.scratch(this, () => dy * (1 - 2 * w1 / (w1 + end.x - start2X)));
+      pairs[0] = [start, { x: end1X, y: start.y - dy + cut }, first];
+      pairs.push([{ x: start2X, y: end.y + dy + cut }, end, last]);
     } else if (end.x <= start.x) {
       throw new ErrorDiagnostic("E_GLISS_SPACE", "@gliss \u7684\u7AEF\u70B9\u4E4B\u95F4\u6CA1\u6709\u53EF\u7528\u7684\u6C34\u5E73\u7ED8\u5236\u7A7A\u95F4", this.sourceSpan);
     }
     const strokeWidth = size * 0.05;
     const commands = [];
-    const regions = pairs.map(([s, e, line, track], i) => {
+    const regions = pairs.flatMap(([s, e, at], i) => {
+      if (at !== line)
+        return [];
       const part = [{ op: "M", ...s }, { op: "L", ...e }];
       if (i === pairs.length - 1) {
         const angle = Math.atan2(e.y - s.y, e.x - s.x);
@@ -7659,19 +7548,15 @@ var GlissAttachment = class {
       }
       commands.push(...part);
       const bounds = pathBounds(part);
-      return {
+      return [{
         x: bounds.x - strokeWidth / 2,
         y: bounds.y - strokeWidth / 2,
         w: bounds.w + strokeWidth,
-        h: bounds.h + strokeWidth,
-        line,
-        track
-      };
+        h: bounds.h + strokeWidth
+      }];
     });
     return {
       regions,
-      // 跨轨连线不把整段高度算到起点轨，否则纵向求解会反复撑开两轨
-      occupancy: from.track === to.track ? regions : [],
       paint: (painter) => {
         painter.drawPath(commands, { fill: "none", stroke: "#000", strokeWidth });
       }
@@ -7680,7 +7565,7 @@ var GlissAttachment = class {
 };
 
 // node_modules/jpfun/dist/functions/slide/index.js
-var SlideFunction = class extends ASTFunctionNode {
+var SlideNode = class extends ASTFunctionNode {
   static def = {
     name: ["slide"],
     description: "\u6ED1\u5165\u6216\u6ED1\u51FA\u8BB0\u53F7",
@@ -7688,7 +7573,6 @@ var SlideFunction = class extends ASTFunctionNode {
 @slide(5, side=pre, direction=up)
 ~~~
 \u4EC5\u7ED8\u5236\uFF0C\u4E0D\u6539\u53D8\u65F6\u503C\u548C\u64AD\u653E\u3002pre \u4FEE\u9970\u5185\u5BB9\u9996\u7AEF\uFF0Cpost \u4FEE\u9970\u672B\u7AEF\uFF1Bup/down \u8868\u793A\u968F\u65F6\u95F4\u4E0A\u884C/\u4E0B\u884C\u3002`,
-    allowExtraArgs: false,
     args: [
       { type: "content", default: null, description: "\u88AB\u4FEE\u9970\u7684\u5185\u5BB9" },
       { name: "side", type: "string", default: "pre", description: "pre \u6ED1\u5165\uFF0Cpost \u6ED1\u51FA" },
@@ -7721,7 +7605,7 @@ var SlideFunction = class extends ASTFunctionNode {
     const group = {
       // 只保留首端或末端，不收集整段内容
       onTemporal(node) {
-        if (isVisualTemporalNode(node) && (!pre || !group.host))
+        if (node.visual && (!pre || !group.host))
           group.host = node;
       }
     };
@@ -7732,34 +7616,18 @@ var SlideFunction = class extends ASTFunctionNode {
     const { host } = ctx.endLoweringGroup(this);
     if (!host)
       throw new ErrorDiagnostic("E_SLIDE_CONTENT", "@slide \u7684\u5185\u5BB9\u5FC5\u987B\u5305\u542B\u53EF\u7ED8\u5236\u5BF9\u8C61", this.sourceSpan);
-    const attachment = new SlideAttachment(host, this);
-    ctx.addAttachment(attachment);
-    const prepare = host.prepareHorizontal;
-    host.prepareHorizontal = (line) => {
-      prepare?.call(host, line);
-      if (line.columnOf(host) < 0)
-        return;
-      line.registerHorizontalLayoutHook(host, host, ({ columns, start }) => {
-        const pre = this.side === "pre";
-        const edge = pre ? "WL" : "WR";
-        const inset = pre ? host.box.anchor : host.box.w - host.box.anchor;
-        const space = inset + attachment.length + host.ast.size * 0.22;
-        for (const element of columns[start]) {
-          if (element.box !== host.box)
-            continue;
-          element[edge] = Math.max(element[edge], space);
-        }
-      });
-    };
+    ctx.addAttachment(new SlideAttachment(host, this));
     return [];
   }
   toString(source) {
     return `@slide(${this.content.toString(source)}, side=${this.side}, direction=${this.direction})`;
   }
 };
-var SlideNode = SlideFunction;
+function slideLength(host) {
+  const size = sizeOf(host.node);
+  return Math.max(size * 0.25, host.box.visualAxis - (host.ports["shoulder"]?.y ?? 0) + size * 0.1);
+}
 var SlideAttachment = class {
-  host;
   owner;
   kind = "slide";
   layer = "foreground";
@@ -7767,23 +7635,40 @@ var SlideAttachment = class {
   get sourceSpan() {
     return this.owner.sourceSpan;
   }
-  constructor(host, owner) {
-    this.host = host;
+  constructor(node, owner) {
     this.owner = owner;
-    this.endPoints = [host];
+    this.endPoints = [node];
   }
-  get length() {
-    const { host } = this;
-    return host.box.visualAxis - (host.ports["shoulder"]?.y ?? 0) + host.ast.size * 0.1;
+  /**
+   * 为滑音线留出横向空间：宿主这一侧的占用至少容下线长，重复记号不累加，墨迹盒保持不变；
+   * 线高出数字的部分不推开上方的邻居，报为墨迹，只让包住宿主的框容下它
+   */
+  reserve(host) {
+    const { box } = host;
+    const side = this.owner.side === "pre" ? "left" : "right";
+    const inset = side === "left" ? box.anchor : box.w - box.anchor;
+    reserveHost(host, { [side]: inset + slideLength(host) + sizeOf(host.node) * 0.22 });
+    return this.shape(host, { x: 0, y: 0 }).region;
   }
-  createGeometry() {
-    const { host, owner } = this;
-    const size = host.ast.size;
+  createGeometry({ hostOf }) {
+    const host = hostOf(this.endPoints[0]);
+    const { commands, strokeWidth, region } = this.shape(host, host.box);
+    return {
+      regions: [region],
+      paint(painter) {
+        painter.drawPath(commands, { fill: "none", stroke: "#000", strokeWidth });
+      }
+    };
+  }
+  /** 线与它的区域，origin 是宿主墨迹盒的左上角：预留时取原点，得到相对墨迹盒的墨迹 */
+  shape(host, origin) {
+    const { owner } = this;
+    const size = sizeOf(host.node);
     const pre = owner.side === "pre";
-    const length = this.length;
+    const length = slideLength(host);
     const up = owner.direction === "up";
-    const bottom = host.box.y + host.box.visualAxis;
-    const left = pre ? host.box.x - size * 0.12 - length : host.box.x + host.box.w + size * 0.12;
+    const bottom = origin.y + host.box.visualAxis;
+    const left = pre ? origin.x - size * 0.12 - length : origin.x + host.box.w + size * 0.12;
     const start = { x: left, y: up ? bottom : bottom - length };
     const end = { x: left + length, y: up ? bottom - length : bottom };
     const angle = up ? -Math.PI / 4 : Math.PI / 4;
@@ -7804,16 +7689,9 @@ var SlideAttachment = class {
       x: bounds.x - strokeWidth / 2,
       y: bounds.y - strokeWidth / 2,
       w: bounds.w + strokeWidth,
-      h: bounds.h + strokeWidth,
-      line: host.layoutLine,
-      track: host.track
+      h: bounds.h + strokeWidth
     };
-    return {
-      regions: [region],
-      paint(painter) {
-        painter.drawPath(commands, { fill: "none", stroke: "#000", strokeWidth });
-      }
-    };
+    return { commands, strokeWidth, region };
   }
 };
 
@@ -7946,7 +7824,7 @@ var DefaultTextMeasurer = class {
     };
   }
 };
-var defaultTextMeasurer = new DefaultTextMeasurer();
+var defaultTextMeasurer = Object.freeze(new DefaultTextMeasurer());
 
 // node_modules/jpfun/dist/parser/parse-utils/string-utils.js
 function findClosingQuote(source, quotePos, end) {
@@ -7958,8 +7836,11 @@ function findClosingQuote(source, quotePos, end) {
   }
   return -1;
 }
+function isQuotedString(source, start = 0, end = source.length) {
+  return source[start] === '"' && findClosingQuote(source, start, end) === end - 1;
+}
 function parseString(source) {
-  const quoted = source.length >= 2 && source.startsWith('"') && source.endsWith('"');
+  const quoted = isQuotedString(source);
   const raw = quoted ? source.slice(1, -1) : source;
   let diagnostic;
   const text = raw.replace(/\\(u.{0,4}|.)/gs, (escape, body, offset) => {
@@ -7996,13 +7877,6 @@ var CHAR_BOM = 65279;
 var CHAR_QUOTE_DOUBLE = 34;
 var CHAR_BACKSLASH = 92;
 var CHAR_PERCENT = 37;
-var MAX_CACHED_SPACES = 32;
-var SHORT_SPACES = [];
-function getSpaces(length) {
-  if (length > MAX_CACHED_SPACES)
-    return " ".repeat(length);
-  return SHORT_SPACES[length] ??= " ".repeat(length);
-}
 function isNonLineWhitespace(ch) {
   if (ch === CHAR_SPACE || ch === CHAR_TAB || ch === CHAR_VTAB || ch === CHAR_FF)
     return true;
@@ -8034,9 +7908,8 @@ function preprocessSource(source) {
     for (let p = runStart; p < runEnd; p += 2)
       pushReplaceRange(p, p + 1);
   };
-  let inQuote = 0;
+  let quoteEnd = -1;
   let noPairedQuoteAfter = false;
-  let escaped = false;
   let pendingCommentStart = -1;
   let tailBackslashRunStart = -1;
   let tailBackslashRunCount = 0;
@@ -8067,21 +7940,14 @@ function preprocessSource(source) {
       }
       if (isOddBackslashRun)
         pushReplaceRange(i, i + newlineWidth);
-      else if (inQuote === 0 && newlineWidth === 2)
+      else if (i > quoteEnd && newlineWidth === 2)
         pushReplaceRange(i, i + 1);
       tailBackslashRunStart = -1;
       tailBackslashRunCount = 0;
-      escaped = false;
       i += newlineWidth;
       continue;
     }
-    if (inQuote !== 0) {
-      if (escaped)
-        escaped = false;
-      else if (ch === CHAR_BACKSLASH)
-        escaped = true;
-      else if (ch === inQuote)
-        inQuote = 0;
+    if (i <= quoteEnd) {
       if (!isNonLineWhitespace(ch))
         updateLineTailState(i, ch);
       i++;
@@ -8089,16 +7955,10 @@ function preprocessSource(source) {
     }
     if (ch === CHAR_QUOTE_DOUBLE) {
       if (!noPairedQuoteAfter) {
-        if (findClosingQuote(source, i, sourceLength) < 0)
-          noPairedQuoteAfter = true;
-        else
-          inQuote = ch;
+        quoteEnd = findClosingQuote(source, i, sourceLength);
+        noPairedQuoteAfter = quoteEnd < 0;
       }
-      updateLineTailState(i, ch);
-      i++;
-      continue;
-    }
-    if (ch === CHAR_PERCENT) {
+    } else if (ch === CHAR_PERCENT) {
       pendingCommentStart = i;
       i++;
       while (i < sourceLength) {
@@ -8127,7 +7987,7 @@ function preprocessSource(source) {
     const end = replaceRanges[i + 1];
     if (lastCopyStart < start)
       chunks.push(source.slice(lastCopyStart, start));
-    chunks.push(getSpaces(end - start));
+    chunks.push(" ".repeat(end - start));
     lastCopyStart = end;
   }
   if (lastCopyStart < sourceLength)
@@ -8136,7 +7996,7 @@ function preprocessSource(source) {
 }
 
 // node_modules/jpfun/dist/parser/parse-utils/call-utils.js
-var CALL_NAME_CHAR_RE = /[A-Za-z0-9_./-]/;
+var CALL_NAME_CHAR_RE = /[\w./|$-]/;
 function readCall(source, atPos, end) {
   let i = atPos + 1;
   while (i < end && CALL_NAME_CHAR_RE.test(source[i]))
@@ -8152,17 +8012,16 @@ function readCall(source, atPos, end) {
   const argInfo = [];
   let lastCommaPos = openPos + 1;
   let equals = -1;
-  const pushArg = (end2, commaPos, keepEmpty = false) => {
+  const pushArg = (end2, commaPos) => {
     const span = trimRange(source, lastCommaPos, end2);
-    if (!keepEmpty && span.start >= span.end)
+    if (commaPos === void 0 && span.start >= span.end)
       return;
-    const nameSpan = equals > span.start ? trimRange(source, span.start, equals) : void 0;
-    const valueSpan = equals > span.start ? trimRange(source, equals + 1, span.end) : span;
+    const named = equals > span.start;
     argInfo.push({
       span,
-      valueSpan,
-      nameSpan,
-      equalsSpan: equals > span.start ? { start: equals, end: equals + 1 } : void 0,
+      valueSpan: named ? trimRange(source, equals + 1, span.end) : span,
+      nameSpan: named ? trimRange(source, span.start, equals) : void 0,
+      equalsSpan: named ? { start: equals, end: equals + 1 } : void 0,
       commaSpan: commaPos === void 0 ? void 0 : { start: commaPos, end: commaPos + 1 }
     });
   };
@@ -8177,9 +8036,9 @@ function readCall(source, atPos, end) {
   for (i++; i < end; i++) {
     const ch = source[i];
     if (ch === '"') {
-      i = findClosingQuote(source, i, end);
-      if (i < 0)
-        break;
+      const q = findClosingQuote(source, i, end);
+      if (q >= 0)
+        i = q;
     } else if (ch === "{")
       braceDepth++;
     else if (ch === "}")
@@ -8192,15 +8051,34 @@ function readCall(source, atPos, end) {
       pushArg(i);
       return callInfo(i + 1, { start: i, end: i + 1 });
     } else if (ch === "," && parenDepth === 1 && braceDepth === 0) {
-      pushArg(i, i, true);
+      pushArg(i, i);
       lastCommaPos = i + 1;
       equals = -1;
     } else if (ch === "=" && equals === -1 && parenDepth === 1 && braceDepth === 0) {
-      equals = i;
+      if (i + 1 < end && source[i + 1] === "=")
+        i++;
+      else if (!"!<>".includes(source[i - 1]))
+        equals = i;
     }
   }
   pushArg(end);
   return callInfo(end);
+}
+function checkCall(call, collect) {
+  if (!call.closeParenSpan)
+    report(Diagnostic.error.UnterminatedCall(call.name, call.span), collect);
+  let named = false;
+  for (const arg of call.args) {
+    if (arg.nameSpan)
+      named = true;
+    else if (named && (call.closeParenSpan || arg.commaSpan))
+      report(Diagnostic.error.PosAfterNamedArg(call.name, arg.span), collect);
+  }
+}
+function report(error, collect) {
+  if (!collect)
+    throw error;
+  collect.push(error);
 }
 function callArgName(source, arg) {
   const span = arg?.nameSpan;
@@ -8221,9 +8099,9 @@ function findRightParen(source, start, end) {
   for (let i = start; i < end; i++) {
     const ch = source[i];
     if (ch === '"') {
-      i = findClosingQuote(source, i, end);
-      if (i < 0)
-        break;
+      const q = findClosingQuote(source, i, end);
+      if (q >= 0)
+        i = q;
     } else if (ch === "(")
       parenDepth++;
     else if (ch === ")" && --parenDepth === 0)
@@ -8238,9 +8116,9 @@ function readBrace(source, lBracePos, end) {
   for (let i = lBracePos + 1; i < end; i++) {
     const ch = source[i];
     if (ch === '"') {
-      i = findClosingQuote(source, i, end);
-      if (i < 0)
-        break;
+      const q = findClosingQuote(source, i, end);
+      if (q >= 0)
+        i = q;
     } else if (ch === "{")
       depth++;
     else if (ch === "}" && --depth === 0)
@@ -8264,146 +8142,354 @@ function readLabel(source, at, end) {
 }
 
 // node_modules/jpfun/dist/parser/parse-utils/length-utils.js
-var LENGTH_RE = /^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z%]+)?$/i;
-var availableUnits = ["em", "px"];
+var LENGTH_RE = /^(\S+?)(em|px)?$/i;
+var decimal = new Intl.NumberFormat("en-US", { useGrouping: false, maximumSignificantDigits: 17 });
 function parseLength(value) {
-  const match = value.match(LENGTH_RE);
+  const match = LENGTH_RE.exec(value);
   if (!match)
-    return Diagnostic.warning.InvalidLength(value, { start: 0, end: value.length });
-  const num = parseFloat(match[1]);
+    return null;
+  const num = Number(match[1]) + 0;
   if (!Number.isFinite(num))
-    return Diagnostic.warning.InvalidLength(value, { start: 0, end: value.length });
-  if (match[2]) {
-    const unit = match[2].toLowerCase();
-    if (availableUnits.includes(unit))
-      return { value: num, unit };
-    else
-      return Diagnostic.warning.InvalidLengthUnit(unit, { start: match[1].length, end: value.length });
-  } else {
-    return { value: num, unit: "px" };
+    return null;
+  return match[2]?.toLowerCase() === "em" ? { px: 0, em: num } : { px: num, em: 0 };
+}
+function formatLength({ px: px2, em }) {
+  if (!em)
+    return `${decimal.format(px2 || 0)}px`;
+  const e = `${decimal.format(em)}em`;
+  if (!px2)
+    return e;
+  return `${e} ${px2 > 0 ? "+" : "-"} ${decimal.format(Math.abs(px2))}px`;
+}
+
+// node_modules/jpfun/dist/parser/evalExpr.js
+function isContentValue(value) {
+  return value?.kind === "content";
+}
+var IDENT_RE = /^(?!__proto__$)[A-Za-z_]\w*$/;
+function typeOf(value) {
+  return typeof value?.evaluate === "function" ? "function" : isContentValue(value) ? "content" : typeof value?.px === "number" ? "length" : typeof value;
+}
+var LEVELS = [["||"], ["&&"], ["==", "!="], ["<=", ">=", "<", ">"], ["+", "-"], ["*", "/"]];
+var OPERATORS = [...LEVELS.flat(), "!"];
+var WORD_RE = /[\w.]/;
+var SPACE_RE2 = /\s/;
+function wordEnd(source, at, end) {
+  while (at < end && WORD_RE.test(source[at]))
+    at++;
+  return at;
+}
+function readAt(source, at, end) {
+  const nameEnd = wordEnd(source, at + 1, end);
+  return nameEnd === at + 1 || nameEnd < end && source[nameEnd] === "(" ? readCall(source, at, end) : nameEnd;
+}
+function parseWord(word) {
+  if (word === "true" || word === "false")
+    return word === "true";
+  if (!/^\.?\d/.test(word))
+    return void 0;
+  const value = Number(word);
+  return Number.isNaN(value) ? parseLength(word) : value;
+}
+var OPS = {
+  "||": (x, y) => x || y,
+  "&&": (x, y) => x && y,
+  "==": (x, y) => x === y,
+  "!=": (x, y) => x !== y,
+  "<": (x, y) => x < y,
+  "<=": (x, y) => x <= y,
+  ">": (x, y) => x > y,
+  ">=": (x, y) => x >= y,
+  "+": (x, y) => x + y,
+  "-": (x, y) => x - y,
+  "*": (x, y) => x * y,
+  "/": (x, y) => x / y
+};
+var TEXT_TYPES = ["string", "number", "boolean", "length"];
+function evalExpr(ctx, span) {
+  const source = ctx.source, end = span.end;
+  let pos = span.start;
+  let skip = 0;
+  const space = () => {
+    while (pos < end && SPACE_RE2.test(source[pos]))
+      pos++;
+  };
+  const unexpected = (at = pos) => {
+    const to = Math.max(wordEnd(source, at, end), at + 1);
+    return Diagnostic.error.ExprSyntax(source.slice(at, to), { start: at, end: to });
+  };
+  const binary = (level) => {
+    if (level === LEVELS.length)
+      return unary();
+    space();
+    const start = pos;
+    let left = binary(level + 1);
+    for (; ; ) {
+      space();
+      const op = LEVELS[level].find((op2) => pos + op2.length <= end && source.startsWith(op2, pos));
+      if (!op)
+        return left;
+      pos += op.length;
+      const lazy = !skip && (op === "||" || op === "&&") && left !== (op === "&&");
+      if (lazy)
+        skip++;
+      const right = binary(level + 1);
+      if (lazy)
+        skip--;
+      if (lazy && typeof left !== "boolean")
+        throw Diagnostic.error.OperandType(op, typeOf(left), { start, end: pos });
+      if (!lazy && !skip)
+        left = operate(op, left, right, { start, end: pos }, ctx);
+    }
+  };
+  const unary = () => {
+    space();
+    const start = pos, ch = source[pos];
+    if (pos >= end || ch !== "!" && ch !== "-" && ch !== "+")
+      return primary();
+    pos++;
+    const value2 = unary();
+    if (skip)
+      return value2;
+    const type = typeOf(value2);
+    if (ch === "!" ? type === "boolean" : type === "number" || type === "length")
+      return ch === "!" ? !value2 : ch === "+" ? value2 : type === "number" ? -value2 : { px: -value2.px || 0, em: -value2.em || 0 };
+    throw Diagnostic.error.OperandType(ch, type, { start, end: pos });
+  };
+  const primary = () => {
+    const start = pos, ch = source[pos];
+    if (pos >= end || ch === ")")
+      throw Diagnostic.error.ExprIncomplete(pos >= end ? span : { start, end: start + 1 });
+    if (ch === "(") {
+      pos++;
+      const value3 = binary(0);
+      space();
+      if (pos >= end)
+        throw Diagnostic.error.ExprIncomplete({ start, end: start + 1 });
+      if (source[pos] !== ")")
+        throw unexpected();
+      pos++;
+      return value3;
+    }
+    if (ch === '"') {
+      const close = findClosingQuote(source, pos, end);
+      if (close < 0)
+        throw Diagnostic.error.ExprIncomplete({ start, end: start + 1 });
+      pos = close + 1;
+      return ctx.parseText({ start, end: pos });
+    }
+    if (ch === "{") {
+      const close = readBrace(source, pos, end);
+      if (close < 0)
+        throw Diagnostic.error.ExprIncomplete({ start, end: start + 1 });
+      pos = close + 1;
+      return ctx.quote({ start: start + 1, end: close });
+    }
+    if (ch === "@") {
+      const read2 = readAt(source, pos, end);
+      if (read2 === null)
+        throw unexpected();
+      if (typeof read2 !== "number") {
+        checkCall(read2);
+        pos = read2.span.end;
+        return skip ? void 0 : invoke(ctx, read2, false);
+      }
+      pos = read2;
+      if (skip)
+        return void 0;
+      const name = source.slice(start + 1, pos);
+      const value3 = getVariable(ctx, name) ?? ctx.functions.get(name.toLowerCase());
+      if (value3 === void 0)
+        throw Diagnostic.error.UndefinedName(name, { start, end: pos });
+      return value3;
+    }
+    pos = wordEnd(source, pos, end);
+    const word = source.slice(start, pos), value2 = parseWord(word);
+    if (value2 === void 0)
+      throw unexpected(start);
+    if (value2 === null)
+      throw Diagnostic.error.InvalidLength(word, { start, end: pos });
+    if (value2 === Infinity)
+      throw Diagnostic.error.InvalidResult({ start, end: pos });
+    return value2;
+  };
+  const value = binary(0);
+  space();
+  if (pos < end)
+    throw unexpected();
+  return value;
+}
+function operate(op, a, b, span, ctx) {
+  const ta = typeOf(a), tb = typeOf(b), f = OPS[op];
+  const logic = op === "&&" || op === "||", equal = op === "==" || op === "!=";
+  const finite = (x) => {
+    if (typeof x === "number" && !Number.isFinite(x))
+      throw Diagnostic.error.InvalidResult(span);
+    return x;
+  };
+  const norm = (x) => finite(x) || 0;
+  if (ta === "boolean" && tb === "boolean" && (logic || equal))
+    return f(a, b);
+  if (ta === "string" && tb === "string" && equal)
+    return f(a, b);
+  if (ta === "number" && tb === "number" && !logic)
+    return finite(f(a, b));
+  if (ta === "length" && tb === "length" && !logic && op !== "*") {
+    return op === "+" || op === "-" ? { px: norm(f(a.px, b.px)), em: norm(f(a.em, b.em)) } : finite(f(ctx.length2px(a), ctx.length2px(b)));
   }
+  if (ta === "length" && tb === "number" && (op === "*" || op === "/"))
+    return { px: norm(f(a.px, b)), em: norm(f(a.em, b)) };
+  if (ta === "number" && tb === "length" && op === "*")
+    return { px: norm(a * b.px), em: norm(a * b.em) };
+  if (op === "+" && (ta === "string" || tb === "string") && TEXT_TYPES.includes(ta) && TEXT_TYPES.includes(tb))
+    return toText(a) + toText(b);
+  throw Diagnostic.error.OperandType(op, `${ta}, ${tb}`, span);
+}
+function toText(value) {
+  return typeof value?.px === "number" ? formatLength(value) : String(value);
+}
+function getVariable(ctx, name) {
+  name = name.toLowerCase();
+  const setting = resolveSetting(ctx.functions, name);
+  if (setting)
+    name = setting[0];
+  const value = Object.hasOwn(ctx.variables, name) ? ctx.variables[name] : setting?.[1].default;
+  return name === "fontsize" && typeof value === "number" ? { px: value, em: 0 } : value ?? void 0;
+}
+function evalArg(ctx, span, type, required) {
+  let value;
+  try {
+    value = evalExpr(ctx, span);
+  } catch (e) {
+    return ctx.skipArg(isStackOverflow(e) ? Diagnostic.error.ExpansionTooDeep(span) : e, required);
+  }
+  if (type === "any")
+    return value;
+  const t = typeOf(value);
+  if (t !== type)
+    return ctx.skipArg(Diagnostic.error.ValueType(ctx.source.slice(span.start, span.end), t, type, span), required);
+  return value;
+}
+function invoke(ctx, call, inScore) {
+  const name = call.name.toLowerCase();
+  const target = ctx.functions.get(name) ?? getVariable(ctx, name);
+  if (inScore && target?.def && target.parse)
+    return target.parse(ctx, call);
+  let value;
+  if (typeof target?.evaluate === "function")
+    value = target.evaluate(ctx, call);
+  else if (isContentValue(target)) {
+    ctx.resolveArgs({ args: [] }, call);
+    value = target;
+  } else {
+    const kind = target === void 0 ? "UnknownFunction" : "NotAFunction";
+    if (!inScore || ctx.variables.strict)
+      throw Diagnostic.error[kind](call.name, call.span);
+    ctx.diagnostics.push(Diagnostic.warning[kind](call.name, call.span));
+  }
+  if (!inScore)
+    return value;
+  if (isContentValue(value))
+    return ctx.expandContent(value, call.span, true, false);
+  if (value !== void 0)
+    ctx.diagnostics.push(Diagnostic.warning.UnusedValue(typeOf(value), call.span));
+  return new ASTFunctionNode(call.span, null);
 }
 
 // node_modules/jpfun/dist/parser/parserContext.js
-var BOOL_RE = /^(true|false)$/;
-function classifySyntaxValue(type, text) {
-  if (type)
-    return type === "content" ? void 0 : type;
-  if (BOOL_RE.test(text))
-    return "boolean";
-  if (text.startsWith('"'))
-    return "string";
-  if (!isNaN(Number(text)))
-    return "number";
-  if (!(parseLength(text) instanceof Diagnostic))
-    return "length";
-  return void 0;
-}
+var VAR_REF_PREFIX_RE = /^@[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*/;
 var DEFAULT_FONT_SIZE = 18;
 var DEFAULT_NUMBER_WEIGHT = 700;
+var MAX_STEPS = 1e5;
 var ParserContext = class _ParserContext {
-  /** 系统变量，供 `@set` 读取 */
-  static systemVariables = {
-    fontsize: {
+  /** 系统变量，供 `@set` 读取；只读常量，每个文档的取值在 variables 里 */
+  static systemVariables = Object.freeze({
+    fontsize: Object.freeze({
       type: "length",
       default: DEFAULT_FONT_SIZE,
       description: "\u57FA\u51C6\u5B57\u53F7\uFF0C\u4E5F\u662F `em` \u957F\u5EA6\u7684\u6362\u7B97\u57FA\u51C6"
-    },
-    font: {
+    }),
+    font: Object.freeze({
       type: "string",
       default: DEFAULT_TEXT_FONT,
       description: "\u666E\u901A\u6587\u5B57\u5B57\u4F53"
-    },
-    numberfont: {
+    }),
+    numberfont: Object.freeze({
       type: "string",
       default: JIANPU_NUMBER_FONT,
       description: "\u97F3\u7B26\u53CA\u540C\u7C7B\u8C31\u9762\u6570\u5B57\u5B57\u4F53"
-    },
-    numberweight: {
+    }),
+    numberweight: Object.freeze({
       type: "number",
       default: DEFAULT_NUMBER_WEIGHT,
       description: "\u4E3B\u8C31\u9762\u6570\u5B57\u5B57\u91CD\uFF0C\u4EC5\u63A7\u5236 `note`\u3001`meter`\u3001`rest`"
-    },
-    strict: {
+    }),
+    strict: Object.freeze({
       type: "boolean",
       default: false,
       description: "\u5F00\u542F\u4E25\u683C\u7684\u8BED\u6CD5\u68C0\u67E5"
-    }
-  };
-  /** 根解析器为 0，内容参数和大括号子解析器依次加一 */
+    })
+  });
+  /**
+   * 根解析器为 0，内容参数和大括号子解析器依次加一
+   * 分组只存在于 AST 路径，导致语法糖并不会和函数调用一样开辟新的层级，因此只有 0（顶层）是可信的，非零的具体数值不可依赖
+   */
   scopeDepth;
+  /** 全局共享状态：执行预算步数（见 enter） */
+  shared;
+  /** 所在函数调用的形参名（含外层），创建内容值时记下它们的值；见 evalExpr.ts */
+  params;
   /** 源代码 */
   source;
-  /** 词法层产物，只由 parseSyntax 填充；所有子上下文共享 */
-  syntax;
-  /** syntax.tokens 前缀注释区间的扫描游标 */
-  commentIndex;
   /** 解析过程中产生的诊断信息，包含错误和警告 */
   diagnostics;
-  /** 变量表，存储 `@set` 定义的变量，供解析过程中查询和修改，具有局部作用域 */
+  /** 变量表，存储 `@set` 定义的变量和形参，供解析过程中查询和修改，具有局部作用域；内容变量存未展开的内容值 */
   variables;
-  /** 文档级声明（只准有一个）在所有子解析器之间共享的变量 */
-  documentDeclarations;
   /** 函数定义查找表 */
   functions;
-  /** 语法糖识别函数列表，分为两轮：第一轮原子级去糖：将文本转为函数调用，或特殊标记 */
+  /** 第一轮原子去糖：将文本转为函数调用，或 sugar 标记；第二轮由 sugar 节点自带的 relation 处理 */
   deSugarAtomFns;
-  /** 第二轮关系型去糖：得到函数节点。用于依赖 ASTNode 的语法糖 */
-  deSugarRelationFns;
   /** .labelable() 返回的承载节点；null 是边界标记，标签绑定不能越过它 */
   labelableNodes;
-  /** 当前正在实例化的显式函数调用节点，供构造函数按需读取原始参数区间 */
-  callNode;
+  /** 本层开始时 labelableNodes 的长度：本层的标签只能绑定其后登记的承载者 */
+  labelFloor;
   nodes;
   // 解析结果
+  /** 等待右操作数的中缀语法糖，见 deferRightOperand */
+  pendingRight = [];
   constructor(ctx) {
     if (ctx instanceof _ParserContext) {
       this.scopeDepth = ctx.scopeDepth + 1;
-      this.documentDeclarations = ctx.documentDeclarations;
+      this.shared = ctx.shared;
+      this.params = ctx.params;
       this.source = ctx.source;
       this.diagnostics = ctx.diagnostics;
-      this.syntax = ctx.syntax;
-      this.commentIndex = ctx.commentIndex;
       this.variables = { ...ctx.variables };
       this.functions = ctx.functions;
       this.deSugarAtomFns = ctx.deSugarAtomFns;
-      this.deSugarRelationFns = ctx.deSugarRelationFns;
       this.labelableNodes = ctx.labelableNodes;
+      this.labelFloor = ctx.labelableNodes.length;
       this.nodes = [];
     } else {
       this.scopeDepth = 0;
-      this.documentDeclarations = {};
+      this.shared = { steps: 0 };
       this.source = ctx.source;
       this.diagnostics = ctx.diagnostics ?? [];
-      this.syntax = {
-        tokens: (ctx.commentSpans ?? []).map((span) => ({ kind: "comment", span })),
-        calls: []
-      };
-      this.commentIndex = 0;
       this.variables = Object.fromEntries(Object.entries(_ParserContext.systemVariables).map(([name, definition]) => [name, definition.default]));
       Object.assign(this.variables, ctx.variables);
       this.functions = ctx.functions ?? /* @__PURE__ */ new Map();
       this.labelableNodes = ctx.labelableNodes ?? [];
+      this.labelFloor = 0;
       this.nodes = ctx.toConsume ?? [];
-      if (ctx.functions)
-        [this.deSugarAtomFns, this.deSugarRelationFns] = _ParserContext.getDeSugarFns(this.functions.values());
-      else
-        this.deSugarAtomFns = [], this.deSugarRelationFns = [];
+      this.deSugarAtomFns = _ParserContext.getDeSugarFns(this.functions.values());
     }
   }
   static getDeSugarFns(classes) {
-    const cls = new Set(classes);
-    const deSugarAtomFns = [];
-    const deSugarRelationFns = [];
-    for (const fnClass of cls) {
-      const deSugarAtom = fnClass.deSugarAtom;
-      if (deSugarAtom && deSugarAtom !== ASTFunctionNode.deSugarAtom)
-        deSugarAtomFns.push(deSugarAtom);
-      const deSugarRelation = fnClass.deSugarRelation;
-      if (deSugarRelation && deSugarRelation !== ASTFunctionNode.deSugarRelation)
-        deSugarRelationFns.push(deSugarRelation);
-    }
-    return [deSugarAtomFns, deSugarRelationFns];
+    const fns = /* @__PURE__ */ new Set();
+    for (const fn of classes)
+      if (fn.deSugarAtom)
+        fns.add(fn.deSugarAtom);
+    return [...fns];
   }
   pushNode(node) {
     this.nodes.push(node);
@@ -8411,13 +8497,16 @@ var ParserContext = class _ParserContext {
     if (target !== void 0)
       this.labelableNodes.push(target);
   }
-  // 统一管理系统变量和函数私有变量
+  // 统一管理系统变量、函数默认参数与自定义变量；函数参数（含点号）传 undefined 时删除局部覆盖
   setVariable(name, value) {
     if (Object.hasOwn(_ParserContext.systemVariables, name)) {
       if (name === "fontsize" && value)
         value = this.length2px(value);
-      if (value === void 0 || value === "" || value === 0)
+      if (value === void 0 || value === "" || typeof value === "number" && !(value > 0 && Number.isFinite(value)))
         value = _ParserContext.systemVariables[name].default;
+    } else if (value === void 0 && name.includes(".")) {
+      delete this.variables[name];
+      return;
     }
     this.variables[name] = value;
   }
@@ -8435,96 +8524,21 @@ var ParserContext = class _ParserContext {
         map.set(name.toLowerCase(), funcClass);
       }
     }
-    [this.deSugarAtomFns, this.deSugarRelationFns] = _ParserContext.getDeSugarFns(this.functions.values());
+    this.deSugarAtomFns = _ParserContext.getDeSugarFns(this.functions.values());
   }
   //====== 解析相关 ======//
   /**
-   * 扫描 GrammarNode 并构造 AST；不产出 syntax
-   * 用于最终渲染
+   * 扫描 GrammarNode 并构造 AST，用于最终渲染
+   * 编辑器语法视图不构造 AST，见 syntax.ts 的 collectSyntax
+   * 乐谱嵌套（`{…}`、content 参数、内容值）都经过这里：嵌套深度只受调用栈限制，栈耗尽时由仍有余量的最内层转为诊断
    */
   parse(start = 0, end = this.source.length) {
-    this.makeNodes(this.parseGrammar(start, end));
+    try {
+      this.makeNodes(this.parseGrammar(start, end));
+    } catch (e) {
+      throw isStackOverflow(e) ? Diagnostic.error.ExpansionTooDeep({ start, end }) : e;
+    }
     return this.nodes;
-  }
-  /**
-   * 词法层：容错扫描 GrammarNode 并收集 syntax
-   * 用于防抖时的编辑器高亮和补全
-   */
-  parseSyntax(start = 0, end = this.source.length) {
-    this.parseGrammar(start, end, true);
-    if (this.scopeDepth === 0) {
-      const cmp2 = (a, b) => a.span.start - b.span.start || a.span.end - b.span.end;
-      this.syntax.tokens.sort(cmp2);
-      this.syntax.calls.sort(cmp2);
-    }
-    return this.syntax;
-  }
-  // syntax 路径独占这些 span，AST 路径不会读取或改写它们；跨注释区间按前缀 comment token 切开以保证互不重叠
-  addSyntax(kind, span) {
-    if (!span || span.start >= span.end)
-      return;
-    let start = span.start;
-    const tokens = this.syntax.tokens;
-    while (tokens[this.commentIndex]?.kind === "comment" && tokens[this.commentIndex].span.end <= start) {
-      this.commentIndex++;
-    }
-    for (let i = this.commentIndex; i < tokens.length; i++) {
-      const token = tokens[i];
-      if (token.kind !== "comment" || token.span.start >= span.end)
-        break;
-      if (start < token.span.start) {
-        tokens.push({ kind, span: { start, end: token.span.start } });
-      }
-      start = token.span.end;
-      this.commentIndex = i + 1;
-    }
-    if (start < span.end) {
-      tokens.push({ kind, span: { start, end: span.end } });
-    }
-  }
-  /** 把已识别的 GrammarNode 映射为源码 token；content/brace 在这里继续递归 */
-  recordSyntax(node) {
-    if (node.kind === "brace") {
-      this.addSyntax("punctuation", { start: node.span.start, end: node.span.start + 1 });
-      const close = Math.min(this.source.length, node.span.end - 1);
-      new _ParserContext(this).parseSyntax(node.span.start + 1, close);
-      if (this.source[close] === "}")
-        this.addSyntax("punctuation", { start: close, end: close + 1 });
-      return;
-    }
-    if (node.kind === "label") {
-      this.addSyntax("label", node.span);
-      return;
-    }
-    if (node.kind === "sugar" || node.typed) {
-      if (Array.isArray(node.syntaxKind)) {
-        for (const token of node.syntaxKind)
-          this.addSyntax(token.kind, token.span);
-      } else
-        this.addSyntax(node.syntaxKind ?? "operator", node.span);
-      return;
-    }
-    const { kind, typed, syntaxKind, ...call } = node;
-    this.syntax.calls.push(call);
-    this.addSyntax("function", call.nameSpan);
-    this.addSyntax("punctuation", call.openParenSpan);
-    const def = this.functions.get(call.name.toLowerCase())?.def;
-    for (let index = 0; index < call.args.length; index++) {
-      const arg = call.args[index];
-      this.addSyntax("property", arg.nameSpan);
-      this.addSyntax("punctuation", arg.equalsSpan);
-      const type = def && resolveArgType(def, callArgName(this.source, arg), index);
-      if (type === "content") {
-        new _ParserContext(this).parseSyntax(arg.valueSpan.start, arg.valueSpan.end);
-      } else {
-        const text = this.source.slice(arg.valueSpan.start, arg.valueSpan.end);
-        const kind2 = classifySyntaxValue(type, text);
-        if (kind2)
-          this.addSyntax(kind2, arg.valueSpan);
-      }
-      this.addSyntax("punctuation", arg.commaSpan);
-    }
-    this.addSyntax("punctuation", call.closeParenSpan);
   }
   /**
    * 向前寻找最后一个非文本节点下标；
@@ -8549,41 +8563,39 @@ var ParserContext = class _ParserContext {
     }
     return left;
   }
-  /** 摘出末尾最后一个操作数（含其后置标签） */
-  takeLeftOperand() {
+  /**
+   * 摘出末尾最后一个操作数（含其后置标签）
+   * 传入 chain 时，若该操作数恰是同一 chain 挂起合成的唯一右操作数，先合成再返回：同类中缀由此左结合
+   */
+  takeLeftOperand(chain) {
     const index = this.findLastOperandIndex();
     if (index < 0)
       return null;
     const node = this.nodes[index];
     this.nodes.length = index;
-    return node;
+    const top = this.pendingRight.at(-1);
+    if (chain === void 0 || top?.chain !== chain || this.nodes.some((n) => !(n instanceof ASTTextNode)))
+      return node;
+    this.pendingRight.pop();
+    this.nodes = top.left;
+    return top.combine(node);
   }
-  /** 解析右侧剩余序列，将首个非文本节点交给 combine 合成后连同后续节点写回 this.nodes */
-  consumeRightOperand(nodes, at, combine) {
-    const storage = this.nodes;
+  /**
+   * 中缀语法糖的右操作数是本层剩余部分的首个非文本节点，要等本层解析完才能确定。
+   * 这里只挂起：已有节点留作左侧，后续节点解析到新数组，由 makeNodes 收尾时交给 combine；没有右操作数时 combine 收到 undefined
+   * 默认右结合；登记 chain 后，下一个同 chain 的中缀可经 takeLeftOperand 提前合成本帧。提前合成的结果不会进入 nodes，combine 不应有登记之类的副作用
+   */
+  deferRightOperand(combine, chain) {
+    this.pendingRight.push({ left: this.nodes, combine, chain });
     this.nodes = [];
-    try {
-      this.makeNodes(nodes, at);
-      for (let i = 0; i < this.nodes.length; i++) {
-        const right = this.nodes[i];
-        if (right instanceof ASTTextNode)
-          continue;
-        storage.push(combine(right));
-        while (++i < this.nodes.length)
-          storage.push(this.nodes[i]);
-        return nodes.length;
-      }
-      return null;
-    } finally {
-      this.nodes = storage;
-    }
   }
   /**
    * 第二轮去糖 & 函数节点创建
    * 有副作用 会修改 nodes 和 labelableNodes 等上下文属性
    */
-  makeNodes(nodes, i = 0, end = nodes.length) {
-    outer: for (; i < end; i++) {
+  makeNodes(nodes) {
+    const base = this.pendingRight.length;
+    for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
       if (typeof node === "number") {
         this.pushText(node, node + 1);
@@ -8598,8 +8610,10 @@ var ParserContext = class _ParserContext {
           this.nodes.push(new ASTBraceNode(node.span, subParser.parse(node.span.start + 1, node.span.end - 1), null));
           break;
         case "label":
-          const tgt = this.labelableNodes.at(-1);
-          if (!tgt) {
+          const tgt = this.labelableNodes.length > this.labelFloor ? this.labelableNodes.at(-1) : null;
+          if (node.label[0] === "@") {
+            this.diagnostics.push(Diagnostic.warning.InvalidLabelName(node.label, node.span));
+          } else if (!tgt) {
             this.diagnostics.push(Diagnostic.warning.LabelWithoutTarget(node.label, node.span));
           } else if (tgt.label !== void 0) {
             this.diagnostics.push(Diagnostic.warning.TargetAlreadyLabeled(node.label, tgt.label, node.span));
@@ -8609,18 +8623,28 @@ var ParserContext = class _ParserContext {
           }
           break;
         case "sugar":
-          for (const fn of this.deSugarRelationFns) {
-            const r = fn(this, nodes, i);
-            if (r !== null) {
-              i = r - 1;
-              continue outer;
-            }
-          }
-          this.pushText(node.span.start, node.span.end);
+          const next = node.relation(this, nodes, i);
+          if (next === null)
+            this.pushText(node.span.start, node.span.end);
+          else
+            i = next - 1;
           break;
       }
     }
-    return i;
+    const tail = [];
+    while (this.pendingRight.length > base) {
+      const { left, combine } = this.pendingRight.pop();
+      const right = this.nodes;
+      let i = 0;
+      while (right[i] instanceof ASTTextNode)
+        i++;
+      left.push(combine(right[i]));
+      for (let k = right.length - 1; k > i; k--)
+        tail.push(right[k]);
+      this.nodes = left;
+    }
+    while (tail.length)
+      this.nodes.push(tail.pop());
   }
   /** 追加文本，与紧邻的上一个文本节点合并；新建区间对象，避免改写语法节点的 span */
   pushText(start, end) {
@@ -8634,43 +8658,25 @@ var ParserContext = class _ParserContext {
    * 识别核心语法: 大括号/函数调用/标签，其余尝试语法糖，失败的字符以索引的形式存在于返回值中，供第二轮识别终止符或合并为 TextNode
    * 即使是关系型的语法糖，这一阶段也要将依赖的字符提取为 GrammarSugarNode，供下一阶段处理
    * 必须将第一阶段语法糖识别放到grammar解析中，比如 `@fn()`，引号若作为语法糖会导致后面的 `@` 无效
-   * syntaxOnly 是词法层模式：用户语法错误只记录诊断不抛出（保留 partial call），并顺带记录 syntax；
-   * 它不得改变“识别出什么结构”，否则两条路径会认不同的语言
+   * observe 在每个节点识别后、校验前收到该节点及当前上下文；返回 true 即接管该节点：其语法错误只记录诊断不抛出（保留 partial call），
+   * 供编辑器在输入途中继续工作。不传或返回 false 时照常抛出。observe 不得改变“识别出什么结构”，否则两条路径会认不同的语言
    */
-  parseGrammar(p, end, syntaxOnly = false) {
+  parseGrammar(p, end, observe) {
     const nodes = [];
     const emit = (node) => {
       nodes.push(node);
-      if (syntaxOnly)
-        this.recordSyntax(node);
+      return observe?.(node, this) ?? false;
     };
     outer: while ((p = skipSpaces(this.source, p, end)) < end) {
       const ch = this.source[p];
       if (ch === "@") {
         const call = readCall(this.source, p, end);
         if (call) {
-          emit(Object.assign(call, {
+          const tolerant = emit(Object.assign(call, {
             kind: "call",
             typed: false
           }));
-          let positionArgEnd = false;
-          for (const arg of call.args) {
-            const isNamed = arg.nameSpan !== void 0;
-            if (isNamed && !positionArgEnd)
-              positionArgEnd = true;
-            else if (!isNamed && positionArgEnd) {
-              const error = Diagnostic.error.PosAfterNamedArg(call.name, arg.span);
-              if (!syntaxOnly)
-                throw error;
-              this.diagnostics.push(error);
-            }
-          }
-          if (!call.closeParenSpan) {
-            const fatal = Diagnostic.error.UnterminatedCall(call.name, call.span);
-            if (!syntaxOnly)
-              throw fatal;
-            this.diagnostics.push(fatal);
-          }
+          checkCall(call, tolerant ? this.diagnostics : void 0);
           p = call.span.end;
           continue;
         }
@@ -8699,149 +8705,186 @@ var ParserContext = class _ParserContext {
         continue;
       }
       for (const fn of this.deSugarAtomFns) {
-        try {
-          const r = fn(this.source, p, end, this.scopeDepth);
-          if (r) {
-            emit(r.node);
-            p = r.next;
-            continue outer;
-          }
-        } catch (e) {
-          if (!(e instanceof Diagnostic))
-            this.diagnostics.push(Diagnostic.error.Bug(e.toString(), { start: p, end }));
-          throw e;
+        const r = fn(this.source, p, end, this.scopeDepth);
+        if (r) {
+          emit(r.node);
+          p = r.next;
+          continue outer;
         }
       }
       nodes.push(p++);
     }
     return nodes;
   }
-  parseCallNode(callNode) {
-    const callFNClass = this.functions.get(callNode.name.toLowerCase());
-    const def = callFNClass?.def;
-    if (!callFNClass || !def) {
-      if (this.variables.strict) {
-        throw Diagnostic.error.UnknownFunction(callNode.name, callNode.span);
-      } else {
-        this.diagnostics.push(Diagnostic.warning.UnknownFunction(callNode.name, callNode.span));
-      }
-      return new ASTFunctionNode(callNode.span, null);
+  /**
+   * 将内容值或原文区间实例化为正式乐谱 AST 节点：在新的子上下文中解析原文
+   * 只有内容值的展开经过 enter（计入预算、代入形参）；content 参数的原文是普通乐谱，与 `{…}` 一样不计预算
+   * unwrap 为 true 时（节点函数的 content 参数），单节点直接解包，其余包成位于展开处的大括号
+   */
+  expandContent(value, at, required = true, unwrap = false) {
+    const from = this.labelableNodes.length;
+    try {
+      const sub2 = "kind" in value ? this.enter(at, value.params) : new _ParserContext(this);
+      sub2.parse(value.start, value.end);
+      return unwrap && sub2.nodes.length === 1 ? sub2.nodes[0] : new ASTBraceNode({ start: at.start, end: at.end }, sub2.nodes, null);
+    } catch (e) {
+      return this.skipArg(e, required, from);
     }
-    const defArgs = def.args;
-    if (!callNode.typed) {
-      const args = /* @__PURE__ */ new Map();
-      for (let i = 0; i < callNode.args.length; i++) {
-        const arg = callNode.args[i];
-        const name = callArgName(this.source, arg);
-        const type = resolveArgType(def, name, i);
-        const key = name ?? i;
-        if (type === void 0) {
-          if (!def.allowExtraArgs) {
-            this.diagnostics.push(Diagnostic.warning.TooManyPosArgs(callNode.name, defArgs.filter((arg2) => !arg2.namedOnly).length, i + 1, arg.valueSpan));
-          } else
-            args.set(key, arg);
-          continue;
-        }
-        const value = this.parseArgWithType(arg.valueSpan, type, callNode.span.start);
-        if (value !== null)
-          args.set(key, value);
-      }
-      this.callNode = callNode;
-      return new callFNClass(callNode.span, args, this, null);
+  }
+  /** 进入一次调用或展开：新建子上下文，计入预算，按需写入形参（同时记下形参名供 quote 快照）；深度不设上限，只受调用栈限制 */
+  enter(span, params) {
+    if (++this.shared.steps > MAX_STEPS)
+      throw Diagnostic.error.BudgetExceeded(MAX_STEPS, span);
+    const sub2 = new _ParserContext(this);
+    const names = params ? Object.keys(params) : [];
+    if (names.length) {
+      Object.assign(sub2.variables, params);
+      sub2.params = (sub2.params ?? []).concat(names);
     }
-    this.callNode = void 0;
-    return new callFNClass(callNode.span, callNode.args, this, null);
+    return sub2;
+  }
+  /** 将源码区间打包为惰性内容值，并附带当前形参快照 */
+  quote(span) {
+    const content = { kind: "content", start: span.start, end: span.end };
+    if (this.params)
+      content.params = Object.fromEntries(this.params.map((name) => [name, this.variables[name]]));
+    return content;
   }
   /**
-   * 根据参数类型解析参数值，解析过程中会记录诊断信息
-   * funcStart 是为了找到该函数之前的label的位置 因为如果content先解析会污染 labelableNodes
-   * 解析成功返回值 解析失败返回null
+   * 可选参数出错时记录诊断并跳过（当前参数退回默认值，不再叠加包装警告）；必填参数、严格模式、内部错误和超出执行预算时继续抛出
+   * 跳过时把标签承载者截断到 from，撤销参数内登记的；参数内的标签不越过本层开头，调用前的节点无需恢复
    */
-  parseArgWithType(span, type, funcStart) {
-    const r = trimRange(this.source, span.start, span.end);
-    const start = r.start, end = r.end;
-    if (start >= end)
-      return null;
-    const text = type === "content" ? "" : this.source.slice(start, end);
-    switch (type) {
-      case "number":
-        const num = Number(text);
-        if (!Number.isFinite(num)) {
-          this.diagnostics.push(Diagnostic.warning.InvalidNumber(text, r));
-          return null;
+  skipArg(e, required, from = this.labelableNodes.length) {
+    if (required || this.variables.strict || !(e instanceof Diagnostic) || e.code === "E_EXPANSION_TOO_DEEP" || e.code === "E_BUDGET_EXCEEDED")
+      throw e;
+    this.labelableNodes.length = from;
+    this.diagnostics.push(e);
+    return null;
+  }
+  parseCallNode(callNode) {
+    return invoke(this, callNode, true);
+  }
+  /**
+   * 按参数声明匹配实参并求值，分为两步：
+   * 1. 按槽位去重（同槽位后写覆写前写，并将槽位移到表尾，以胜出实参自身的源码顺序求值）；未声明且无 `extraArgs` 的实参报警告并忽略；`raw` 参数原样保留 `CallArgumentInfo`；其余类型的纯空白实参不覆盖已有值。
+   * 2. 锁定调用前的 `labelCutoff`（避免同调用内展开的 content 污染 label 参数），仅对每个槽位的胜出实参求值并按其原始键（命名或位置索引）写入，被覆盖的实参不求值也不展开；可选实参失败时退回默认值，不复活被覆盖的实参。
+   * @returns 参数表；null 表示该调用已作废（诊断已记录、参数内登记的标签已回滚），调用方应丢弃节点，改用对标签透明的占位节点
+   */
+  resolveArgs(def, call) {
+    const args = /* @__PURE__ */ new Map();
+    const slots = /* @__PURE__ */ new Map();
+    for (let i = 0; i < call.args.length; i++) {
+      const arg = call.args[i];
+      const name = callArgName(this.source, arg);
+      const argDef = resolveArgDef(def, name, i);
+      const type = resolveArgType(def, name, i, argDef);
+      const key = name ?? i;
+      if (type === void 0) {
+        if (name)
+          this.diagnostics.push(Diagnostic.warning.UnknownArg(call.name, this.source.slice(arg.nameSpan.start, arg.nameSpan.end), arg.span));
+        else {
+          let last = i;
+          while (last + 1 < call.args.length && !call.args[last + 1].nameSpan)
+            last++;
+          this.diagnostics.push(Diagnostic.warning.TooManyPosArgs(call.name, def.args.filter((a) => !a.namedOnly).length, last + 1, { start: arg.valueSpan.start, end: call.args[last].valueSpan.end }));
+          i = last;
         }
-        return num;
-      case "boolean":
-        if (BOOL_RE.test(text)) {
-          return text === "true";
-        } else {
-          this.diagnostics.push(Diagnostic.warning.InvalidBoolean(text, r));
-          return null;
-        }
-      case "content": {
-        const candidates = this.labelableNodes;
-        const length = candidates.length;
-        const target = candidates.at(-1);
-        const label = target?.label;
-        const hadLabel = target && Object.hasOwn(target, "label");
-        try {
-          const subParser = new _ParserContext(this);
-          const n = subParser.parse(start, end);
-          if (n.length === 1)
-            return n[0];
-          return new ASTBraceNode(r, n, null);
-        } catch (e) {
-          candidates.length = length;
-          if (target) {
-            if (hadLabel)
-              target.label = label;
-            else
-              delete target.label;
-          }
-          if (this.variables.strict || !(e instanceof Diagnostic))
-            throw e;
-          this.diagnostics.push(e, Diagnostic.warning.InvalidContent(r));
-          return null;
-        }
+        continue;
       }
+      const empty = type !== "raw" && arg.valueSpan.start >= arg.valueSpan.end;
+      if (empty && !name)
+        continue;
+      const slotKey = argDef?.name?.toLowerCase() ?? key;
+      slots.delete(slotKey);
+      slots.set(slotKey, { key, arg: empty ? void 0 : arg, type, argDef });
+    }
+    const labelCutoff = this.labelableNodes.length;
+    let unresolvedLabel = false;
+    for (const { key, arg, type, argDef } of slots.values()) {
+      if (!arg) {
+        args.set(key, void 0);
+        continue;
+      }
+      const required = argDef?.default === null;
+      const value = type === "raw" ? arg : this.parseArgWithType(arg.valueSpan, type, labelCutoff, required);
+      if (value !== null)
+        args.set(key, value);
+      else if (type === "label" && (!argDef || required))
+        unresolvedLabel = true;
+    }
+    if (unresolvedLabel) {
+      this.labelableNodes.length = labelCutoff;
+      return null;
+    }
+    return args;
+  }
+  parseArgWithType(span, type, labelCutoff, required = false) {
+    const r = trimRange(this.source, span.start, span.end);
+    if (r.start >= r.end)
+      return null;
+    const text = this.source.slice(r.start, r.end);
+    switch (type) {
+      case "number": {
+        const num = Number(text);
+        if (Number.isFinite(num))
+          return num;
+        break;
+      }
+      case "boolean":
+        if (text === "true" || text === "false")
+          return text === "true";
+        break;
+      case "length": {
+        const length = parseLength(text);
+        if (length)
+          return length;
+        break;
+      }
+      case "string": {
+        if (text[0] === '"') {
+          const close = findClosingQuote(this.source, r.start, r.end);
+          if (close < 0 || close === r.end - 1)
+            return this.parseText(r);
+          break;
+        }
+        const name = VAR_REF_PREFIX_RE.exec(text)?.[0];
+        if (!name || name.length === text.length && getVariable(this, name.slice(1)) === void 0)
+          return this.parseText(r);
+        break;
+      }
+      case "content":
+        return this.expandContent(r, r, required, true);
       case "label":
-        funcStart ??= span.start;
-        for (let i = this.labelableNodes.length - 1; i >= 0; i--) {
+        for (let i = (labelCutoff ?? this.labelableNodes.length) - 1; i >= 0; i--) {
           const node = this.labelableNodes[i];
           if (!node)
-            continue;
-          if (node.sourceSpan.start >= funcStart)
             continue;
           if (node.label == text)
             return node;
         }
-        throw Diagnostic.error.UnknownLabel(text, r);
-      case "length":
-        const l = parseLength(text);
-        if (l instanceof Diagnostic) {
-          l.span.start += start;
-          l.span.end += start;
-          this.diagnostics.push(l);
-          return null;
-        }
-        return l;
-      // 其他类型一律视为string
-      default:
-        const s = parseString(text);
-        if (s instanceof Diagnostic) {
-          s.span.start += start;
-          s.span.end += start;
-          this.diagnostics.push(s);
-          return text.length >= 2 && text.startsWith('"') && text.endsWith('"') ? text.slice(1, -1) : text;
-        }
-        return s;
+        if (this.variables.strict)
+          throw Diagnostic.error.UnknownLabel(text, r);
+        this.diagnostics.push(Diagnostic.warning.UnknownLabel(text, r));
+        return null;
     }
+    return evalArg(this, r, type, required);
+  }
+  /** 文字字面量，不求值：去掉成对的引号并解码转义，非法转义时警告并保留原文；纯空白返回 null */
+  parseText(span) {
+    const r = trimRange(this.source, span.start, span.end);
+    if (r.start >= r.end)
+      return null;
+    const text = this.source.slice(r.start, r.end);
+    const s = parseString(text);
+    if (!(s instanceof Diagnostic))
+      return s;
+    s.span.start += r.start;
+    s.span.end += r.start;
+    this.diagnostics.push(s);
+    return isQuotedString(text) ? text.slice(1, -1) : text;
   }
   length2px(length) {
-    if (length.unit === "em")
-      return length.value * this.variables.fontsize;
-    else
-      return length.value;
+    return length.px + length.em * this.variables.fontsize;
   }
 };
 function skipSpaces(s, i, end) {
@@ -8892,7 +8935,7 @@ function finishRelative(str, pos, end, name, acc) {
 }
 function parseNoteName(str, start = 0, end = str.length, diagnose = true) {
   if (end - start === 0) {
-    return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", '\u51FD\u6570 @note \u7684\u53C2\u6570 [0]:"name" \u4E0D\u80FD\u4E3A\u7A7A', { start, end }) : null;
+    return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", "@note \u7684\u7B2C 1 \u4E2A\u53C2\u6570\uFF08name\uFF09\u4E0D\u80FD\u4E3A\u7A7A", { start, end }) : null;
   }
   const ch = str[start];
   if (isLetterNote(ch)) {
@@ -8927,22 +8970,22 @@ function parseNoteName(str, start = 0, end = str.length, diagnose = true) {
   if (isAccidentalChar(ch)) {
     const accEnd = readAccidental(str, start, end);
     if (accEnd >= end) {
-      return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", '\u51FD\u6570 @note \u7684\u53C2\u6570 [0]:"name" \u683C\u5F0F\u9519\u8BEF: \u5728\u5347\u964D\u53F7\u5F00\u5934\u65F6\uFF0C\u5E94\u8BE5\u63A5\u6570\u5B57\u97F3\u540D\uFF0C\u4F46\u8F93\u5165\u5DF2\u7ED3\u675F', { start, end }) : null;
+      return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", "@note \u7684\u7B2C 1 \u4E2A\u53C2\u6570\uFF08name\uFF09\u683C\u5F0F\u9519\u8BEF\uFF1A\u5728\u5347\u964D\u53F7\u5F00\u5934\u65F6\uFF0C\u5E94\u8BE5\u63A5\u6570\u5B57\u97F3\u540D\uFF0C\u4F46\u8F93\u5165\u5DF2\u7ED3\u675F", { start, end }) : null;
     }
     const noteCh = str[accEnd];
     if (!isDigit(noteCh)) {
-      return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", '\u51FD\u6570 @note \u7684\u53C2\u6570 [0]:"name" \u683C\u5F0F\u9519\u8BEF: \u5728\u5347\u964D\u53F7\u5F00\u5934\u65F6\uFF0C\u5E94\u8BE5\u63A5\u6570\u5B57\u97F3\u540D\uFF0C\u4F46\u53D1\u73B0\u5B57\u7B26 "{ch}"', { start: accEnd, end: accEnd + 1 }, { ch: noteCh }) : null;
+      return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", '@note \u7684\u7B2C 1 \u4E2A\u53C2\u6570\uFF08name\uFF09\u683C\u5F0F\u9519\u8BEF\uFF1A\u5728\u5347\u964D\u53F7\u5F00\u5934\u65F6\uFF0C\u5E94\u8BE5\u63A5\u6570\u5B57\u97F3\u540D\uFF0C\u4F46\u53D1\u73B0\u5B57\u7B26 "{ch}"', { start: accEnd, end: accEnd + 1 }, { ch: noteCh }) : null;
     }
     return finishRelative(str, accEnd + 1, end, noteCh, str.slice(start, accEnd));
   }
-  return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", '\u51FD\u6570 @note \u7684\u53C2\u6570 [0]:"name" \u683C\u5F0F\u9519\u8BEF: \u9996\u5B57\u7B26 "{ch}" \u4E0D\u5408\u6CD5\uFF0C\u671F\u671B A-G (a-g)\u30010-9\u3001X \u6216 Z \u5F00\u5934\uFF0C\u6216\u5728\u5F00\u5934\u76F4\u63A5\u4F7F\u7528\u5347\u964D\u53F7(#/b/n)', { start, end: start + 1 }, { ch }) : null;
+  return diagnose ? new ErrorDiagnostic("E_WRONG_NOTE_NAME", '@note \u7684\u7B2C 1 \u4E2A\u53C2\u6570\uFF08name\uFF09\u683C\u5F0F\u9519\u8BEF\uFF1A\u9996\u5B57\u7B26 "{ch}" \u4E0D\u5408\u6CD5\uFF0C\u671F\u671B A-G\u30010-9\u3001X \u6216 Z \u5F00\u5934\uFF0C\u6216\u5728\u5F00\u5934\u76F4\u63A5\u4F7F\u7528\u5347\u964D\u53F7\uFF08#/b/n\uFF09', { start, end: start + 1 }, { ch }) : null;
 }
 
 // node_modules/jpfun/dist/parser/parse-utils/note-utils.js
-var SHARP_NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
-var FLAT_NOTE_NAMES = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+var SHARP_NOTE_NAMES = Object.freeze(["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]);
+var FLAT_NOTE_NAMES = Object.freeze(["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]);
 var NOTE_LETTERS = "CDEFGAB";
-var NoteNameMap = {
+var NoteNameMap = Object.freeze({
   "C": 0,
   "C#": 1,
   "Db": 1,
@@ -8967,7 +9010,7 @@ var NoteNameMap = {
   "5": 7,
   "6": 9,
   "7": 11
-};
+});
 var MAJOR_SCALE_OFFSETS = [0, 2, 4, 5, 7, 9, 11];
 function tonality2Midi(tonality) {
   const note = tonality[0];
@@ -9053,7 +9096,7 @@ function resolveLetterNameToJianpu(name, acc, octave, keySignature) {
 var GLYPH_SCALE = 0.72;
 var STROKE_RATIO = 0.06;
 var RAISE_RATIO = 0.42;
-var ACCIDENTALS = {
+var ACCIDENTALS = deepFreeze({
   "#": {
     w: 0.42,
     h: 0.82,
@@ -9108,7 +9151,7 @@ var ACCIDENTALS = {
       { op: "L", x: 0.28, y: 0.32 }
     ]
   }
-};
+});
 function placeAccidentals(symbols2, size, x, baselineY) {
   const placed = [];
   const glyphSize = size * GLYPH_SCALE;
@@ -9156,7 +9199,7 @@ function normalizeTonality(tonality) {
   const spelling = (offset < 0 ? FLAT_NOTE_NAMES : SHARP_NOTE_NAMES)[wrapPitchClass(midi)];
   return spelling + (Math.floor(midi / 12) - 1);
 }
-var KeyFunction = class extends ASTFunctionNode {
+var KeyNode = class extends ASTFunctionNode {
   static def = {
     name: ["key", "1"],
     description: "\u8BBE\u7F6E\u65F6\u95F4\u7EBF\u4E0A\u7684 1= \u8C03\u6027\u57FA\u51C6",
@@ -9164,7 +9207,6 @@ var KeyFunction = class extends ASTFunctionNode {
 1 ^ @key(F#3)
 ~~~
 \u8C03\u6027\u6CBF\u65F6\u95F4\u7EBF\u5F71\u54CD\u540E\u7EED\u6570\u5B57\u97F3\u540D\u3002\u8C31\u9762\u8BB0\u53F7\u663E\u793A\u97F3\u540D\u4E0E\u5347\u964D\u53F7\uFF0C\u7701\u7565\u516B\u5EA6\uFF1B\u901A\u5E38\u7528 \`^\` \u53E0\u5728\u97F3\u7B26\u4E0A\u65B9\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         name: "tonality",
@@ -9176,10 +9218,7 @@ var KeyFunction = class extends ASTFunctionNode {
         name: "size",
         description: "\u8C03\u6027\u8BB0\u53F7\u5B57\u53F7",
         type: "length",
-        default: {
-          value: 1,
-          unit: "em"
-        }
+        default: { px: 0, em: 1 }
       }
     ]
   };
@@ -9193,7 +9232,7 @@ var KeyFunction = class extends ASTFunctionNode {
     super(sourceSpan, parent);
     const [tonality, size] = this.getArgValue(args, ctx);
     this.font = ctx.variables.numberfont;
-    this.size = ctx.length2px(size);
+    this.size = this.positiveLength(ctx, size);
     const normalized = normalizeTonality(tonality);
     this.tonality = normalized ?? DEFAULT_TONALITY;
     if (normalized !== tonality && normalized !== `${tonality}4`) {
@@ -9211,50 +9250,39 @@ var KeyFunction = class extends ASTFunctionNode {
     return `@1(${this.tonality})`;
   }
 };
-var KeyNode = KeyFunction;
 var PREFIX = "1=";
 var KeyTemporalNode = class extends TemporalNodeBase {
-  accidentals = [];
-  nameX = 0;
-  textBaselineY = 0;
-  /** 字号在解析时已经固化，样式随之不再变 */
-  style;
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.style = {
-      fontSize: ast.size,
-      fontFamily: ast.font,
-      fill: "#000"
-    };
-    this.initLayoutBox();
   }
   onTimeState(state) {
     state.keySignature = this.ast.tonality;
+    state.accidentals.clear();
   }
-  prepareLayout(context) {
-    const size = this.ast.size;
-    const style = this.style;
+  prepareLayout(host, context) {
+    const size = sizeOf(this);
+    const style = Object.freeze({ fontSize: size, fontFamily: this.ast.font, fill: "#000" });
+    const { box } = host;
     const prefix = context.textMeasurer.measureText(PREFIX, style);
     const name = context.textMeasurer.measureText(this.ast.displayName, style);
     const { placed, right, top } = placeAccidentals(this.ast.displayAcc, size, prefix.w, prefix.baseline);
-    this.accidentals = placed;
     const shift = -top;
     for (const p of placed)
       p.y += shift;
-    this.nameX = right;
-    this.textBaselineY = shift + prefix.baseline;
-    this.box.w = right + name.w;
-    this.box.h = shift + Math.max(prefix.h, name.h);
-    this.box.anchor = context.textMeasurer.measureText(PREFIX[0], style).w / 2;
-    this.box.visualAxis = this.box.h / 2;
+    host.data = { style, accidentals: placed, nameX: right, textBaselineY: shift + prefix.baseline };
+    box.w = right + name.w;
+    box.h = shift + Math.max(prefix.h, name.h);
+    box.anchor = context.textMeasurer.measureText(PREFIX[0], style).w / 2;
+    box.visualAxis = box.h / 2;
   }
-  paint(painter) {
-    const style = this.style;
-    painter.drawText(PREFIX, this.box.x, this.box.y + this.textBaselineY, style);
-    for (const placed of this.accidentals)
-      paintAccidental(painter, placed, this.box, "#000");
-    painter.drawText(this.ast.displayName, this.box.x + this.nameX, this.box.y + this.textBaselineY, style);
+  paint({ box, data }, painter) {
+    const { style } = data;
+    painter.drawText(PREFIX, box.x, box.y + data.textBaselineY, style);
+    for (const placed of data.accidentals)
+      paintAccidental(painter, placed, box, "#000");
+    painter.drawText(this.ast.displayName, box.x + data.nameX, box.y + data.textBaselineY, style);
   }
 };
 
@@ -9263,7 +9291,7 @@ var GLYPH_EM = 11;
 var WIDTH = 3.864;
 var HEIGHT = 10.88;
 var STEM_LEFT = 3.304;
-var QUARTER_NOTE_COMMANDS = [
+var QUARTER_NOTE_COMMANDS = deepFreeze([
   { op: "M", x: 3.864, y: 8.5 },
   { op: "Q", cx: 3.864, cy: 9.228, x: 3.5, y: 9.76 },
   { op: "Q", cx: 3.136, cy: 10.292, x: 2.555, y: 10.586 },
@@ -9277,7 +9305,7 @@ var QUARTER_NOTE_COMMANDS = [
   { op: "L", x: 3.304, y: 0 },
   { op: "L", x: 3.864, y: 0 },
   { op: "Z" }
-];
+]);
 function prepareQuarterNote(size) {
   const scale = size / GLYPH_EM;
   return {
@@ -9290,18 +9318,7 @@ function prepareQuarterNote(size) {
 }
 
 // node_modules/jpfun/dist/functions/tempo/index.js
-function decimalToFraction(value) {
-  if (Number.isInteger(value))
-    return new Fraction(value, 1);
-  for (const scale of [10, 100, 1e3, 1e4, 1e5, 1e6]) {
-    const scaled = value * scale;
-    if (Math.abs(scaled - Math.round(scaled)) < 1e-9) {
-      return new Fraction(Math.round(scaled), scale);
-    }
-  }
-  return new Fraction(Math.round(value * 1e6), 1e6);
-}
-var TempoFunction = class extends ASTFunctionNode {
+var TempoNode = class extends ASTFunctionNode {
   static def = {
     name: ["tempo"],
     description: "\u8BBE\u7F6E\u65F6\u95F4\u7EBF\u4E0A\u7684\u901F\u5EA6",
@@ -9309,7 +9326,6 @@ var TempoFunction = class extends ASTFunctionNode {
 @tempo(96)
 ~~~
 \u901F\u5EA6\u4ECE\u5F53\u524D\u65F6\u95F4\u4F4D\u7F6E\u8D77\u751F\u6548\uFF1B\u7528 \`1 ^ @tempo(96)\` \u53EF\u5C06\u8BB0\u53F7\u53E0\u5728\u97F3\u7B26\u4E0A\u65B9`,
-    allowExtraArgs: false,
     args: [
       {
         name: "bpm",
@@ -9321,10 +9337,7 @@ var TempoFunction = class extends ASTFunctionNode {
         name: "size",
         description: "\u901F\u5EA6\u8BB0\u53F7\u5B57\u53F7",
         type: "length",
-        default: {
-          value: 1,
-          unit: "em"
-        }
+        default: { px: 0, em: 1 }
       }
     ]
   };
@@ -9334,8 +9347,10 @@ var TempoFunction = class extends ASTFunctionNode {
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
     const [bpm, size] = this.getArgValue(args, ctx);
+    if (!Number.isFinite(bpm) || bpm <= 0)
+      ctx.diagnostics.push(new WarningDiagnostic("W_TEMPO_INVALID", "@tempo \u7684 bpm \u5FC5\u987B\u662F\u6B63\u6570\uFF08\u5F53\u524D\u4E3A {bpm}\uFF09\uFF0C\u64AD\u653E\u65F6\u5C06\u4FDD\u6301\u539F\u901F\u5EA6", sourceSpan, { bpm }));
     this.bpm = bpm;
-    this.size = ctx.length2px(size);
+    this.size = this.positiveLength(ctx, size);
     this.font = ctx.variables.font;
   }
   loweringEnter() {
@@ -9345,322 +9360,46 @@ var TempoFunction = class extends ASTFunctionNode {
     return `@tempo(${this.bpm}, size=${this.size}px)`;
   }
 };
-var TempoNode = TempoFunction;
 var TempoTemporalNode = class extends TemporalNodeBase {
-  /** 字号和 bpm 在解析时已经固化，字形、文本、样式随之不再变 */
-  glyph;
-  text;
-  style;
-  glyphY = 0;
-  textX = 0;
-  textBaselineY = 0;
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.glyph = prepareQuarterNote(ast.size);
-    this.text = `= ${ast.bpm}`;
-    this.style = { fontSize: ast.size, fontFamily: ast.font, fill: "#000" };
-    if (Number.isFinite(ast.bpm) && ast.bpm > 0)
-      this.playbackState = { bpm: ast.bpm, bpmAuthority: true };
-    this.initLayoutBox();
   }
-  onTimeState(state) {
-    const bpm = this.playbackState?.bpm;
-    if (bpm !== void 0)
+  onPlaybackState(state) {
+    const { bpm } = this.ast;
+    if (Number.isFinite(bpm) && bpm > 0)
       state.bpm = bpm;
   }
-  prepareLayout(context) {
-    const glyph = this.glyph;
-    const metrics = context.textMeasurer.measureText(this.text, this.style);
+  prepareLayout(host, context) {
+    const { box } = host;
+    const size = sizeOf(this);
+    const glyph = prepareQuarterNote(size);
+    const text = `= ${this.ast.bpm}`;
+    const style = Object.freeze({ fontSize: size, fontFamily: this.ast.font, fill: "#000" });
+    const metrics = context.textMeasurer.measureText(text, style);
     const textTop = Math.max(0, glyph.h - metrics.baseline);
-    this.textX = glyph.w + this.ast.size * 0.26;
-    this.textBaselineY = textTop + metrics.baseline;
-    this.glyphY = this.textBaselineY - glyph.h;
-    this.box.w = this.textX + metrics.w;
-    this.box.h = textTop + metrics.h;
-    this.box.anchor = glyph.stemCenterX;
-    this.box.visualAxis = textTop + metrics.h / 2;
+    const textX = glyph.w + size * 0.26;
+    host.data = { glyph, text, style, textX, textBaselineY: textTop + metrics.baseline };
+    box.w = textX + metrics.w;
+    box.h = textTop + metrics.h;
+    box.anchor = glyph.stemCenterX;
+    box.visualAxis = textTop + metrics.h / 2;
   }
-  paint(painter) {
-    painter.drawPath(this.glyph.commands, { fill: "#000" }, {
-      x: this.box.x,
-      y: this.box.y + this.glyphY,
-      scaleX: this.glyph.scale,
-      scaleY: this.glyph.scale
+  paint({ box, data }, painter) {
+    const { glyph } = data;
+    painter.drawPath(glyph.commands, { fill: "#000" }, {
+      x: box.x,
+      y: box.y + data.textBaselineY - glyph.h,
+      scaleX: glyph.scale,
+      scaleY: glyph.scale
     });
-    painter.drawText(this.text, this.box.x + this.textX, this.box.y + this.textBaselineY, this.style);
-  }
-};
-var TempoRampFunction = class extends ASTFunctionNode {
-  static rampLabel = "";
-  endBpm;
-  spanValue;
-  spanFraction;
-  size;
-  font;
-  label;
-  constructor(sourceSpan, args, ctx, parent = null) {
-    super(sourceSpan, parent);
-    const [end, span, size] = this.getArgValue(args, ctx);
-    if (!Number.isFinite(end) || end <= 0) {
-      throw new ErrorDiagnostic("E_TEMPO_RAMP_END", "\u6E10\u53D8\u901F\u5EA6\u7684\u76EE\u6807 BPM \u5FC5\u987B\u662F\u6709\u9650\u6B63\u6570", sourceSpan);
-    }
-    if (!Number.isFinite(span) || span <= 0) {
-      throw new ErrorDiagnostic("E_TEMPO_RAMP_SPAN", "\u6E10\u53D8\u901F\u5EA6\u7684 span \u5FC5\u987B\u662F\u6709\u9650\u6B63\u6570\uFF08\u5355\u4F4D\uFF1A\u56DB\u5206\u97F3\u7B26\uFF09", sourceSpan);
-    }
-    this.endBpm = end;
-    this.spanValue = span;
-    this.spanFraction = decimalToFraction(span);
-    this.size = ctx.length2px(size);
-    this.font = ctx.variables.font;
-    this.label = this.constructor.rampLabel;
-  }
-  loweringEnter() {
-    return [new TempoRampTemporalNode(this)];
-  }
-  toString() {
-    return `${this.label === "rit." ? "@rit" : "@accel"}(end=${this.endBpm}, span=${this.spanValue}, size=${this.size}px)`;
-  }
-};
-var RitFunction = class extends TempoRampFunction {
-  static rampLabel = "rit.";
-  static def = {
-    name: ["rit", "ritardando"],
-    description: "\u4ECE\u5F53\u524D\u4F4D\u7F6E\u5F00\u59CB\u7EBF\u6027\u6E10\u6162",
-    details: `~~~jpfun
-@rit(64, 8)
-@rit(end=32, span=14)
-~~~
-\u5728\u5F53\u524D\u65F6\u95F4\u4F4D\u7F6E\u5F00\u59CB\u6E10\u6162\uFF0C\`end\` \u662F\u7ED3\u675F\u65F6\u7684\u76EE\u6807 BPM\uFF0C\`span\` \u662F\u6E10\u53D8\u8DE8\u5EA6\uFF08\u5355\u4F4D\uFF1A\u56DB\u5206\u97F3\u7B26\uFF0C\u53EF\u5199\u5C0F\u6570\uFF09\u3002
-\u64AD\u653E\u901F\u5EA6\u5728\u8DE8\u5EA6\u5185\u7EBF\u6027\u53D8\u5316\uFF0C\u5230\u7EC8\u70B9\u540E\u4FDD\u6301 \`end\`\u3002\u8C31\u9762\u7ED8\u5236\u659C\u4F53 \`rit.\` \u8BB0\u53F7\u3002`,
-    allowExtraArgs: false,
-    args: [
-      {
-        name: "end",
-        description: "\u6E10\u53D8\u7ED3\u675F\u65F6\u7684\u76EE\u6807 BPM\uFF08\u6BCF\u5206\u949F\u56DB\u5206\u97F3\u7B26\u6570\uFF09",
-        type: "number",
-        default: null
-      },
-      {
-        name: "span",
-        description: "\u6E10\u53D8\u8DE8\u5EA6\uFF0C\u5355\u4F4D\u4E3A\u56DB\u5206\u97F3\u7B26\u65F6\u503C",
-        type: "number",
-        default: null
-      },
-      {
-        name: "size",
-        description: "\u8BB0\u53F7\u5B57\u53F7",
-        type: "length",
-        default: {
-          value: 1,
-          unit: "em"
-        }
-      }
-    ]
-  };
-};
-var AccelFunction = class extends TempoRampFunction {
-  static rampLabel = "accel.";
-  static def = {
-    name: ["accel", "accelerando"],
-    description: "\u4ECE\u5F53\u524D\u4F4D\u7F6E\u5F00\u59CB\u7EBF\u6027\u6E10\u5FEB",
-    details: `~~~jpfun
-@accel(96, 8)
-@accel(end=120, span=14)
-~~~
-\u5728\u5F53\u524D\u65F6\u95F4\u4F4D\u7F6E\u5F00\u59CB\u6E10\u5FEB\uFF0C\`end\` \u662F\u7ED3\u675F\u65F6\u7684\u76EE\u6807 BPM\uFF0C\`span\` \u662F\u6E10\u53D8\u8DE8\u5EA6\uFF08\u5355\u4F4D\uFF1A\u56DB\u5206\u97F3\u7B26\uFF0C\u53EF\u5199\u5C0F\u6570\uFF09\u3002
-\u64AD\u653E\u901F\u5EA6\u5728\u8DE8\u5EA6\u5185\u7EBF\u6027\u53D8\u5316\uFF0C\u5230\u7EC8\u70B9\u540E\u4FDD\u6301 \`end\`\u3002\u8C31\u9762\u7ED8\u5236\u659C\u4F53 \`accel.\` \u8BB0\u53F7\u3002`,
-    allowExtraArgs: false,
-    args: [
-      {
-        name: "end",
-        description: "\u6E10\u53D8\u7ED3\u675F\u65F6\u7684\u76EE\u6807 BPM\uFF08\u6BCF\u5206\u949F\u56DB\u5206\u97F3\u7B26\u6570\uFF09",
-        type: "number",
-        default: null
-      },
-      {
-        name: "span",
-        description: "\u6E10\u53D8\u8DE8\u5EA6\uFF0C\u5355\u4F4D\u4E3A\u56DB\u5206\u97F3\u7B26\u65F6\u503C",
-        type: "number",
-        default: null
-      },
-      {
-        name: "size",
-        description: "\u8BB0\u53F7\u5B57\u53F7",
-        type: "length",
-        default: {
-          value: 1,
-          unit: "em"
-        }
-      }
-    ]
-  };
-};
-var RitNode = RitFunction;
-var AccelNode = AccelFunction;
-var TempoCurveFunction = class extends ASTFunctionNode {
-  bpms;
-  spanValue;
-  spanFraction;
-  size;
-  font;
-  labelText;
-  static def = {
-    name: ["tempocurve", "tempo-curve", "tempo_curve"],
-    description: "\u591A\u70B9\u901F\u5EA6\u66F2\u7EBF",
-    details: `~~~jpfun
-@tempoCurve(75, 60, 52, 40, span=8)
-@tempoCurve(75, 58.6, 73.2, 90.2, 35.6, span=14, text="rit.")
-~~~
-\u4ECE\u5F53\u524D\u4F4D\u7F6E\u8D77\uFF0C\u628A\u7ED9\u51FA\u7684 BPM \u951A\u70B9\u7B49\u8DDD\u94FA\u5728 \`span\` \u4E2A\u56DB\u5206\u97F3\u7B26\u65F6\u503C\u5185\uFF1B\u76F8\u90BB\u951A\u70B9\u4E4B\u95F4\u7EBF\u6027\u53D8\u5316\uFF0C\u7EC8\u70B9\u540E\u4FDD\u6301\u6700\u540E\u4E00\u4E2A BPM\u3002
-\u81F3\u5C11\u9700\u8981\u4E24\u4E2A BPM \u951A\u70B9\uFF0C\u6240\u6709 BPM \u5FC5\u987B\u4E3A\u6709\u9650\u6B63\u6570\u3002\u8C31\u9762\u53EA\u7ED8\u5236\u4E00\u6BB5\u659C\u4F53\u6587\u5B57\u6807\u8BB0\uFF08\u9ED8\u8BA4 \`rubato\`\uFF0C\u53EF\u7528 \`text="\u2026"\` \u6539\u6210 \`rit.\` \u7B49\uFF09\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "number",
-    args: [
-      {
-        name: "span",
-        namedOnly: true,
-        description: "\u6574\u6761\u901F\u5EA6\u66F2\u7EBF\u8986\u76D6\u7684\u65F6\u503C\u8DE8\u5EA6\uFF0C\u5355\u4F4D\u4E3A\u56DB\u5206\u97F3\u7B26",
-        type: "number",
-        default: null
-      },
-      {
-        name: "size",
-        namedOnly: true,
-        description: "\u8BB0\u53F7\u5B57\u53F7",
-        type: "length",
-        default: {
-          value: 1,
-          unit: "em"
-        }
-      },
-      {
-        name: "text",
-        namedOnly: true,
-        description: "\u8C31\u9762\u663E\u793A\u7684\u659C\u4F53\u6807\u8BB0\u6587\u5B57",
-        type: "string",
-        default: "rubato"
-      }
-    ]
-  };
-  constructor(sourceSpan, args, ctx, parent = null) {
-    super(sourceSpan, parent);
-    const [span, size, text] = this.getArgValue(args, ctx);
-    const values = [...args.entries()].filter(([key, value]) => typeof key === "number" && typeof value === "number").sort((a, b) => a[0] - b[0]).map(([, value]) => value);
-    if (values.length < 2) {
-      throw new ErrorDiagnostic("E_TEMPO_CURVE_POINTS", "\u591A\u70B9\u901F\u5EA6\u66F2\u7EBF\u81F3\u5C11\u9700\u8981\u4E24\u4E2A BPM \u951A\u70B9", sourceSpan);
-    }
-    if (!values.every((value) => Number.isFinite(value) && value > 0)) {
-      throw new ErrorDiagnostic("E_TEMPO_CURVE_BPM", "\u591A\u70B9\u901F\u5EA6\u66F2\u7EBF\u7684\u6BCF\u4E2A BPM \u951A\u70B9\u90FD\u5FC5\u987B\u662F\u6709\u9650\u6B63\u6570", sourceSpan);
-    }
-    if (!Number.isFinite(span) || span <= 0) {
-      throw new ErrorDiagnostic("E_TEMPO_CURVE_SPAN", "\u591A\u70B9\u901F\u5EA6\u66F2\u7EBF\u7684 span \u5FC5\u987B\u662F\u6709\u9650\u6B63\u6570\uFF08\u5355\u4F4D\uFF1A\u56DB\u5206\u97F3\u7B26\uFF09", sourceSpan);
-    }
-    this.bpms = values;
-    this.spanValue = span;
-    this.spanFraction = decimalToFraction(span);
-    this.size = ctx.length2px(size);
-    this.font = ctx.variables.font;
-    this.labelText = String(text || "rubato");
-  }
-  loweringEnter() {
-    return [new TempoCurveTemporalNode(this)];
-  }
-  toString() {
-    return `@tempoCurve(${this.bpms.join(", ")}, span=${this.spanValue}, text=${JSON.stringify(this.labelText)}, size=${this.size}px)`;
-  }
-};
-var TempoCurveNode = TempoCurveFunction;
-var TempoCurveTemporalNode = class extends TemporalNodeBase {
-  text;
-  style;
-  textBaseline = 0;
-  constructor(ast) {
-    super();
-    this.ast = ast;
-    this.text = ast.labelText;
-    this.style = {
-      fontSize: ast.size,
-      fontFamily: ast.font,
-      fontStyle: "italic",
-      fill: "#000",
-      textAlign: "center"
-    };
-    this.initLayoutBox();
-  }
-  onTimeState(state) {
-    const count = this.ast.bpms.length;
-    const span = this.ast.spanFraction.clone();
-    const points = this.ast.bpms.map((bpm, index) => ({
-      offset: index === 0 ? new Fraction(0, 1) : index === count - 1 ? span.clone() : span.clone().mul(new Fraction(index, count - 1)),
-      bpm
-    }));
-    const lastBpm = this.ast.bpms[count - 1];
-    this.playbackState = {
-      bpmCurve: {
-        points,
-        span: span.clone()
-      }
-    };
-    state.bpm = lastBpm;
-  }
-  prepareLayout(context) {
-    const metrics = context.textMeasurer.measureText(this.text, this.style);
-    this.textBaseline = metrics.baseline;
-    this.box.w = metrics.w;
-    this.box.h = metrics.h;
-    this.box.anchor = metrics.w / 2;
-    this.box.visualAxis = metrics.h / 2;
-  }
-  paint(painter) {
-    painter.drawText(this.text, this.box.x + this.box.w / 2, this.box.y + this.textBaseline, this.style);
-  }
-};
-var TempoRampTemporalNode = class extends TemporalNodeBase {
-  text;
-  style;
-  textBaseline = 0;
-  constructor(ast) {
-    super();
-    this.ast = ast;
-    this.text = ast.label;
-    this.style = {
-      fontSize: ast.size,
-      fontFamily: ast.font,
-      fontStyle: "italic",
-      fill: "#000",
-      textAlign: "center"
-    };
-    this.initLayoutBox();
-  }
-  onTimeState(state) {
-    const fromBpm = state.bpm;
-    if (!Number.isFinite(fromBpm) || fromBpm <= 0)
-      return;
-    this.playbackState = {
-      bpmRamp: {
-        fromBpm,
-        toBpm: this.ast.endBpm,
-        span: this.ast.spanFraction.clone()
-      }
-    };
-    state.bpm = this.ast.endBpm;
-  }
-  prepareLayout(context) {
-    const metrics = context.textMeasurer.measureText(this.text, this.style);
-    this.textBaseline = metrics.baseline;
-    this.box.w = metrics.w;
-    this.box.h = metrics.h;
-    this.box.anchor = metrics.w / 2;
-    this.box.visualAxis = metrics.h / 2;
-  }
-  paint(painter) {
-    painter.drawText(this.text, this.box.x + this.box.w / 2, this.box.y + this.textBaseline, this.style);
+    painter.drawText(data.text, box.x + data.textX, box.y + data.textBaselineY, data.style);
   }
 };
 
 // node_modules/jpfun/dist/functions/text/index.js
-var TextFunction = class _TextFunction extends ASTFunctionNode {
+var TextNode = class _TextNode extends ASTFunctionNode {
   static def = {
     name: ["text"],
     description: "\u6587\u672C\u6807\u8BB0",
@@ -9670,7 +9409,6 @@ var TextFunction = class _TextFunction extends ASTFunctionNode {
 **\u7B80\u5199**\uFF1A\u76F4\u63A5\u5199\u53CC\u5F15\u53F7\u6587\u672C\uFF0C\u5982 \`"\u8FDB\u5165\u4E3B\u9898"\`\uFF1B\u53EF\u8DE8\u884C\uFF0C\u53CC\u5F15\u53F7\u987B\u914D\u5BF9\u3002
 
 \u652F\u6301 \`*\u659C\u4F53*\`\u3001\`**\u7C97\u4F53**\`\u3001\`_\u4E0B\u5212\u7EBF_\`\u3001\`^\u4E0A\u6807^\`\uFF08\u518D\u6B21\u51FA\u73B0\u5373\u5173\u95ED\uFF0C\u4E0D\u5173\u95ED\u5219\u4E00\u76F4\u751F\u6548\uFF1B\u5199 \`\\*\`\u3001\`\\_\`\u3001\`\\^\` \u663E\u793A\u539F\u5B57\u7B26\uFF09\u3002\u652F\u6301 \`\\uE050\` \u5F62\u5F0F\u7684 Unicode \u8F6C\u4E49\uFF1B\u53CD\u659C\u6760\u5199 \`\\\\\`\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         type: "string",
@@ -9681,11 +9419,8 @@ var TextFunction = class _TextFunction extends ASTFunctionNode {
         name: "size",
         description: "\u6587\u672C\u5B57\u53F7",
         type: "length",
-        default: {
-          value: 0.8,
-          // 常用于标记，默认小一些
-          unit: "em"
-        }
+        default: { px: 0, em: 0.8 }
+        // 常用于标记，默认小一些
       },
       {
         name: "lineheight",
@@ -9716,17 +9451,15 @@ var TextFunction = class _TextFunction extends ASTFunctionNode {
       return null;
     const node = {
       kind: "sugar",
-      data: _TextFunction,
       span: { start, end: close + 1 },
-      syntaxKind: "string"
+      syntaxKind: "string",
+      relation: _TextNode.deSugarRelation
     };
     return { next: close + 1, node };
   }
   static deSugarRelation(ctx, nodes, at) {
     const node = nodes[at];
-    if (node.data !== _TextFunction)
-      return null;
-    ctx.pushNode(new _TextFunction(node.span, /* @__PURE__ */ new Map([[0, ctx.parseArgWithType(node.span, "string")]]), ctx, null));
+    ctx.pushNode(new _TextNode(node.span, /* @__PURE__ */ new Map([[0, ctx.parseText(node.span)]]), ctx, null));
     return at + 1;
   }
   text;
@@ -9742,7 +9475,7 @@ var TextFunction = class _TextFunction extends ASTFunctionNode {
       throw new ErrorDiagnostic("E_TEXT_INVALID_ALIGN", "@text \u7684 align \u53C2\u6570\u5FC5\u987B\u662F 'left'\u3001'center' \u6216 'right'", sourceSpan);
     }
     this.text = text.replace(/\r?\n/g, "\n");
-    this.size = ctx.length2px(size);
+    this.size = this.positiveLength(ctx, size);
     this.lineHeight = lineHeight;
     this.align = align;
   }
@@ -9753,40 +9486,41 @@ var TextFunction = class _TextFunction extends ASTFunctionNode {
     return `@text(${quoteSourceString(this.text)}, size=${this.size}px, lineheight=${this.lineHeight}, align=${this.align}, font=${quoteSourceString(this.font)})`;
   }
 };
-var TextNode = TextFunction;
 var TextTemporalNode = class extends TemporalNodeBase {
-  preparedLines = [];
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.mergeKey = DEFAULT_KEY;
-    this.initLayoutBox();
+    this.mergeKey = MERGE_KEY_DEFAULT;
   }
-  prepareLayout(context) {
-    const { text, align, size, font, lineHeight } = this.ast;
+  prepareLayout(host, context) {
+    const { text, align, font, lineHeight } = this.ast;
+    const size = sizeOf(this);
+    const { box } = host;
     const style = { fontSize: size, fontFamily: font, fill: "#000", textAlign: align };
-    this.preparedLines = parseRichText(text).map((runs) => prepareRichLine(runs, style, context.textMeasurer));
-    const first = this.preparedLines[0];
-    const width = Math.max(...this.preparedLines.map((l) => l.w));
-    this.box.w = width;
-    this.box.h = (this.preparedLines.length - 1) * lineHeight * size + first.h;
-    this.box.visualAxis = this.box.h / 2;
+    const lines = host.data = parseRichText(text).map((runs) => prepareRichLine(runs, style, context.textMeasurer));
+    const first = lines[0];
+    const width = Math.max(...lines.map((l) => l.w));
+    box.w = width;
+    box.h = (lines.length - 1) * lineHeight * size + first.h;
+    box.visualAxis = box.h / 2;
     if (align === "center")
-      this.box.anchor = width / 2;
+      box.anchor = width / 2;
     else {
       const edgeIdx = align === "right" ? -1 : 0;
       const edgeRun = first.runs.at(edgeIdx);
       const half = edgeRun ? context.textMeasurer.measureText([...edgeRun.text].at(edgeIdx), edgeRun.style).w / 2 : 0;
-      this.box.anchor = align === "right" ? width - half : half;
+      box.anchor = align === "right" ? width - half : half;
     }
   }
-  paint(painter) {
-    const { align, lineHeight, size } = this.ast;
-    const x = this.box.x + (align === "center" ? this.box.w / 2 : align === "right" ? this.box.w : 0);
-    let y = this.box.y + this.preparedLines[0].baseline;
-    for (const line of this.preparedLines) {
+  paint({ box, data: lines }, painter) {
+    const { align, lineHeight } = this.ast;
+    const step = lineHeight * lines[0].style.fontSize;
+    const x = box.x + (align === "center" ? box.w / 2 : align === "right" ? box.w : 0);
+    let y = box.y + lines[0].baseline;
+    for (const line of lines) {
       paintRichLine(painter, line, x, y);
-      y += lineHeight * size;
+      y += step;
     }
   }
 };
@@ -9818,134 +9552,117 @@ function findLineEnd(source, start, end = source.length) {
     start++;
   return start;
 }
-function layoutHeadSlot({ columns, rows, start, end, X, fixed, options }, occupiesWidth) {
-  layoutHorizontalRegion(columns.slice(start, end + 1), rows, X.subarray(start, end + 1), fixed.subarray(start, end), Infinity, options);
-  let left = Infinity;
-  let right = -Infinity;
-  for (let c = start + 1; c < end; c++) {
-    for (let r = 0; r < rows; r++) {
-      left = Math.min(left, X[c] - columns[c][r].WL);
-      right = Math.max(right, X[c] + columns[c][r].WR);
-    }
-  }
-  if (occupiesWidth && left <= right) {
-    X[start] = left;
-    X[end] = right;
-  } else
-    X[end] = X[start];
+function stretch({ springConfig }, side) {
+  const alpha = side === "L" ? "alpha_L" : "alpha_R";
+  const beta = side === "L" ? "beta_L" : "beta_R";
+  springConfig[alpha] = springConfig[alpha] * HEAD_STRETCH;
+  springConfig[beta] = springConfig[beta] * 3 / HEAD_STRETCH;
 }
-var HeadBoundaryTemporal = class extends TemporalNodeBase {
+var HeadBoundaryTemporal = class _HeadBoundaryTemporal extends TemporalNodeBase {
+  ast;
   members = [];
   slots = [];
-  titleBottom = 0;
-  aligned = false;
-  // 侧栏横向重排在一轮布局中只执行一次，避免二次 onPlaced 把成员微调后的 box.x 当成未偏移基准
-  sideExtents = { left: null, right: null };
   constructor(ast) {
     super();
     this.ast = ast;
-    this.initLayoutBox();
   }
-  validateDuration() {
-    for (const node of this.members) {
-      if (!node.T.isZero()) {
-        throw new ErrorDiagnostic("E_HEAD_NONZERO_DURATION", "@head \u7684\u5185\u5BB9\u5FC5\u987B\u5168\u90E8\u4E3A\u96F6\u65F6\u957F", node.ast.sourceSpan);
-      }
-    }
-  }
+  /** 边界零尺寸 */
   prepareLayout() {
-    this.box.w = this.box.h = this.box.anchor = this.box.visualAxis = 0;
-    this.aligned = false;
-  }
-  prepareHorizontal(line) {
-    if (this.slots.length > 0)
-      this.prepareHead(line);
-  }
-  onPlaced() {
-    if (this.slots.length > 0 && !this.aligned) {
-      this.aligned = true;
-      this.alignHead();
-    }
   }
   onTemporal(node) {
     this.members.push(node);
   }
-  createTracks(slot) {
-    const { name, owner } = slot;
+  createTracks() {
+    const { slots, gap: rowGap } = this.ast.owner;
     return {
-      laneKey: `head/rows/${owner.sourceSpan.start}/${name}`,
+      // 首边界的序号标识这一次出现：同一处源码（如宏）的多次展开各有自己的行
+      laneKey: `head/rows/${this.order}`,
       hostIndex: null,
-      measure: (members) => {
-        let top;
-        let bottom;
-        if (name === "center")
-          this.titleBottom = 0;
-        const placements = members.map((extent) => {
-          if (!extent)
-            return null;
-          const offset = bottom === void 0 ? 0 : bottom + owner.gap - extent.top;
-          if (bottom === void 0 && name === "center")
-            this.titleBottom = extent.bottom;
-          top ??= offset + extent.top;
-          bottom = offset + extent.bottom;
-          return { offset, extent };
+      measure(members, host, scale = 1) {
+        const gap = rowGap * scale;
+        let index = 0;
+        const columns = slots.map((slot) => {
+          let first;
+          let bottom2 = 0;
+          const rows = slot.rows.map(() => {
+            const extent = members[index++];
+            if (!extent)
+              return null;
+            const offset = first ? bottom2 + gap - extent.top : 0;
+            first ??= extent;
+            bottom2 = offset + extent.bottom;
+            return { offset, extent };
+          });
+          return { rows, first, bottom: bottom2, height: bottom2 - (first?.top ?? 0) };
         });
-        if (name !== "center") {
-          this.sideExtents[name] = top === void 0 || bottom === void 0 ? null : { top, bottom };
-        }
-        return placements;
-      },
-      place: name === "center" ? void 0 : () => {
-        const extent = this.sideExtents[name];
-        if (!extent)
-          return this.titleBottom;
-        const { left, right } = this.sideExtents;
-        const leftHeight = left ? left.bottom - left.top : 0;
-        const rightHeight = right ? right.bottom - right.top : 0;
-        const targetBottom = this.titleBottom + Math.max(leftHeight, rightHeight);
-        return targetBottom - extent.bottom;
+        const [left, center, right] = columns;
+        const axis = host ? host.bottom - (center.first?.top ?? 0) : 0;
+        const bottom = axis + center.bottom + Math.max(left.height, right.height);
+        return columns.flatMap((slot) => {
+          const shift = slot === center ? axis : bottom - slot.bottom;
+          for (const row of slot.rows)
+            if (row)
+              row.offset += shift;
+          return slot.rows;
+        });
       }
     };
   }
-  prepareHead(line) {
-    if (this.members.some((node) => isVisualTemporalNode(node) && node.layoutLine !== line.index)) {
+  prepareHorizontal(_host, line, { lineOf, hostOf }) {
+    if (this.slots.length === 0)
+      return;
+    const boundary = this.members.find((node) => node.addon?.breakBefore);
+    if (boundary)
+      throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u90E8\u4E0D\u80FD\u6362\u884C\u6216\u6362\u9875\uFF1B\u7B2C\u4E00\u5C42\u5185\u5BB9\u5DF2\u7ECF\u8868\u793A\u89C6\u89C9\u884C", boundary.ast.sourceSpan);
+    if (this.members.some((node) => node.visual && lineOf(node) !== line.index)) {
       throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8C31\u9762\u884C", this.ast.owner.sourceSpan);
     }
-    const [left, center, right] = this.slots;
-    left.start.springConfig.alpha_L = 0;
-    right.end.springConfig.alpha_R = 0;
-    this.stretch(center.start, "L");
-    this.stretch(center.end, "R");
-    for (const slot of this.slots) {
-      line.registerHorizontalLayoutHook(slot.start, slot.end, (context) => layoutHeadSlot(context, slot === center));
-    }
-  }
-  alignHead() {
-    const cells = /* @__PURE__ */ new Map();
-    for (const member of this.members) {
-      if (!isVisualTemporalNode(member))
-        continue;
-      const cell = this.sideCellOf(member.ast);
+    const data = { cells: /* @__PURE__ */ new Map(), reach: /* @__PURE__ */ new Map() };
+    for (const node of this.members) {
+      const cell = node.visual && this.sideCellOf(node.ast);
       if (!cell)
         continue;
-      const members = cells.get(cell);
-      if (members)
-        members.push(member);
+      const hosts = data.cells.get(cell);
+      if (hosts)
+        hosts.push(hostOf(node));
       else
-        cells.set(cell, [member]);
+        data.cells.set(cell, [hostOf(node)]);
     }
-    const [left, , right] = this.slots;
-    this.packRows(left.ast, left.start.box.x - (left.start.placementOffset?.x ?? 0), cells);
-    this.packRows(right.ast, right.end.box.x, cells);
+    for (let c = line.columnOf(this.slots[0].start), end = line.columnOf(this.slots[2].end); c <= end; c++) {
+      const other = line.columns[c].find(({ node }) => node instanceof _HeadBoundaryTemporal && node.ast.owner !== this.ast.owner);
+      if (other)
+        throw new ErrorDiagnostic("E_HEAD_OVERLAP", "@head \u4E0D\u80FD\u5D4C\u5957\uFF0C\u4E5F\u4E0D\u80FD\u4E0E\u5E76\u5217\u7684 @head \u4EA4\u9519", other.node.ast.owner.sourceSpan);
+    }
+    const slots = this.slots.map((slot) => ({ start: hostOf(slot.start), end: hostOf(slot.end) }));
+    const [left, center, right] = slots;
+    left.start.springConfig.alpha_L = 0;
+    right.end.springConfig.alpha_R = 0;
+    stretch(center.start, "L");
+    stretch(center.end, "R");
+    this.slots.forEach((slot, index) => {
+      const side = index !== 1;
+      line.registerHorizontalLayoutHook([slot.start, slot.end], ({ start, end, edge, lock }) => {
+        lock(Infinity, void 0, (offsets) => {
+          let left2 = Infinity, right2 = -Infinity;
+          for (let c = start + 1; c < end; c++) {
+            left2 = Math.min(left2, offsets[c - start] - edge(c, "L"));
+            right2 = Math.max(right2, offsets[c - start] + edge(c, "R"));
+          }
+          return side || left2 > right2 ? [0, 0] : [left2, right2];
+        });
+        if (!side)
+          return;
+        for (let c = start; c <= end; c++) {
+          for (const { node } of line.columns[c])
+            data.reach.set(node, { WL: edge(c, "L", node), WR: edge(c, "R", node) });
+        }
+        const { start: from, end: to } = slots[index];
+        return () => this.packRows(this.ast.owner.slots[index], index === 0 ? from.box.x : to.box.x, data);
+      }, true);
+    });
   }
-  stretch(node, side) {
-    const alpha = side === "L" ? "alpha_L" : "alpha_R";
-    const beta = side === "L" ? "beta_L" : "beta_R";
-    node.springConfig[alpha] = node.springConfig[alpha] * HEAD_STRETCH;
-    node.springConfig[beta] = node.springConfig[beta] * 3 / HEAD_STRETCH;
-  }
-  packRows(slot, target, cells) {
-    const gap = this.ast.owner.size * ITEM_GAP_EM;
+  packRows(slot, target, { cells, reach }) {
+    const gap = sizeOf(this) * ITEM_GAP_EM;
     const fromLeft = slot.name === "left";
     const direction = fromLeft ? 1 : -1;
     for (const row of slot.rows) {
@@ -9958,14 +9675,15 @@ var HeadBoundaryTemporal = class extends TemporalNodeBase {
         let left = Infinity;
         let right = -Infinity;
         for (const member of members) {
-          left = Math.min(left, member.box.x);
-          right = Math.max(right, member.box.x + member.box.w);
+          const { x, w } = getLayoutBounds(member);
+          const anchor = member.box.x + member.box.anchor;
+          const { WL, WR } = reach.get(member.node) ?? { WL: -Infinity, WR: -Infinity };
+          left = Math.min(left, x, anchor - WL);
+          right = Math.max(right, x + w, anchor + WR);
         }
         const offset = cursor - (fromLeft ? left : right);
         for (const member of members)
           member.box.x += offset;
-        for (const member of members)
-          member.onPlaced?.();
         cursor += direction * (right - left + gap);
       }
     }
@@ -10005,11 +9723,14 @@ var HeadSlotNode = class extends ASTNodeBase {
   timeFlowModel(ctx) {
     if (this.rows.length === 0)
       return null;
-    const head = ctx.getTemporalNodes(this.owner.slots[0])[0];
+    const [left, center] = this.owner.slots;
+    const head = ctx.getTemporalNodes(left)[0];
     return {
       mode: "parallel",
       children: this.rows,
-      tracks: head.createTracks(this)
+      tracks: head.createTracks(),
+      // 三槽分别合列，在同一纵向分组里各取连续的几条轨
+      memberOffset: this === left ? 0 : this === center ? left.rows.length : left.rows.length + center.rows.length
     };
   }
   loweringEnter(ctx) {
@@ -10026,7 +9747,7 @@ var HeadSlotNode = class extends ASTNodeBase {
     this.rows.push(row);
   }
 };
-var HeadFunction = class _HeadFunction extends ASTFunctionNode {
+var HeadNode = class _HeadNode extends ASTFunctionNode {
   static def = {
     name: ["head"],
     description: "\u5DE6\u3001\u4E2D\u3001\u53F3\u4E09\u533A\u5E03\u5C40",
@@ -10044,12 +9765,11 @@ H.signature: 1=C 4/4
 H.tempo: 94
 ~~~
 \`title\` / \`subtitle\` \u5C45\u4E2D\uFF0C\u5206\u522B\u9884\u8BBE\u5927\u3001\u5C0F\u5B57\u53F7\uFF1B\`author\` \u5C0F\u5B57\u53F7\u53F3\u5BF9\u9F50\uFF1B\`signature\` \u548C \`tempo\` \u653E\u5728\u5DE6\u533A\u3002\`H.left:\`\u3001\`H.center:\`\u3001\`H.right:\` \u53EF\u76F4\u63A5\u5199\u5BF9\u5E94\u533A\u7684\u96F6\u65F6\u957F\u5185\u5BB9\u3002\u4EE5 \`@\` \u6216 \`{\` \u5F00\u5934\u7684\u503C\u6309 jpFun \u89E3\u6790\uFF0C\u5176\u4F59\u6309\u5B57\u6BB5\u7684\u6587\u672C\u89C4\u5219\u5904\u7406\u3002`,
-    allowExtraArgs: false,
     args: [
-      { name: "left", description: "\u5DE6\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u8C03\u6027\u3001\u62CD\u53F7\u4E0E\u901F\u5EA6\u8BB0\u53F7", type: "content", default: "" },
-      { name: "center", description: "\u4E2D\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u6807\u9898\u4E0E\u526F\u6807\u9898", type: "content", default: "" },
-      { name: "right", description: "\u53F3\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u4F5C\u8005\u4E0E\u7F72\u540D", type: "content", default: "" },
-      { name: "gap", description: "\u6BCF\u4E2A\u533A\u5185\u76F8\u90BB\u884C\u7684\u5782\u76F4\u95F4\u8DDD", type: "length", default: { value: DEFAULT_GAP_PX, unit: "px" } }
+      { name: "left", description: "\u5DE6\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u8C03\u6027\u3001\u62CD\u53F7\u4E0E\u901F\u5EA6\u8BB0\u53F7", type: "content" },
+      { name: "center", description: "\u4E2D\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u6807\u9898\u4E0E\u526F\u6807\u9898", type: "content" },
+      { name: "right", description: "\u53F3\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u4F5C\u8005\u4E0E\u7F72\u540D", type: "content" },
+      { name: "gap", description: "\u6BCF\u4E2A\u533A\u5185\u76F8\u90BB\u884C\u7684\u5782\u76F4\u95F4\u8DDD", type: "length", default: { px: DEFAULT_GAP_PX, em: 0 } }
     ]
   };
   slots;
@@ -10078,16 +9798,15 @@ H.tempo: 94
       next: explicitContent ? pos : lineEnd,
       node: {
         kind: "sugar",
-        data: { class: _HeadFunction, field, contentSpan },
+        data: { field, contentSpan },
         span: { start, end: pos },
+        relation: _HeadNode.deSugarRelation,
         syntaxKind: contentSpan && field !== "signature" && field !== "tempo" && contentSpan.start < contentSpan.end ? [{ kind: "operator", span: { start, end: pos } }, { kind: "string", span: contentSpan }] : void 0
       }
     };
   }
   static deSugarRelation(ctx, nodes, at) {
     const sugar = nodes[at++];
-    if (sugar.data?.class !== _HeadFunction)
-      return null;
     const field = sugar.data.field;
     let breakAt = at;
     let span = sugar.data.contentSpan;
@@ -10097,7 +9816,7 @@ H.tempo: 94
         const node = nodes[breakAt];
         if (typeof node === "number" && (ctx.source[node] === "\r" || ctx.source[node] === "\n"))
           break;
-        if (typeof node !== "number" && node.kind === "sugar" && node.data?.class === _HeadFunction)
+        if (typeof node !== "number" && node.kind === "sugar" && node.relation === _HeadNode.deSugarRelation)
           break;
       }
       const sub2 = new ParserContext(ctx);
@@ -10111,9 +9830,9 @@ H.tempo: 94
     }
     const text = ctx.source.slice(span.start, span.end);
     const previous = ctx.nodes.at(-1);
-    const head = previous instanceof _HeadFunction && previous.createdBySugar ? previous : new _HeadFunction(sugar.span, /* @__PURE__ */ new Map(), ctx, null);
+    const head = previous instanceof _HeadNode && previous.createdBySugar ? previous : new _HeadNode(sugar.span, /* @__PURE__ */ new Map(), ctx, null);
     head.createdBySugar = true;
-    head.slots.find((slot) => slot.name === FIELD_SLOT[field]).addRow(_HeadFunction.parseSugarRow(ctx, field, span, text, parsed));
+    head.slots.find((slot) => slot.name === FIELD_SLOT[field]).addRow(_HeadNode.parseSugarRow(ctx, field, span, text, parsed));
     head.sourceSpan.end = span.end;
     if (head !== previous)
       ctx.pushNode(head);
@@ -10151,7 +9870,7 @@ H.tempo: 94
     const args = /* @__PURE__ */ new Map([[0, text]]);
     const preset = TEXT_PRESET[field];
     if (preset) {
-      args.set("size", { value: preset[0], unit: "em" });
+      args.set("size", { px: 0, em: preset[0] });
       args.set("align", preset[1]);
     }
     return sugarRow(span, [new TextNode(span, args, ctx, null)]);
@@ -10159,31 +9878,33 @@ H.tempo: 94
   constructor(span, args, ctx, parent = null) {
     super(span, parent);
     this.size = ctx.variables.fontsize;
-    this.gap = ctx.length2px(this.getArgValue(args, ctx)[3]);
-    const rows = (name, index) => {
-      const value = args.get(name) ?? args.get(index);
-      if (!(value instanceof ASTNodeBase))
+    const [left, center, right, gap] = this.getArgValue(args, ctx);
+    this.gap = ctx.length2px(gap);
+    const rows = (value) => {
+      if (!value)
         return [];
-      return value instanceof ASTBraceNode ? value.content : [value];
+      const nodes = value instanceof ASTBraceNode ? value.content : [value];
+      return nodes.filter((node) => !(node instanceof ASTTextNode) || /\S/.test(node.toString(ctx.source)));
     };
     this.slots = [
-      new HeadSlotNode(span, this, "left", rows("left", 0)),
-      new HeadSlotNode(span, this, "center", rows("center", 1)),
-      new HeadSlotNode(span, this, "right", rows("right", 2))
+      new HeadSlotNode(span, this, "left", rows(left)),
+      new HeadSlotNode(span, this, "center", rows(center)),
+      new HeadSlotNode(span, this, "right", rows(right))
     ];
   }
   loweringExit(ctx) {
     const head = ctx.endLoweringGroup(this);
     head.slots = this.slots.map((ast) => {
       const [start, end] = ctx.getTemporalNodes(ast);
-      return { ast, start, end };
+      return { start, end };
     });
-    head.slots[2].end.onTimeState = () => head.validateDuration();
-    for (const node of head.members) {
-      if ((node.addon?.breakBefore ?? 0) > 0) {
-        throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u90E8\u4E0D\u80FD\u6362\u884C\u6216\u6362\u9875\uFF1B\u7B2C\u4E00\u5C42\u5185\u5BB9\u5DF2\u7ECF\u8868\u793A\u89C6\u89C9\u884C", node.ast.sourceSpan);
+    head.slots[2].end.onTimeState = () => {
+      for (const node of head.members) {
+        if (!node.T.isZero()) {
+          throw new ErrorDiagnostic("E_HEAD_NONZERO_DURATION", "@head \u7684\u5185\u5BB9\u5FC5\u987B\u5168\u90E8\u4E3A\u96F6\u65F6\u957F", node.ast.sourceSpan);
+        }
       }
-    }
+    };
     return [];
   }
   toString(source) {
@@ -10200,27 +9921,32 @@ ${slots.join(",\n")}
 )`;
   }
 };
-var HeadNode = HeadFunction;
 
 // node_modules/jpfun/dist/functions/br/index.js
-var BrFunction = class _BrFunction extends ASTFunctionNode {
+var BrNode = class extends ASTFunctionNode {
   static def = {
     name: ["br"],
     description: "\u6362\u884C",
     details: `~~~jpfun
-1 2 @br() 3 4
+@set(br.gap=1.5em)
+1 2 @br() 3 4 @br(3em) 5 6
 ~~~
 
-\`@br()\` \u6362\u5230\u4E0B\u4E00\u884C\uFF0C\`@br(2)\` \u7A7A\u51FA\u4E00\u884C\u518D\u7EE7\u7EED
+\`@br()\` \u6362\u5230\u4E0B\u4E00\u884C\uFF0C\u8FDE\u5199 \`@br() @br()\` \u53E0\u52A0\u4E24\u6BB5\u884C\u8DDD\uFF1B\u7528 \`@set(br.gap=...)\` \u8BBE\u7F6E\u540E\u7EED\u9ED8\u8BA4\u884C\u8DDD
 
 **\u7B80\u5199**\uFF1A\u4EC5\u5728\u9876\u5C42\uFF0C\u8FDE\u7EED\u81F3\u5C11\u4E24\u4E2A\u6362\u884C\u8868\u793A\u6362\u884C`,
-    allowExtraArgs: false,
     args: [
       {
-        name: "offset",
-        description: "\u540E\u7EED\u5185\u5BB9\u504F\u79FB\u7684\u8C31\u9762\u884C\u6570\uFF0C2 \u8868\u793A\u7A7A\u51FA\u4E00\u884C\u518D\u7EE7\u7EED",
-        type: "number",
-        default: 1
+        name: "gap",
+        description: "\u4E0A\u4E00\u884C\u4E0B\u6CBF\u5230\u4E0B\u4E00\u884C\u4E3B\u65CB\u5F8B\u4E0A\u6CBF\u7684\u6807\u51C6\u95F4\u8DDD\uFF1B\u4E0B\u4E00\u884C\u9876\u90E8\u5916\u6269\u8BB0\u53F7\u4F18\u5148\u501F\u7528\u8FD9\u6BB5\u95F4\u8DDD",
+        type: "length",
+        default: { px: 0, em: 1 }
+      },
+      {
+        name: "minGap",
+        description: "\u9876\u90E8\u5916\u6269\u8BB0\u53F7\u501F\u7528\u95F4\u8DDD\u540E\uFF0C\u4E0E\u4E0A\u4E00\u884C\u4FDD\u7559\u7684\u6700\u5C0F\u95F4\u8DDD",
+        type: "length",
+        default: { px: 0, em: 0.4 }
       }
     ]
   };
@@ -10243,54 +9969,25 @@ var BrFunction = class _BrFunction extends ASTFunctionNode {
     };
     return { next, node };
   }
-  offset;
-  loweringEnter(ctx) {
-    ctx.deferFinalize(_BrFunction.loweringFinalize);
+  lineGap;
+  loweringEnter() {
     const br = new TemporalNodeBase();
-    br.ast = this;
     br.mergeKey = -1;
-    br.addon = { breakBefore: this.offset };
+    br.addon = { breakBefore: this.lineGap };
     return [br];
-  }
-  /**
-   * 换行与换页共享校验；边界会切开全谱，不能截断持续事件
-   */
-  static loweringFinalize(result) {
-    const latestEnd = new Fraction();
-    const candidateEnd = new Fraction();
-    let latestNode = null;
-    for (const column of result.columns) {
-      if (latestNode && latestEnd.compare(column[0].t) > 0 && column.some((node) => (node.addon?.breakBefore ?? 0) > 0)) {
-        throw Diagnostic.error.BreakInsideEvent(latestNode.ast.sourceSpan);
-      }
-      for (const node of column) {
-        if (node.T.isZero())
-          continue;
-        candidateEnd.copyFrom(node.t).add(node.T);
-        if (!latestNode || candidateEnd.compare(latestEnd) > 0) {
-          latestEnd.copyFrom(candidateEnd);
-          latestNode = node;
-        }
-      }
-    }
   }
   constructor(span, args, ctx, parent = null) {
     super(span, parent);
-    const [offset] = this.getArgValue(args, ctx);
-    this.offset = Number.isFinite(offset) ? Math.max(1, Math.floor(offset)) : 1;
-    if (this.offset !== offset) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_BR_OFFSET", "@br \u7684 offset \u5FC5\u987B\u662F\u5927\u4E8E\u7B49\u4E8E 1 \u7684\u6574\u6570\uFF0C\u5DF2\u88AB\u4FEE\u6B63\u4E3A {offset}", this.sourceSpan, { offset: this.offset }));
-    }
+    const [gap, minGap] = this.getArgValue(args, ctx).map((value) => ctx.length2px(value));
+    this.lineGap = { gap, minGap };
   }
   toString() {
-    return `@br(${this.offset})`;
+    return `@br(gap=${this.lineGap.gap}px, minGap=${this.lineGap.minGap}px)`;
   }
 };
-var BrNode = BrFunction;
 
 // node_modules/jpfun/dist/functions/note/index.js
-var JE_OCTAVE_OFFSET = "note.jeOctaveOffset";
-var NoteFunction = class extends ASTFunctionNode {
+var NoteNode = class extends ASTFunctionNode {
   static def = {
     name: ["note", "n"],
     description: "\u521B\u5EFA\u97F3\u7B26",
@@ -10302,12 +9999,12 @@ var NoteFunction = class extends ASTFunctionNode {
 - \`A#3\` \u7B49\u4EF7\u4E8E \`@note(A, #, 3)\`\uFF0C\u9ED8\u8BA4 \`acc\` \u4E3A\u7A7A\u65F6\u4E5F\u7B49\u4EF7\u4E8E \`@note(A#3)\`
 - \`#1'\` \u7B49\u4EF7\u4E8E \`@note(1, #, 1)\`\uFF0C\u9ED8\u8BA4 \`acc\` \u4E3A\u7A7A\u65F6\u4E5F\u7B49\u4EF7\u4E8E \`@note("#1'")\`
 - \u652F\u6301\u7EC4\u5408\u5347\u964D\u53F7\uFF0C\u5982 \`A##bn99\`\uFF1B\u65E0\u6B67\u4E49\u65F6\u4E5F\u63A5\u53D7\u540E\u7F6E\u5199\u6CD5\uFF0C\u5982 \`A3#\`\u3001\`6#,,\`
-- \u5347\u964D\u53F7\u540E\u7D27\u8DDF\u6570\u5B57\u65F6\u5F52\u5165\u4E0B\u4E00\u97F3\u7B26\uFF1A\`6#3\` \u89E3\u6790\u4E3A \`6\` \u548C \`#3\``,
-    allowExtraArgs: false,
+- \u5347\u964D\u53F7\u540E\u7D27\u8DDF\u6570\u5B57\u65F6\u5F52\u5165\u4E0B\u4E00\u97F3\u7B26\uFF1A\`6#3\` \u89E3\u6790\u4E3A \`6\` \u548C \`#3\`
+- \u672B\u5C3E\u52A0 \`!\` \u7B49\u4EF7\u4E8E \`force=true\`\uFF1A\`C4!\` \u7B49\u4EF7\u4E8E \`@note(C, "", 4, force=true)\``,
     args: [
       {
         name: "name",
-        description: "\u6570\u5B57\u97F3\u540D\u6216\u5927\u5199\u5B57\u6BCD\u97F3\u540D\uFF0C\u53EF\u81EA\u5E26\u5347\u964D\u53F7\u4E0E\u516B\u5EA6\uFF1B`0` / `Z` \u4E3A\u4F11\u6B62\u7B26\uFF0C`8` \u4E3A\u9690\u5F62\u5360\u4F4D\uFF0C`9` / `X` \u4E3A\u8282\u62CD\u8BB0\u53F7\uFF0C\u540E\u4E09\u7C7B\u4E0D\u663E\u793A\u5347\u964D\u53F7\u548C\u516B\u5EA6\u70B9",
+        description: "\u6570\u5B57\u97F3\u540D\u6216\u5927\u5199\u5B57\u6BCD\u97F3\u540D\uFF0C\u53EF\u81EA\u5E26\u5347\u964D\u53F7\u4E0E\u516B\u5EA6\uFF0C\u672B\u5C3E\u7684 `!` \u7B49\u4EF7\u4E8E `force=true`\uFF1B`0` / `Z` \u4E3A\u4F11\u6B62\u7B26\uFF0C`8` \u4E3A\u9690\u5F62\u5360\u4F4D\uFF0C`9` / `X` \u4E3A\u8282\u62CD\u8BB0\u53F7\uFF0C\u540E\u4E09\u7C7B\u4E0D\u663E\u793A\u5347\u964D\u53F7\u548C\u516B\u5EA6\u70B9",
         type: "string",
         default: null
       },
@@ -10329,57 +10026,44 @@ var NoteFunction = class extends ASTFunctionNode {
         description: "\u97F3\u7B26\u989C\u8272\uFF0C\u4F7F\u7528 CSS \u989C\u8272\u503C",
         type: "string",
         default: "#000"
+      },
+      {
+        name: "carry",
+        namedOnly: true,
+        description: "\u5C0F\u8282\u5185\u53D8\u97F3\u5EF6\u7EED\uFF1A\u6570\u5B57\u97F3\u540D\u6309\u672C\u5C0F\u8282\u524D\u6587\u8BFB\u8C31\uFF0C\u5B57\u6BCD\u97F3\u540D\u81EA\u52A8\u7701\u7565\u6216\u8865\u8BB0\u53D8\u97F3\u53F7",
+        type: "boolean",
+        default: false
+      },
+      {
+        name: "force",
+        description: "\u5F3A\u5236\u663E\u793A\u5B9E\u9645\u751F\u6548\u7684\u53D8\u97F3\u53F7\uFF0C\u4E0D\u6539\u53D8\u97F3\u9AD8\uFF0C\u6CA1\u6709\u53D8\u97F3\u65F6\u663E\u793A\u8FD8\u539F\u53F7\uFF1B\u7B80\u5199\u4E3A\u97F3\u540D\u672B\u5C3E\u7684 `!`",
+        type: "boolean",
+        default: false
       }
     ]
   };
   static deSugarAtom(source, start, end) {
-    let jeOffset = 0;
-    switch (source[start]) {
-      case "(":
-      case "]":
-        jeOffset = -1;
-        break;
-      case "[":
-      case ")":
-        jeOffset = 1;
-        break;
-    }
-    if (jeOffset)
-      return {
-        next: start + 1,
-        node: {
-          kind: "sugar",
-          data: { jeOffset },
-          span: { start, end: start + 1 },
-          syntaxKind: "punctuation"
-        }
-      };
     const parseResult = parseNoteName(source, start, end, false);
     if (!parseResult)
       return null;
+    const force = parseResult.next < end && source[parseResult.next] === "!";
+    const next = parseResult.next + (force ? 1 : 0);
     const argMap = /* @__PURE__ */ new Map();
     argMap.set("name", parseResult.name);
     if (parseResult.octave !== null)
       argMap.set("octave", parseResult.octave);
     argMap.set("acc", parseResult.acc ?? "");
+    if (force)
+      argMap.set("force", true);
     const node = {
       kind: "call",
       typed: true,
       name: "note",
       args: argMap,
-      span: { start, end: parseResult.next },
+      span: { start, end: next },
       syntaxKind: "atom"
     };
-    return { next: parseResult.next, node };
-  }
-  static deSugarRelation(ctx, nodes, at) {
-    const node = nodes[at];
-    const jeOffset = node.data?.jeOffset;
-    if (typeof jeOffset !== "number")
-      return null;
-    ctx.variables[JE_OCTAVE_OFFSET] = (ctx.variables[JE_OCTAVE_OFFSET] ?? 0) + jeOffset;
-    ctx.nodes.push(new ASTTextNode(node.span));
-    return at + 1;
+    return { next, node };
   }
   labelable() {
     return this;
@@ -10392,49 +10076,61 @@ var NoteFunction = class extends ASTFunctionNode {
   octave;
   acc;
   color;
+  carry;
+  force;
   size;
   font;
   weight;
-  // JE 八度偏移量
-  jeOctaveOffset;
   // 源码改写时判断是否需要覆盖默认升降号
   hasDefaultAcc;
+  // 去糖时判断是否需要写明 carry、force
+  hasDefaultCarry;
+  hasDefaultForce;
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
     this.hasDefaultAcc = Boolean(ctx.variables["note.acc"]);
-    [this.name, this.acc, this.octave, this.color] = this.getArgValue(args, ctx);
+    this.hasDefaultCarry = Boolean(ctx.variables["note.carry"]);
+    this.hasDefaultForce = Boolean(ctx.variables["note.force"]);
+    [this.name, this.acc, this.octave, this.color, this.carry, this.force] = this.getArgValue(args, ctx);
     this.font = ctx.variables.numberfont;
     this.weight = ctx.variables.numberweight;
     this.size = ctx.variables.fontsize;
+    if (this.name.endsWith("!")) {
+      if ((args.get("force") ?? args.get(4)) === false)
+        throw new ErrorDiagnostic("E_NOTE_FORCE_CONFLICT", '@note \u7684\u53C2\u6570 "force=false" \u4E0E\u97F3\u7B26\u540D\u79F0\u672B\u5C3E\u7684 "!" \u51B2\u7A81', sourceSpan);
+      this.name = this.name.slice(0, -1);
+      this.force = true;
+    }
     const parseResult = parseNoteName(this.name);
     if (parseResult instanceof Diagnostic) {
       parseResult.span = sourceSpan;
       throw parseResult;
     }
     if (parseResult.next !== this.name.length)
-      throw new ErrorDiagnostic("E_WRONG_NOTE_NAME", '\u51FD\u6570 @note \u7684\u53C2\u6570 [0]:"name" \u683C\u5F0F\u9519\u8BEF: \u65E0\u6CD5\u89E3\u6790\u5C3E\u90E8 "{tail}"', sourceSpan, { tail: this.name.slice(parseResult.next) });
+      throw new ErrorDiagnostic("E_WRONG_NOTE_NAME", '@note \u7684\u7B2C 1 \u4E2A\u53C2\u6570\uFF08name\uFF09\u683C\u5F0F\u9519\u8BEF\uFF1A\u65E0\u6CD5\u89E3\u6790\u5C3E\u90E8 "{tail}"', sourceSpan, { tail: this.name.slice(parseResult.next) });
     this.name = parseResult.name === "X" ? "9" : parseResult.name === "Z" ? "0" : parseResult.name;
     const inputOctave = args.get("octave") ?? args.get(2);
     if (inputOctave !== void 0) {
       if (parseResult.octave !== null && parseResult.octave != inputOctave)
-        throw new ErrorDiagnostic("E_NOTE_OCTAVE_CONFLICT", '\u51FD\u6570 @note \u7684\u53C2\u6570 "octave" \u4E0E\u97F3\u7B26\u540D\u79F0\u4E2D\u7684\u516B\u5EA6\u4FE1\u606F\u51B2\u7A81: {inputOctave} != {noteOctave}', sourceSpan, { inputOctave: String(inputOctave), noteOctave: parseResult.octave });
+        throw new ErrorDiagnostic("E_NOTE_OCTAVE_CONFLICT", '@note \u7684\u53C2\u6570 "octave" \u4E0E\u97F3\u7B26\u540D\u79F0\u4E2D\u7684\u516B\u5EA6\u4FE1\u606F\u51B2\u7A81\uFF1A{inputOctave} != {noteOctave}', sourceSpan, { inputOctave: String(inputOctave), noteOctave: parseResult.octave });
     } else {
       if (parseResult.octave !== null)
         this.octave = parseResult.octave;
       else if (!parseResult.absOctave)
         this.octave = 0;
     }
-    this.jeOctaveOffset = ctx.variables[JE_OCTAVE_OFFSET] ?? 0;
     if (parseResult.acc !== null)
       this.acc = parseResult.acc + this.acc;
   }
   toString() {
-    return `@n(${this.name}, ${this.acc || '""'}, ${this.octave}, ${this.color})`;
+    const carry = this.carry || this.hasDefaultCarry ? `, carry=${this.carry}` : "";
+    const force = this.force || this.hasDefaultForce ? `, force=${this.force}` : "";
+    return `@n(${this.name}, ${this.acc || '""'}, ${this.octave}, ${this.color}${carry}${force})`;
   }
 };
-var NoteNode = NoteFunction;
 var NOTE_GLYPH = { "8": "", "9": "X" };
 var NoteTemporalNode = class extends TemporalNodeBase {
+  ast;
   // 时间固化后的参数
   resolvedMidi = null;
   // 按调性解析的记谱音高，不含播放偏移
@@ -10447,46 +10143,48 @@ var NoteTemporalNode = class extends TemporalNodeBase {
   // 升降号
   octave;
   // 绝对值为点的个数
-  /** prepareLayout 生成的局部升降号位置 */
-  accidentals = [];
-  /** 字号和颜色在解析时已经固化，样式随之不再变 */
-  numberStyle;
-  numberY = 0;
+  displayAcc;
+  // carry 开启的字母音名或 force 推导出的显示记号；undefined 表示按 acc 显示
+  carrySlot;
+  // 本音在变音记忆中的位置
   constructor(ast) {
     super();
     this.ast = ast;
     this.T.set(1);
-    this.mergeKey = DEFAULT_KEY;
+    this.mergeKey = MERGE_KEY_DEFAULT;
     this.name = ast.name;
     this.acc = ast.acc;
-    this.octave = ast.octave + ast.jeOctaveOffset;
-    this.numberStyle = {
-      fontSize: ast.size,
-      fontFamily: ast.font,
-      fontWeight: ast.weight,
-      textAlign: "center",
-      fill: ast.color
-    };
-    this.initLayoutBox();
+    this.octave = ast.octave;
   }
-  prepareLayout(context) {
-    const { size, color } = this.ast;
-    const mainMetrics = context.textMeasurer.measureText("0", this.numberStyle);
-    this.numberY = mainMetrics.baseline;
-    const { placed, right: mainX } = placeAccidentals(this.acc, size, 0, this.numberY);
-    this.accidentals = placed;
-    this.box.w = mainX + mainMetrics.w;
-    this.box.h = mainMetrics.h;
-    this.box.anchor = mainX + mainMetrics.w / 2;
-    this.box.visualAxis = mainMetrics.h / 2;
-    this.ports["body.left"] = { x: this.box.anchor - mainMetrics.w / 2, y: this.box.visualAxis };
-    this.ports["body.right"] = { x: this.box.anchor + mainMetrics.w / 2, y: this.box.visualAxis };
-    this.ports["shoulder"] = { x: this.box.anchor, y: 0 };
-    this.ports["decoration.below"] = { x: this.box.anchor, y: this.numberY + size * 0.04 };
-    this.ports["dot"] = {
-      x: this.box.w,
+  prepareLayout(host, context) {
+    const { font, weight, color } = this.ast;
+    const size = sizeOf(this);
+    const { box, ports } = host;
+    const numberStyle = Object.freeze({
+      fontSize: size,
+      fontFamily: font,
+      fontWeight: weight,
+      textAlign: "center",
+      fill: color
+    });
+    const mainMetrics = context.textMeasurer.measureText("0", numberStyle);
+    const numberY = mainMetrics.baseline;
+    const { placed, right: mainX } = placeAccidentals(this.displayAcc ?? this.acc, size, 0, numberY);
+    host.data = { numberStyle, numberY, accidentals: placed };
+    box.w = mainX + mainMetrics.w;
+    box.h = mainMetrics.h;
+    box.anchor = mainX + mainMetrics.w / 2;
+    box.visualAxis = mainMetrics.h / 2;
+    ports["body.left"] = { x: box.anchor - mainMetrics.w / 2, y: box.visualAxis };
+    ports["body.right"] = { x: box.anchor + mainMetrics.w / 2, y: box.visualAxis };
+    ports["shoulder"] = { x: box.anchor, y: 0 };
+    ports["decoration.below"] = { x: box.anchor, y: numberY + size * 0.04 };
+    ports["dot"] = {
+      x: box.w,
       y: mainMetrics.h * 0.64
     };
+    ports["lyric"] = { x: box.anchor, y: box.h };
+    ports["tie.top"] = { x: box.anchor, y: -size * 0.1 };
     const dotCount = Math.abs(this.octave);
     if (dotCount === 0)
       return;
@@ -10506,37 +10204,30 @@ var NoteTemporalNode = class extends TemporalNodeBase {
         height,
         place: (y) => {
           dotY = y;
+          if (above)
+            ports["tie.top"] = { x: box.anchor, y: y - size * 0.1 };
         }
       },
       paint: (painter) => {
         for (let i = 0; i < dotCount; i++) {
           const y = above ? dotY + height - dotRadius - i * dotStep : dotY + dotRadius + i * dotStep;
-          painter.drawCircle(this.box.x + this.box.anchor, this.box.y + y, dotRadius, dotStyle);
+          painter.drawCircle(box.x + box.anchor, box.y + y, dotRadius, dotStyle);
         }
       }
     };
-    this.decorations.push(dots);
+    host.decorations.push(dots);
   }
-  finalizeLayout() {
-    this.ports["lyric"] = { x: this.box.anchor, y: this.box.h };
-    this.ports["tie.top"] = {
-      x: this.box.anchor,
-      y: getLayoutBounds(this, true).y - this.box.y - this.ast.size * 0.1
-    };
-  }
-  paint(painter) {
+  paint({ box, data }, painter) {
     const color = this.ast.color;
-    for (const accidental of this.accidentals)
-      paintAccidental(painter, accidental, this.box, color);
+    for (const accidental of data.accidentals)
+      paintAccidental(painter, accidental, box, color);
     const glyph = NOTE_GLYPH[this.name] ?? this.name;
-    if (glyph) {
-      painter.drawText(glyph, this.box.x + this.box.anchor, this.box.y + this.numberY, this.numberStyle);
-    }
+    if (glyph)
+      painter.drawText(glyph, box.x + box.anchor, box.y + data.numberY, data.numberStyle);
   }
-  /** 固化记谱位置的音高、力度和音色，并保留基于该调性的相对移调能力 */
+  /** 固化记谱位置的音高，并保留基于该调性的相对移调能力 */
   onTimeState(state) {
     const keySignature = this.keySignature = state.keySignature;
-    this.playbackState = { bpm: state.bpm, velocity: state.velocity, program: state.program };
     this.resolvedMidi = resolveNoteMidi(this.name, this.acc, this.octave, keySignature);
     if (this.name >= "0" && this.name <= "9") {
       if (this.name === "0" || this.name >= "8") {
@@ -10552,31 +10243,59 @@ var NoteTemporalNode = class extends TemporalNodeBase {
       }
     }
     this.transposeDiatonic = createDiatonicTranspose(this.name, this.octave, keySignature);
+    this.applyAccidentals(state.accidentals);
+  }
+  /**
+   * 以显示出来的记号写入记忆；carry 下数字音名没写记号时沿用前文，字母音名按前文省略或补记。
+   * force 只改显示：写出实际生效的记号，没有变音时显示还原号。前文要到列末按时间先后结算
+   */
+  applyAccidentals(memory) {
+    const midi = this.resolvedMidi;
+    if (midi === null || !/^[1-7]$/.test(this.name))
+      return;
+    if (!this.ast.carry && !this.acc && !this.ast.force)
+      return;
+    memory.read(this.track, `${this.name}:${this.octave}`, (reading) => {
+      const { prior } = this.carrySlot = reading;
+      const digit = /^[1-7]$/.test(this.ast.name);
+      const carried = this.ast.carry && digit && !this.acc;
+      const offset = carried ? prior : acc2Offset(this.acc);
+      if (carried)
+        this.resolvedMidi = midi + prior;
+      const shown = offsetToAccidental(offset) || "n";
+      if (this.ast.force)
+        this.displayAcc = shown;
+      else if (this.ast.carry && !digit)
+        this.displayAcc = offset === prior ? "" : shown;
+      return this.displayAcc ?? this.acc ? offset : void 0;
+    });
   }
   /** 发布完整音段或无声区间，实际 NoteOn/NoteOff 留到声音展开完成后生成 */
   emitPlayback(emitter) {
     const percussion = this.ast.name === "9";
     const midi = percussion ? 37 : this.resolvedMidi;
-    const shift = percussion ? 0 : this.playbackState?.pitchShift ?? 0;
-    const transpose = this.transposeDiatonic;
     if (emitter.end.compare(emitter.start) <= 0)
       return;
     if (midi === null) {
       emitter.span({ start: emitter.start, end: emitter.end });
       return;
     }
+    const state = emitter.stateAt();
+    const shift = percussion ? 0 : state.pitchShift;
+    const transpose = this.transposeDiatonic;
     emitter.note({
       start: emitter.start,
       end: emitter.end,
       midi: midi + shift,
-      velocity: this.playbackState?.velocity ?? DEFAULT_VELOCITY,
+      // 容差吸收差分累加的浮点误差，避免半整数被算成略小于 .5
+      velocity: Math.round(Math.max(1, Math.min(127, state.velocity)) + 1e-9),
       ...percussion ? { percussion: true } : { transpose: shift && transpose ? (steps) => transpose(steps) + shift : transpose }
     });
   }
 };
 
 // node_modules/jpfun/dist/functions/ottava/index.js
-var OttavaFunction = class _OttavaFunction extends ASTFunctionNode {
+var OttavaNode = class extends ASTFunctionNode {
   static def = {
     name: ["ottava"],
     description: "\u516B\u5EA6\u53F7",
@@ -10585,7 +10304,6 @@ var OttavaFunction = class _OttavaFunction extends ASTFunctionNode {
 @ottava(a, b, 1)
 ~~~
 \`shift\` \u4E3A\u975E\u96F6\u6574\u6570\u516B\u5EA6\u6570\uFF0C\u6B63\u6570\u5728\u4E0A\u65B9\u6807\u9AD8\u516B\u5EA6\u53F7\uFF0C\u8D1F\u6570\u5728\u4E0B\u65B9\u6807\u4F4E\u516B\u5EA6\u53F7\uFF0C\u9ED8\u8BA4 \`1\`\u3002\u6807\u7B7E\u4F7F\u7528\u8C31\u9762\u6570\u5B57\u5B57\u4F53\u7684\u659C\u4F53\u3002`,
-    allowExtraArgs: false,
     args: [
       {
         description: "\u8D77\u70B9\u6807\u7B7E",
@@ -10605,49 +10323,6 @@ var OttavaFunction = class _OttavaFunction extends ASTFunctionNode {
       }
     ]
   };
-  static loweringFinalize(result) {
-    const ottavasByTrack = /* @__PURE__ */ new Map();
-    for (const attachment of result.attachments) {
-      if (!(attachment instanceof OttavaAttachment))
-        continue;
-      const [from, to] = attachment.endPoints;
-      const entry = { start: from.t, end: to.t.clone().add(to.T), shift: attachment.ast.shift * 12 };
-      const list = ottavasByTrack.get(from.track);
-      if (list)
-        list.push(entry);
-      else
-        ottavasByTrack.set(from.track, [entry]);
-    }
-    if (ottavasByTrack.size === 0)
-      return;
-    for (const list of ottavasByTrack.values()) {
-      list.sort((left, right) => left.start.compare(right.start));
-    }
-    for (const nodes of result.astToTemporal.values()) {
-      for (const node of nodes) {
-        if (!node.playbackState)
-          continue;
-        const host = node.rootHost;
-        const ottavas = ottavasByTrack.get(host.track);
-        if (!ottavas)
-          continue;
-        let shift = 0;
-        for (const ottava of ottavas) {
-          if (host.t.compare(ottava.start) < 0)
-            break;
-          if (host.t.compare(ottava.end) < 0) {
-            shift += ottava.shift;
-          }
-        }
-        if (shift !== 0) {
-          node.playbackState = {
-            ...node.playbackState,
-            pitchShift: (node.playbackState.pitchShift ?? 0) + shift
-          };
-        }
-      }
-    }
-  }
   from;
   to;
   shift;
@@ -10657,7 +10332,7 @@ var OttavaFunction = class _OttavaFunction extends ASTFunctionNode {
     super(span, parent);
     const [from, to, shift] = this.getArgValue(args, ctx);
     if (!Number.isSafeInteger(shift) || shift === 0 || !Number.isSafeInteger(shift * 12)) {
-      throw new ErrorDiagnostic("E_OTTAVA_INVALID_SHIFT", "@ottava \u7684 shift \u5FC5\u987B\u4E3A\u53EF\u5B89\u5168\u6362\u7B97\u4E3A\u534A\u97F3\u7684\u975E\u96F6\u6574\u6570", span);
+      throw new ErrorDiagnostic("E_OTTAVA_INVALID_SHIFT", "@ottava \u7684 shift \u5FC5\u987B\u4E3A\u6709\u6548\u7684\u975E\u96F6\u6574\u6570", span);
     }
     this.from = from;
     this.to = to;
@@ -10665,18 +10340,18 @@ var OttavaFunction = class _OttavaFunction extends ASTFunctionNode {
     this.size = ctx.variables.fontsize;
     this.font = ctx.variables.numberfont;
   }
-  loweringEnter(ctx) {
-    const head = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
-    const tail = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
-    if (!head || !tail || !isVisualTemporalNode(head) || !isVisualTemporalNode(tail)) {
-      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("ottava", this.sourceSpan));
+  loweringEnter(ctx, track) {
+    const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
+    const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
+    if (!from?.visual || !to?.visual) {
+      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(this.callName, this.sourceSpan));
       return [];
     }
-    if (head.track !== tail.track) {
+    if (from.track !== to.track) {
       throw new ErrorDiagnostic("E_OTTAVA_CROSS_TRACK", "@ottava \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
     }
-    ctx.addAttachment(new OttavaAttachment(this, head, tail));
-    ctx.deferFinalize(_OttavaFunction.loweringFinalize);
+    const reverse = (from.t.compare(to.t) || from.order - to.order) > 0;
+    ctx.addAttachment(new OttavaAttachment(this, track, reverse ? [to, from] : [from, to]));
     return [];
   }
   toString(source) {
@@ -10684,31 +10359,82 @@ var OttavaFunction = class _OttavaFunction extends ASTFunctionNode {
     return `@ottava(${name(this.from)}, ${name(this.to)}, ${this.shift})`;
   }
 };
-var OttavaNode = OttavaFunction;
 var OttavaAttachment = class {
   ast;
+  sourceTrack;
+  endPoints;
   kind = "ottava";
   layer = "foreground";
-  endPoints;
-  constructor(ast, from, to) {
+  constructor(ast, sourceTrack, endPoints) {
     this.ast = ast;
-    this.endPoints = (from.t.compare(to.t) || from.order - to.order) > 0 ? [to, from] : [from, to];
+    this.sourceTrack = sourceTrack;
+    this.endPoints = endPoints;
   }
   get sourceSpan() {
     return this.ast.sourceSpan;
   }
-  createGeometry(context) {
+  playbackSetup = (_, time) => {
+    time.edit(this.endPoints[0], (state) => this.shift(state));
+  };
+  shift(state) {
     const [from, to] = this.endPoints;
-    const firstLine = from.layoutLine;
-    const lastLine = to.layoutLine;
-    if (context.lines[firstLine].columnOf(from) < 0 || context.lines[lastLine].columnOf(to) < 0) {
+    const end = to.t.clone().add(to.playDuration ?? to.T);
+    if (from.t.compare(end) >= 0)
+      return;
+    const shifts = state.timeline.pitchShift;
+    const changes = shifts.slice(nextIndex(shifts, from.t));
+    changes.splice(nextIndex(changes, end), 0, { at: end, value: state.stateAt(end).pitchShift });
+    const delta = this.ast.shift * 12;
+    state.pitchShift += delta;
+    for (const { at, value } of changes) {
+      state.stateAt(at).pitchShift = at.compare(end) < 0 ? value + delta : value;
+    }
+  }
+  /** 标号写在首端的 body.left 处 */
+  label({ scratch, textMeasurer }) {
+    return scratch(this, () => {
+      const { font, shift } = this.ast;
+      const size = this.ast.size * this.sourceTrack.scale;
+      const text = String(Math.abs(shift) * 7 + 1);
+      const style = { fontSize: size * 0.6, fontFamily: font, fontStyle: "italic", textAlign: "left", fill: "#000" };
+      return { size, text, style, metrics: textMeasurer.measureText(text, style), strokeWidth: Math.max(0.75, size * 0.035) };
+    });
+  }
+  /**
+   * 首末端点在同一行时，八度号容下自己的标号：不足时撑开两端之间的距离，同列时向右让出；两端的墨迹记在端点上，包住它的框因此容下
+   *
+   * 同一行上八度号伸出两端锚点的距离与最小外宽（见 reserveSpan）：标号从首端的 body.left 起，末端钩的半个线宽在 body 之外；
+   * 跨列时标号不越过末端钩；同一主体上的末端钩可能伸到标号左边（如零宽的增时线），外沿也算上它
+   */
+  prepareHorizontal(lines, context) {
+    const [head, tail] = this.endPoints;
+    const view = lines[context.lineOf(head)];
+    if (!view || context.lineOf(tail) !== view.index || view.columnOf(head) < 0 || view.columnOf(tail) < 0)
+      return;
+    const from = context.hostOf(head), to = context.hostOf(tail);
+    const { metrics, strokeWidth } = this.label(context);
+    const start = from.ports["body.left"]?.x ?? 0;
+    const end = to.ports["body.right"]?.x ?? to.box.w;
+    const over = from === to ? Math.max(0, start - end + strokeWidth / 2) : 0;
+    reserveSpan(view, head, tail, {
+      left: from.box.anchor - start + over,
+      right: end - to.box.anchor + strokeWidth / 2,
+      width: metrics.w + (from === to ? over : strokeWidth)
+    });
+  }
+  createGeometry(context) {
+    const { line } = context;
+    const [head, tail] = this.endPoints;
+    const firstLine = context.lineOf(head);
+    const lastLine = context.lineOf(tail);
+    if (context.lines[firstLine].columnOf(head) < 0 || context.lines[lastLine].columnOf(tail) < 0) {
       return { regions: [], paint() {
       } };
     }
-    const { size, font, shift } = this.ast;
-    const above = shift > 0;
-    const track = from.track;
-    const strokeWidth = Math.max(0.75, size * 0.035);
+    const [from, to] = this.endPoints.map(context.hostOf);
+    const above = this.ast.shift > 0;
+    const track = from.node.track;
+    const { size, text, style, metrics, strokeWidth } = this.label(context);
     const lineStyle = { stroke: "#000", strokeWidth };
     const dash = size * 0.22;
     const dashStep = dash + size * 0.14;
@@ -10716,75 +10442,562 @@ var OttavaAttachment = class {
     const hook = size * 0.45;
     const gap = size * 0.2;
     const labelGap = size * 0.08;
-    const text = String(Math.abs(shift) * 7 + 1);
-    const style = {
-      fontSize: size * 0.6,
-      fontFamily: font,
-      fontStyle: "italic",
-      textAlign: "left",
-      fill: "#000"
-    };
-    const metrics = context.textMeasurer.measureText(text, style);
     const labelTop = above ? -halfStroke : halfStroke - metrics.h;
     const labelY = labelTop + metrics.baseline;
-    const draws = Array.from({ length: lastLine - firstLine + 1 }, (_, offset) => {
-      const line = firstLine + offset;
-      const first = line === firstLine;
-      const last = line === lastLine;
-      let left = first ? from.box.x + (from.ports["body.left"]?.x ?? 0) : lineEntryX(context, line, track);
-      let right = last ? to.box.x + (to.ports["body.right"]?.x ?? to.box.w) : lineRightX(context, line);
-      if (left > right)
-        [left, right] = [right, left];
-      const lineStart = first ? left + metrics.w + labelGap : left;
-      const part = (x, y, w, h) => ({ x, y, w, h, line, track });
-      const parts = lineStart < right ? [part(lineStart - halfStroke, -halfStroke, right - lineStart + strokeWidth, strokeWidth)] : [];
-      if (first)
-        parts.push(part(left, labelTop, metrics.w, metrics.h));
-      if (last)
-        parts.push(part(right - halfStroke, above ? -halfStroke : -hook - halfStroke, strokeWidth, hook + strokeWidth));
-      const region = part(0, 0, 0, 0);
-      unionLayoutBoxes(region, parts);
-      let lineY = above ? Infinity : -Infinity;
-      for (const part2 of parts) {
-        for (const [lane, extent] of context.getHorizontalExtents(line, part2.x, part2.x + part2.w)) {
-          const axis = context.getVisualAxis(line, lane);
-          lineY = above ? Math.min(lineY, axis + extent.top - gap - part2.y - part2.h) : Math.max(lineY, axis + extent.bottom + gap - part2.y);
-        }
-      }
-      if (!Number.isFinite(lineY)) {
-        const extent = context.getRangeExtents(line, first || last ? this.endPoints : void 0, track);
-        const axis = context.getVisualAxis(line, track);
-        lineY = above ? axis + (extent?.top ?? 0) - gap - (region.y + region.h) : axis + (extent?.bottom ?? 0) + gap - region.y;
-      }
-      for (const part2 of parts)
-        part2.y += lineY;
-      region.y += lineY;
-      return { left, right, lineStart, lineY, first, last, parts, region };
-    });
+    const first = line === firstLine;
+    const last = line === lastLine;
+    const span = context.lineSpan(line, track);
+    let left = first ? from.box.x + (from.ports["body.left"]?.x ?? 0) : span.left;
+    let right = last ? to.box.x + (to.ports["body.right"]?.x ?? to.box.w) : span.right;
+    if (left > right)
+      [left, right] = [right, left];
+    const lineStart = first ? left + metrics.w + labelGap : left;
+    const part = (x, y, w, h) => ({ x, y, w, h });
+    const parts = lineStart < right ? [part(lineStart - halfStroke, -halfStroke, right - lineStart + strokeWidth, strokeWidth)] : [];
+    if (first)
+      parts.push(part(left, labelTop, metrics.w, metrics.h));
+    if (last)
+      parts.push(part(right - halfStroke, above ? -halfStroke : -hook - halfStroke, strokeWidth, hook + strokeWidth));
+    const region = part(0, 0, 0, 0);
+    unionLayoutBoxes(region, parts);
+    const axis = context.getVisualAxis(track);
+    let lineY = above ? Infinity : -Infinity;
+    for (const part2 of parts) {
+      const extent = context.getRangeExtents({ left: part2.x, right: part2.x + part2.w }, track);
+      if (!extent)
+        continue;
+      lineY = above ? Math.min(lineY, extent.top - gap - part2.y - part2.h) : Math.max(lineY, extent.bottom + gap - part2.y);
+    }
+    if (!Number.isFinite(lineY)) {
+      const extent = context.getRangeExtents(first || last ? this.endPoints : void 0, track);
+      lineY = above ? (extent?.top ?? axis) - gap - (region.y + region.h) : (extent?.bottom ?? axis) + gap - region.y;
+    }
+    for (const part2 of parts)
+      part2.y += lineY;
+    region.y += lineY;
     return {
-      regions: draws.map((draw) => draw.region),
-      occupancy: draws.flatMap((draw) => draw.parts),
+      regions: [region],
+      occupancy: parts,
       paint(painter) {
-        for (const draw of draws) {
-          const { left, right, lineStart, lineY, first, last } = draw;
-          for (let x = lineStart; x < right; x += dashStep) {
-            painter.drawLine(x, lineY, Math.min(x + dash, right), lineY, lineStyle);
-          }
-          if (first)
-            painter.drawText(text, left, lineY + labelY, style);
-          if (last) {
-            painter.drawLine(right, lineY, right, lineY + (above ? hook : -hook), lineStyle);
-          }
+        for (let x = lineStart; x < right; x += dashStep) {
+          painter.drawLine(x, lineY, Math.min(x + dash, right), lineY, lineStyle);
         }
+        if (first)
+          painter.drawText(text, left, lineY + labelY, style);
+        if (last)
+          painter.drawLine(right, lineY, right, lineY + (above ? hook : -hook), lineStyle);
       }
     };
   }
 };
 
+// node_modules/jpfun/dist/lowering/accidentalMemory.js
+var AccidentalMemory = class {
+  memory = /* @__PURE__ */ new Map();
+  // 每个声部本小节的变音：声部轨道 → (键 → 半音偏移，# 为 +1、n 为 0)
+  events = [];
+  // 本列登记的读写与清空
+  staged = [];
+  // 当前时刻的写入，时刻推进时才提交
+  now = [];
+  reads = 0;
+  /** 在列内时刻 time 处理 run。一列默认都在时刻 0，倚音成员在宿主之前或之后；嵌套时逐级细分，缺省的级为 0 */
+  at(time, run) {
+    this.now.push(time);
+    try {
+      return run();
+    } finally {
+      this.now.pop();
+    }
+  }
+  /** 登记一个音：结算时读到前文，resolve 返回要写入的半音偏移，不写返回 undefined */
+  read(track, key, resolve2) {
+    const owner = track.voiceRoot;
+    this.events.push({ time: [...this.now], run: () => {
+      const bar = this.scope(owner);
+      const offset = resolve2({ key, bar, seq: this.reads++, prior: bar.get(key) ?? 0 });
+      if (offset !== void 0)
+        this.staged.push([owner, key, offset]);
+    } });
+  }
+  /** 小节线清本轨及其子孙轨道（stack 的分支轨道跨小节复用）；转调不传 track，全部清空 */
+  clear(track) {
+    this.events.push({ time: [...this.now], run: () => {
+      if (!track)
+        return this.memory.clear();
+      for (const owner of this.memory.keys())
+        if (owner.within(track))
+          this.memory.delete(owner);
+    } });
+  }
+  /** 列末按时刻结算；同一时刻按处理顺序执行 */
+  commit() {
+    const { events } = this;
+    if (!events.length)
+      return;
+    events.sort(byTime);
+    for (let i = 0; i < events.length; i++) {
+      if (i > 0 && compareTime(events[i - 1].time, events[i].time))
+        this.flush();
+      events[i].run();
+    }
+    events.length = 0;
+    this.flush();
+  }
+  flush() {
+    for (const [owner, key, offset] of this.staged)
+      this.scope(owner).set(key, offset);
+    this.staged.length = 0;
+  }
+  /** 当前小节的记忆；清空后会换成新的 Map，因此也作为小节的身份 */
+  scope(owner) {
+    let map = this.memory.get(owner);
+    if (!map)
+      this.memory.set(owner, map = /* @__PURE__ */ new Map());
+    return map;
+  }
+};
+var byTime = (a, b) => compareTime(a.time, b.time);
+function compareTime(a, b) {
+  for (let i = 0; i < a.length || i < b.length; i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff)
+      return diff;
+  }
+  return 0;
+}
+
+// node_modules/jpfun/dist/lowering/loweringContext.js
+var LoweringContext = class _LoweringContext {
+  activeFinalizers = /* @__PURE__ */ new Map();
+  forks = /* @__PURE__ */ new Map();
+  cnt = 0;
+  // 生成唯一id的计数器
+  usedTracks = /* @__PURE__ */ new Set();
+  temporalObservers;
+  currentScope = { id: /* @__PURE__ */ Symbol(), groups: [] };
+  /** 不推进时间的附属对象 */
+  attachments = [];
+  /**
+   * 一个 AST 节点可能不产生 temporal，也可能产生多个 temporal
+   * 不包含子节点的 TemporalNode
+   */
+  astToTemporal = /* @__PURE__ */ new Map();
+  /** 收集本轮 lowering 产生的诊断信息 */
+  diagnostics = [];
+  /**
+   * 完整 lowering 入口
+   *
+   * 每次调用都会重置本轮产生的数据，可以复用同一个 LoweringContext
+   */
+  lowerDocument(node, diagnostics = []) {
+    this.cnt = 0;
+    this.usedTracks.clear();
+    this.activeFinalizers.clear();
+    this.forks = /* @__PURE__ */ new Map();
+    this.temporalObservers = void 0;
+    this.currentScope = { id: /* @__PURE__ */ Symbol(), groups: [] };
+    this.attachments = [];
+    this.astToTemporal = /* @__PURE__ */ new Map();
+    this.diagnostics = diagnostics;
+    const rootTrack = new Track();
+    const duration = new Fraction();
+    const columns = this.trackedEvents(node, duration, rootTrack);
+    const timeOrder = [];
+    this.solidifyColumns(columns, duration, timeOrder);
+    if (this.currentScope.groups.length > 0)
+      throw new Error("Lowering groups must be closed before post-processing");
+    const result = {
+      diagnostics: this.diagnostics,
+      columns,
+      timeOrder,
+      forks: this.forks,
+      attachments: this.attachments,
+      astToTemporal: this.astToTemporal,
+      duration,
+      rootTrack,
+      tracks: [...this.usedTracks]
+    };
+    const scheduled = [...this.activeFinalizers].sort((left, right) => left[1] - right[1]);
+    for (const [finalize] of scheduled)
+      finalize(result);
+    return result;
+  }
+  /**
+   * 固化时间状态和最终时长
+   */
+  solidifyColumns(columns, duration, timeOrder) {
+    const state = {
+      keySignature: DEFAULT_TONALITY,
+      accidentals: new AccidentalMemory(),
+      visit(node) {
+        if (node.foldedInto)
+          node.t.copyFrom(node.foldedInto.t);
+        timeOrder.push(node);
+        return node.onTimeState?.(state);
+      }
+    };
+    const timeOffset = new Fraction();
+    const end = new Fraction();
+    for (const column of columns) {
+      if (!timeOffset.isZero())
+        column.shiftTime(timeOffset);
+      let insertion;
+      for (let i = 0; i < column.length; i++) {
+        const node = column[i];
+        const offset = state.visit(node);
+        if (offset && offset.compare(insertion ?? 0) > 0)
+          insertion = offset;
+        if (!offset && timeOffset.isZero())
+          continue;
+        end.copyFrom(node.t).add(node.T);
+        if (end.compare(duration) > 0)
+          duration.copyFrom(end);
+      }
+      state.accidentals.commit();
+      if (insertion)
+        timeOffset.add(insertion);
+    }
+  }
+  /**
+   * 开始一个 lowering 分组作用域
+   * group 可以观察当前子树产生的 TemporalNode 和 attachment
+   */
+  beginLoweringGroup(owner, group) {
+    this.currentScope.groups.push({ owner, group, firstOrder: this.cnt });
+  }
+  /**
+   * 结束最近的分组并返回它
+   * 调用方可在退出分组后按需注册自身 attachment，天然实现由内向外计算边界
+   */
+  endLoweringGroup(owner) {
+    const active = this.currentScope.groups.pop();
+    if (!active)
+      throw new Error("No active lowering group to end");
+    if (active.owner !== owner)
+      throw new Error("Lowering groups must end in reverse order");
+    return active.group;
+  }
+  /** 登记本轮需要执行的收尾回调；order 越小越先执行，默认 0 */
+  deferFinalize(finalize, order = 0) {
+    const current = this.activeFinalizers.get(finalize);
+    if (current === void 0 || order < current) {
+      this.activeFinalizers.set(finalize, order);
+    }
+  }
+  /** 当前隔离域身份；与 track 组合即可把折叠内部事件与外层同轨隔离 */
+  get scope() {
+    return this.currentScope.id;
+  }
+  /** 按 factory 获取或懒创建本轮文档级时间事件观察者，随每次 lowerDocument 重置 */
+  useTemporalObserver(factory) {
+    const map = this.temporalObservers ??= /* @__PURE__ */ new Map();
+    const existing = map.get(factory);
+    if (existing)
+      return existing;
+    const observer = factory(this);
+    map.set(factory, observer);
+    return observer;
+  }
+  /**
+   * 注册不推进时间的附属对象
+   * 被 tie、beam、box 等函数使用
+   */
+  addAttachment(attachment) {
+    this.attachments.push(attachment);
+    let earliest = this.cnt;
+    for (let scope = this.currentScope; scope; scope = scope.parent) {
+      const { groups } = scope;
+      for (let i = groups.length - 1; i >= 0; i--) {
+        const { group, firstOrder } = groups[i];
+        if (firstOrder <= earliest)
+          group.onAttachment?.(attachment);
+      }
+      const members = scope.expose?.(attachment);
+      if (!members)
+        break;
+      for (const node of members)
+        earliest = Math.min(earliest, node.order);
+    }
+  }
+  /** 查询 AST 自己产生的 temporal；是否沿 foldedInto 投影由调用者决定 */
+  getTemporalNodes(ast) {
+    return this.astToTemporal.get(ast) ?? [];
+  }
+  /**
+   * 隔离成员事件和配对作用域。附件默认也隔离
+   * expose 返回一组事件时，覆盖它们的外层分组也能观察到该附件；返回 undefined 则止于当前作用域
+   *
+   * 复合节点把子树折叠成一个符号时，成员不是外层分组的成员，宿主才是。
+   * 否则 voice 的歌词按下标配对时，一个和弦会占掉成员数加一个槽位，
+   * 而这些槽位都在同一个 x 上，后面的音符全部对不上歌词。
+   */
+  isolateFromLoweringGroups(run, expose) {
+    const parent = this.currentScope;
+    this.currentScope = { id: /* @__PURE__ */ Symbol(), groups: [], parent, expose };
+    try {
+      return run();
+    } finally {
+      this.currentScope = parent;
+    }
+  }
+  /**
+   * 递归展开一棵子树，得到它的时间列与结束时间
+   * @param timeOffset 当前节点的时间偏移量（单位QN） 由父节点传入，会被原地修改
+   * @param track 当前所在的纵向音轨
+   * @param columns 当前时间列数组，会被原地修改
+   */
+  trackedEvents(node, timeOffset, track, columns = []) {
+    this.appendEvents(node.loweringEnter(this, track), node, timeOffset, track, columns);
+    const model = node.timeFlowModel(this);
+    if (model) {
+      switch (model.mode) {
+        case "sequence":
+          {
+            for (const c of model.children) {
+              this.trackedEvents(c, timeOffset, track, columns);
+            }
+          }
+          break;
+        case "parallel":
+          {
+            const { tracks: spec, children, memberOffset = 0 } = model;
+            const { hostIndex = 0 } = spec;
+            const count = hostIndex === null ? children.length : children.length - 1;
+            const group = track.group(spec, memberOffset + count);
+            const branches = [];
+            const ends = [];
+            const forks = [];
+            for (let i = 0, member = memberOffset; i < children.length; i++) {
+              const c = children[i];
+              const branchTrack = i === hostIndex ? track : group.members[member++];
+              const fresh = branchTrack !== track && !this.usedTracks.has(branchTrack);
+              const branchTime = timeOffset.clone();
+              const branch = this.trackedEvents(c, branchTime, branchTrack);
+              if (branch.length === 0) {
+                this.diagnostics.push(Diagnostic.warning.ZeroTimeTrack(c.sourceSpan, i + 1));
+                continue;
+              }
+              branches.push(branch);
+              ends.push(branchTime);
+              if (fresh)
+                forks.push(branchTrack);
+            }
+            const first = columns.length;
+            const end = _LoweringContext.anchorAlign(branches, ends, columns);
+            if (forks.length) {
+              const head = columns[first][0];
+              this.forks.set(head, forks.concat(this.forks.get(head) ?? []));
+            }
+            if (end && end.compare(timeOffset) > 0)
+              timeOffset.copyFrom(end);
+          }
+          break;
+      }
+    }
+    this.appendEvents(node.loweringExit(this, track, timeOffset), node, timeOffset, track, columns);
+    return columns;
+  }
+  /**
+   * 将 hook 返回的事件规范化、加入索引与分组，再追加到时间列
+   * 原地修改 timeOffset
+   */
+  appendEvents(events, owner, timeOffset, track, columns) {
+    let eventEnd;
+    for (const event of events) {
+      event.t.add(timeOffset);
+      this.usedTracks.add(track);
+      event.track = track;
+      event.ast ??= owner;
+      event.order = this.cnt++;
+      event.mergeKey ??= event.order;
+      const indexed = this.astToTemporal.get(event.ast);
+      if (indexed)
+        indexed.push(event);
+      else
+        this.astToTemporal.set(event.ast, [event]);
+      if (this.temporalObservers) {
+        for (const observer of this.temporalObservers.values())
+          observer.onTemporal(event);
+      }
+      const { groups } = this.currentScope;
+      for (let i = groups.length - 1; i >= 0; i--) {
+        groups[i].group.onTemporal?.(event);
+      }
+      const end = (eventEnd ??= new Fraction()).copyFrom(event.t).add(event.T);
+      if (end.compare(timeOffset) > 0)
+        timeOffset.copyFrom(end);
+      columns.push(new TimeColumn(event));
+    }
+  }
+  /**
+   * 多轨时间上的 ANCHOR 对齐形成列，被 trackedEvents 在中间使用。会修改时间
+   * @param tracks 多个非空的 trackedEvents 结果
+   * @param ends 各轨道的结束时刻，会被原地平移
+   * @param result 锚点对齐后的列追加到这里，多轨道相同时间的会被合并为一个列
+   * @returns 对齐后最晚的轨道结束时刻；没有轨道时为 undefined
+   */
+  static anchorAlign(tracks, ends, result) {
+    const l = tracks.length;
+    if (l <= 1) {
+      if (l === 1)
+        for (const column of tracks[0])
+          result.push(column);
+      return ends[0];
+    }
+    const p = new Uint32Array(l);
+    const dt = Array.from({ length: l }, () => new Fraction());
+    const anchorBuffer = [];
+    const end = new Fraction();
+    const heap = new HeapSort(l);
+    for (let i = 0; i < l; i++)
+      heap.push({ e: tracks[i][0], i });
+    const fetchNext = (i) => {
+      const e = tracks[i][++p[i]];
+      if (e) {
+        if (!dt[i].isZero())
+          e.shiftTime(dt[i]);
+        heap.push({ e, i });
+      } else if (ends[i].add(dt[i]).compare(end) > 0) {
+        end.copyFrom(ends[i]);
+      }
+    };
+    while (true) {
+      const front = heap.pop();
+      if (front === void 0) {
+        if (anchorBuffer.length === 0)
+          break;
+        const maxT = end.clone();
+        for (const { e } of anchorBuffer)
+          if (e.t.compare(maxT) > 0)
+            maxT.copyFrom(e.t);
+        const container = anchorBuffer[0].e;
+        for (const { e, i } of anchorBuffer) {
+          if (e !== container)
+            container.append(e);
+          dt[i].add(maxT).sub(e.t);
+          fetchNext(i);
+        }
+        anchorBuffer.length = 0;
+        container.t = maxT;
+        container.sort((a, b) => a.order - b.order);
+        result.push(container);
+        continue;
+      }
+      if (front.e.mergeKey === MERGE_KEY_ANCHOR) {
+        anchorBuffer.push(front);
+        continue;
+      }
+      const consumed = [front.i];
+      while (true) {
+        const f = heap.front();
+        if (!f || !f.e.t.equals(front.e.t) || f.e.mergeKey !== front.e.mergeKey)
+          break;
+        heap.pop();
+        front.e.append(f.e);
+        consumed.push(f.i);
+      }
+      result.push(front.e);
+      for (const i of consumed)
+        fetchNext(i);
+    }
+    return end;
+  }
+};
+var TimeColumn = class extends Array {
+  // map/filter/slice 默认会用本类重建，而构造器会把长度当事件用；统一退回普通数组
+  static get [Symbol.species]() {
+    return Array;
+  }
+  mergeKey;
+  constructor(n) {
+    super(1);
+    this.mergeKey = n.mergeKey;
+    this[0] = n;
+  }
+  get t() {
+    return this[0].t;
+  }
+  set t(value) {
+    for (let i = 0; i < this.length; i++)
+      this[i].t.copyFrom(value);
+  }
+  shiftTime(offset) {
+    for (let i = 0; i < this.length; i++)
+      this[i].t.add(offset);
+  }
+  /** 合列：把另一列的事件追加到本列 */
+  append(other) {
+    for (let i = 0; i < other.length; i++)
+      this[this.length] = other[i];
+  }
+};
+function heapItemCmp(a, b) {
+  const timeOrder = a.e.t.compare(b.e.t);
+  if (timeOrder !== 0)
+    return timeOrder;
+  if (a.e.mergeKey !== b.e.mergeKey)
+    return a.e.mergeKey < b.e.mergeKey ? -1 : 1;
+  return a.i - b.i;
+}
+var HeapSort = class extends Array {
+  validLen = 0;
+  constructor(n) {
+    super(n);
+  }
+  front() {
+    if (this.validLen === 0)
+      return void 0;
+    return this[0];
+  }
+  push(item) {
+    this[this.validLen] = item;
+    this.up(this.validLen++);
+    return this.validLen;
+  }
+  pop() {
+    if (this.validLen === 0)
+      return void 0;
+    const item = this[0];
+    this[0] = this[--this.validLen];
+    this[this.validLen] = void 0;
+    this.down(0);
+    return item;
+  }
+  up(i) {
+    const item = this[i];
+    while (i > 0) {
+      const parent = i - 1 >> 1;
+      if (heapItemCmp(item, this[parent]) >= 0)
+        break;
+      this[i] = this[parent];
+      i = parent;
+    }
+    this[i] = item;
+  }
+  down(i) {
+    const item = this[i];
+    while (true) {
+      let left = (i << 1) + 1;
+      let right = left + 1;
+      if (left >= this.validLen)
+        break;
+      let minChild = left;
+      if (right < this.validLen && heapItemCmp(this[right], this[left]) < 0)
+        minChild = right;
+      if (heapItemCmp(this[minChild], item) >= 0)
+        break;
+      this[i] = this[minChild];
+      i = minChild;
+    }
+    this[i] = item;
+  }
+};
+
 // node_modules/jpfun/dist/functions/rest/index.js
 var REST_KEY = Number.MAX_VALUE;
-var restsByHost = /* @__PURE__ */ new WeakMap();
-var RestFunction = class _RestFunction extends ASTFunctionNode {
+var REST_HOST = /* @__PURE__ */ Symbol("rest.host");
+var RestNode = class _RestNode extends ASTFunctionNode {
   static def = {
     name: ["rest"],
     description: "\u591A\u5C0F\u8282\u4F11\u6B62",
@@ -10792,7 +11005,6 @@ var RestFunction = class _RestFunction extends ASTFunctionNode {
 @meter(4,4) | @rest(19) |
 ~~~
 \u4F7F\u7528\u5F53\u524D\u62CD\u53F7\u4EA7\u751F 19 \u4E2A\u6574\u5C0F\u8282\u7684\u9759\u97F3\uFF08\u5FC5\u987B\u5148\u58F0\u660E\u62CD\u53F7\uFF09`,
-    allowExtraArgs: false,
     args: [
       {
         name: "n",
@@ -10804,13 +11016,13 @@ var RestFunction = class _RestFunction extends ASTFunctionNode {
         name: "width",
         description: "\u6A2A\u7EBF\u7684\u6700\u5C0F\u5BBD\u5EA6",
         type: "length",
-        default: { value: 3, unit: "em" }
+        default: { px: 0, em: 3 }
       },
       {
         name: "size",
         description: "\u6570\u5B57\u5B57\u53F7\u4E0E\u7B14\u753B\u5C3A\u5BF8",
         type: "length",
-        default: { value: 1, unit: "em" }
+        default: { px: 0, em: 1 }
       }
     ]
   };
@@ -10823,7 +11035,7 @@ var RestFunction = class _RestFunction extends ASTFunctionNode {
     super(span, parent);
     const [count, width, size] = this.getArgValue(args, ctx);
     if (!Number.isSafeInteger(count) || count <= 0 || count > 4294967295) {
-      throw new ErrorDiagnostic("E_REST_COUNT", "@rest \u7684 n \u5FC5\u987B\u662F\u6B63\u5B89\u5168\u6574\u6570\uFF0C\u4E14\u5C0F\u8282\u7EBF\u6570\u91CF\u53EF\u7531\u6570\u7EC4\u8868\u793A", span);
+      throw new ErrorDiagnostic("E_REST_COUNT", "@rest \u7684 n \u5FC5\u987B\u662F\u6B63\u6574\u6570\uFF0C\u4E14\u4E0D\u80FD\u8D85\u51FA\u652F\u6301\u8303\u56F4", span);
     }
     this.count = count;
     this.width = ctx.length2px(width);
@@ -10839,11 +11051,11 @@ var RestFunction = class _RestFunction extends ASTFunctionNode {
     return this;
   }
   loweringEnter(ctx) {
-    ctx.deferFinalize(_RestFunction.loweringFinalize, -10);
+    ctx.deferFinalize(_RestNode.loweringFinalize, -10);
     return [new RestTemporal(this)];
   }
   static loweringFinalize(result) {
-    if (!result.columns.some((column) => column.some((node) => node.mergeKey === REST_KEY)))
+    if (!result.columns.some((column) => column.mergeKey === REST_KEY))
       return;
     let order = 0;
     const onsets = /* @__PURE__ */ new Map();
@@ -10869,29 +11081,28 @@ var RestFunction = class _RestFunction extends ASTFunctionNode {
         if (node.T.compare(0) > 0) {
           const onset = onsets.get(node);
           const before = previous.get(node.track);
-          if (before && restsByHost.has(before) && onset?.ast instanceof ASTFunctionNode && onset.ast.callName === "dash") {
+          if (before && before[REST_HOST] && onset?.ast instanceof ASTFunctionNode && onset.ast.callName === "dash") {
             throw new ErrorDiagnostic("E_REST_SUSTAIN", "\u589E\u65F6\u7EBF\u4E0D\u80FD\u5EF6\u7EED\u6574\u5C0F\u8282\u4F11\u6B62", onset.ast.sourceSpan);
           }
           previous.set(node.track, node);
         }
-        const rest = restsByHost.get(node);
+        const rest = node[REST_HOST];
         if (rest && (!longest || rest.T.compare(longest.T) > 0))
           longest = rest;
       }
       if (!longest)
         continue;
-      const time = longest.t.clone();
+      const time = column.t.clone();
       for (let index = 1; index < longest.ast.count; index++) {
         time.add(longest.measureDuration);
         const boundary = new TemporalNodeBase();
         boundary.ast = new ASTNodeBase(longest.ast.sourceSpan, longest.ast);
         boundary.t.copyFrom(time);
         boundary.track = longest.track;
-        boundary.layoutLine = longest.layoutLine;
         boundary.order = order++;
-        boundary.mergeKey = ANCHOR_KEY;
+        boundary.mergeKey = MERGE_KEY_ANCHOR;
         result.astToTemporal.set(boundary.ast, [boundary]);
-        columns.push([boundary]);
+        columns.push(new TimeColumn(boundary));
       }
     }
     result.columns = columns;
@@ -10900,19 +11111,14 @@ var RestFunction = class _RestFunction extends ASTFunctionNode {
     return `@rest(${this.count})`;
   }
 };
-var RestNode = RestFunction;
 var RestTemporal = class extends TemporalNodeBase {
+  ast;
   measureDuration = new Fraction();
-  metrics;
-  lineWidth = 0;
-  textStyle;
   constructor(ast) {
     super();
     this.ast = ast;
     this.mergeKey = REST_KEY;
-    restsByHost.set(this, this);
-    this.initLayoutBox();
-    this.textStyle = { fontSize: ast.size, fontFamily: ast.font, fontWeight: ast.weight, textAlign: "center" };
+    this[REST_HOST] = this;
   }
   onTimeState(state) {
     const measure = state.meter;
@@ -10920,79 +11126,64 @@ var RestTemporal = class extends TemporalNodeBase {
       throw new ErrorDiagnostic("E_REST_METER", "\u6574\u5C0F\u8282\u4F11\u6B62\u524D\u5FC5\u987B\u6709\u5B9E\u9645\u751F\u6548\u7684\u663E\u5F0F\u62CD\u53F7", this.ast.sourceSpan);
     }
     if (!Number.isSafeInteger(measure.numerator * this.ast.count)) {
-      throw new ErrorDiagnostic("E_REST_COUNT", "@rest \u7684\u603B\u65F6\u503C\u8D85\u51FA\u7CBE\u786E\u6574\u6570\u8303\u56F4", this.ast.sourceSpan);
+      throw new ErrorDiagnostic("E_REST_COUNT", "@rest \u7684\u603B\u65F6\u503C\u8D85\u51FA\u652F\u6301\u8303\u56F4", this.ast.sourceSpan);
     }
     this.measureDuration.copyFrom(measure);
     this.T.copyFrom(measure).mul(this.ast.count);
     const host = this.rootHost;
-    if (host.mergeKey === REST_KEY && this.track === host.track) {
-      const rest = restsByHost.get(host);
-      if (!rest || this.order < rest.order)
-        restsByHost.set(host, this);
+    if (host.mergeKey === REST_KEY && this.track === host.track && (!host[REST_HOST] || this.order < host[REST_HOST].order)) {
+      host[REST_HOST] = this;
     }
-    this.playbackState = { bpm: state.bpm };
     return this.T;
   }
   emitPlayback(emitter) {
     emitter.span({ start: emitter.start, end: emitter.end });
   }
-  prepareLayout(context) {
-    const size = this.ast.size;
+  prepareLayout(host, context) {
+    const size = sizeOf(this);
+    const { box } = host;
     const alpha = 6 / Math.sqrt(this.T.toNumber());
-    this.springConfig = { alpha_L: alpha, alpha_R: alpha };
-    this.metrics = context.textMeasurer.measureText(String(this.ast.count), this.textStyle);
-    this.lineWidth = Math.max(this.ast.width, this.metrics.w + size * 0.5);
-    this.box.w = this.lineWidth + size * 0.25;
-    this.box.h = this.metrics.h + size * 0.5;
-    this.box.anchor = size * 0.4;
-    this.box.visualAxis = this.box.h - size * 0.65 / 2;
+    host.springConfig.alpha_L = host.springConfig.alpha_R = alpha;
+    const textStyle = Object.freeze({ fontSize: size, fontFamily: this.ast.font, fontWeight: this.ast.weight, textAlign: "center" });
+    const metrics = context.textMeasurer.measureText(String(this.ast.count), textStyle);
+    const lineWidth = Math.max(this.ast.width, metrics.w + size * 0.5);
+    host.data = { textStyle, metrics, lineWidth };
+    box.w = lineWidth + size * 0.25;
+    box.h = metrics.h + size * 0.5;
+    box.anchor = size * 0.4;
+    box.visualAxis = box.h - size * 0.65 / 2;
   }
-  prepareHorizontal(line) {
-    let host = this;
-    while (line.columnOf(host) < 0 && host.foldedInto && isVisualTemporalNode(host.foldedInto))
-      host = host.foldedInto;
-    const column = line.columnOf(host);
+  prepareHorizontal(_host, line) {
+    let node = this;
+    while (line.columnOf(node) < 0 && node.foldedInto)
+      node = node.foldedInto;
+    const column = line.columnOf(node);
     if (column < 0)
       return;
-    const barAt = (index) => line.columns[index]?.find((node) => node.track === host.track && node.mergeKey === ANCHOR_KEY) ?? host;
-    const first = barAt(column - 1);
-    const last = barAt(column + 1);
-    if (first === last)
-      return;
-    line.registerHorizontalLayoutHook(first, last, ({ columns, rows, start, end, X, fixed }) => {
-      for (let i = start; i < end; i++) {
-        if (fixed[i])
-          continue;
-        let distance = 0;
-        for (let row = 0; row < rows; row++) {
-          const left = columns[i][row];
-          const right = columns[i + 1][row];
-          const rest = restsByHost.get(right.time);
-          const gap = rest ? rest.ast.size * 0.25 : 0;
-          distance = Math.max(distance, left.WR + right.WL + gap);
-        }
-        const shift = X[i] + distance - X[i + 1];
-        for (let j = i + 1; j < X.length; j++) {
-          X[j] += shift;
-          if (!fixed[j])
-            break;
-        }
-        fixed[i] = 1;
-      }
-    });
+    const barAt = (index) => line.columns[index]?.find((host) => host.node.track === node.track && host.node.mergeKey === MERGE_KEY_ANCHOR)?.node ?? node;
+    const snug = ({ start, snug: snug2 }) => snug2(start);
+    const before = barAt(column - 1);
+    if (before !== node) {
+      const gap = sizeOf(this) * 0.25;
+      line.registerHorizontalLayoutHook([node, node], ({ start, separate }) => separate(start, gap));
+      line.registerHorizontalLayoutHook([before, node], snug);
+    }
+    const after = barAt(column + 1);
+    if (after !== node)
+      line.registerHorizontalLayoutHook([node, after], snug);
   }
-  paint(painter) {
-    const { size, count } = this.ast;
-    const left = this.box.x;
-    const axis = this.box.y + this.box.visualAxis;
+  paint({ box, data: { textStyle, metrics, lineWidth } }, painter) {
+    const size = textStyle.fontSize;
+    const left = box.x;
+    const axis = box.y + box.visualAxis;
     const stroke = size * 0.12;
     const barStroke = stroke * 2;
     const capHeight = size * 0.65;
     const style = { fill: "#000" };
-    painter.drawRect(left, axis - barStroke / 2, this.lineWidth, barStroke, style);
+    painter.drawRect(left, axis - barStroke / 2, lineWidth, barStroke, style);
     painter.drawRect(left, axis - capHeight / 2, stroke, capHeight, style);
-    painter.drawRect(left + this.lineWidth - stroke, axis - capHeight / 2, stroke, capHeight, style);
-    painter.drawText(String(count), left + this.lineWidth / 2, this.box.y + this.metrics.baseline, this.textStyle);
+    painter.drawRect(left + lineWidth - stroke, axis - capHeight / 2, stroke, capHeight, style);
+    painter.drawText(String(this.ast.count), left + lineWidth / 2, box.y + metrics.baseline, textStyle);
   }
 };
 
@@ -11001,7 +11192,7 @@ var FOLD_ARGS = [{
   name: "gap",
   namedOnly: true,
   type: "length",
-  default: { value: 0.12, unit: "em" },
+  default: { px: 0, em: 0.12 },
   description: "\u76F8\u90BB\u5806\u53E0\u6210\u5458\u4E4B\u95F4\u7684\u95F4\u8DDD"
 }];
 function formatStack(fn, host, members, gaps, source) {
@@ -11017,7 +11208,7 @@ function formatStack(fn, host, members, gaps, source) {
   }
   return result;
 }
-var FoldFunction = class _FoldFunction extends ASTFunctionNode {
+var FoldNode = class _FoldNode extends ASTFunctionNode {
   contents = [];
   belows = [];
   aboveGaps = [];
@@ -11055,8 +11246,8 @@ var FoldFunction = class _FoldFunction extends ASTFunctionNode {
   addContent(node, side, ctx, gap = this.gap) {
     if (this.contents.length === 0)
       side = "above";
-    if (node instanceof _FoldFunction)
-      return this.flatten(node, side, ctx, gap);
+    if (node instanceof _FoldNode)
+      return this.flatten(node, side, ctx, gap, true, false);
     if (side === "above") {
       if (this.contents.length > 0)
         this.aboveGaps.push(gap);
@@ -11076,16 +11267,20 @@ var FoldFunction = class _FoldFunction extends ASTFunctionNode {
   /** 参数复用普通 hook，并收敛为单个可见 Temporal 成员 */
   loweringEnter(ctx, track) {
     const members = [];
-    ctx.isolateFromLoweringGroups(() => {
-      for (const content of this.children) {
-        const columns = ctx.trackedEvents(content, new Fraction(), track);
-        const member = columns.length === 1 && columns[0].length === 1 ? columns[0][0] : void 0;
-        if (!member || !isVisualTemporalNode(member) || (member.addon?.breakBefore ?? 0) > 0) {
-          throw new ErrorDiagnostic("E_UP_INVALID_CHILD", "@up \u7684\u6BCF\u4E2A\u53C2\u6570\u5FC5\u987B\u6070\u597D\u4EA7\u751F\u4E00\u4E2A\u53EF\u89C1 Temporal\uFF0C\u4E14\u4E0D\u80FD\u6362\u884C\u6216\u5305\u542B\u591A\u58F0\u90E8\u7ED3\u6784", content.sourceSpan);
-        }
-        members.push(member);
+    const expose = (attachment) => {
+      const previous = members.at(-1);
+      const ends = relationEndpoints(attachment);
+      if (!previous || ends?.some((node) => node.order <= previous.order))
+        return ends;
+    };
+    for (const content of this.children) {
+      const columns = ctx.isolateFromLoweringGroups(() => ctx.trackedEvents(content, new Fraction(), track), expose);
+      const member = columns.length === 1 && columns[0].length === 1 ? columns[0][0] : void 0;
+      if (!member?.visual) {
+        throw new ErrorDiagnostic("E_UP_INVALID_CHILD", "@{fn} \u7684\u6BCF\u4E2A\u53C2\u6570\u5FC5\u987B\u6070\u597D\u4EA7\u751F\u4E00\u4E2A\u53EF\u89C1\u5143\u7D20\uFF0C\u4E14\u4E0D\u80FD\u6362\u884C\u6216\u5305\u542B\u591A\u58F0\u90E8\u7ED3\u6784", content.sourceSpan, { fn: this.callName });
       }
-    });
+      members.push(member);
+    }
     return [new FoldTemporal(this, members)];
   }
   /** 混写方向时输出等价的嵌套形式，hover 的替换按钮才能生成合法代码 */
@@ -11104,9 +11299,9 @@ var FoldFunction = class _FoldFunction extends ASTFunctionNode {
    *
    * 被掏空的一方必须撤销候选登记：空壳已不在 AST 里，留在表中会让 @tie() 取到孤儿端点。
    */
-  flatten(drop, side, ctx, gap = this.gap) {
-    const front = drop.sourceSpan.start < this.sourceSpan.start ? drop : this;
-    const back = front === drop ? this : drop;
+  flatten(drop, side, ctx, gap = this.gap, registered = true, dropFirst = false) {
+    const front = dropFirst ? drop : this;
+    const back = dropFirst ? this : drop;
     const [backHost, ...backAbove] = back.contents;
     const hasHost = front.contents.length > 0;
     const demoted = backHost ? [backHost] : [];
@@ -11120,37 +11315,34 @@ var FoldFunction = class _FoldFunction extends ASTFunctionNode {
       c.parent = this;
     this.growSpan(drop.sourceSpan);
     drop.contents.length = drop.belows.length = drop.aboveGaps.length = drop.belowGaps.length = 0;
+    if (!registered)
+      return this;
     const stale = ctx.labelableNodes.lastIndexOf(drop);
     if (stale >= 0)
       ctx.labelableNodes.splice(stale, 1);
     return this;
   }
-  /**
-   * `this` 是发起调用的那个子类，所以方向和构造都从它取。子类必须写成
-   * `UpFunction.desugar(...)` 这种带显式接收者的形式 —— 解析器是把
-   * `deSugarRelation` 摘成游离函数引用来调的，`this` 到不了这里。
-   */
-  static desugar(ctx, nodes, at) {
+  /** `^` / `_` 共用的关系去糖；sugar 的 data 是发出它的子类，方向和构造都从它取 */
+  static deSugarRelation(ctx, nodes, at) {
     const n = nodes[at++];
-    if (!(n.kind === "sugar" && n.data === this))
-      return null;
-    const label = this.side === "above" ? "@up" : "@down";
+    const cls = n.data;
+    const label = cls.side === "above" ? "@up" : "@down";
     const leftNode = ctx.takeLeftOperand();
     if (!leftNode)
-      throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn}\u8BED\u6CD5\u7CD6\u9519\u8BEF: \u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
-    const wrapper = new this({ ...n.span }, /* @__PURE__ */ new Map(), ctx);
-    const host = leftNode instanceof _FoldFunction ? leftNode : wrapper.addContent(leftNode, "above", ctx);
-    const next = ctx.consumeRightOperand(nodes, at, (right) => {
-      const merged = right instanceof _FoldFunction ? right.flatten(host, this.side, ctx, wrapper.gap) : host.addContent(right, this.side, ctx, wrapper.gap);
+      throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn} \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
+    const wrapper = new cls({ ...n.span }, /* @__PURE__ */ new Map(), ctx);
+    const host = leftNode instanceof _FoldNode ? leftNode : wrapper.addContent(leftNode, "above", ctx);
+    ctx.deferRightOperand((right) => {
+      if (!right)
+        throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn} \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
+      const merged = right instanceof _FoldNode ? right.flatten(host, cls.side, ctx, wrapper.gap, host !== wrapper, true) : host.addContent(right, cls.side, ctx, wrapper.gap);
       ctx.labelableNodes.push(merged.labelable());
       return merged;
     });
-    if (next !== null)
-      return next;
-    throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn}\u8BED\u6CD5\u7CD6\u9519\u8BEF: \u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
+    return at;
   }
 };
-var UpFunction = class _UpFunction extends FoldFunction {
+var UpNode = class _UpNode extends FoldNode {
   static side = "above";
   static def = {
     name: ["up"],
@@ -11162,21 +11354,17 @@ var UpFunction = class _UpFunction extends FoldFunction {
 \u7B2C\u4E00\u4E2A\u5185\u5BB9\u53C2\u6570\u4E3A\u5BBF\u4E3B\uFF0C\u5176\u4F59\u4F9D\u6B21\u53E0\u5728\u4E0A\u65B9\uFF1B\u6240\u6709\u6210\u5458\u5171\u4EAB\u5BBF\u4E3B\u65F6\u503C\u3002\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u76F8\u90BB\u6210\u5458\u7684\u95F4\u8DDD\u3002\u5E38\u7528\u4E8E\u548C\u5F26\u3001\u901F\u5EA6\u8BB0\u53F7\u548C\u97F3\u7B26\u6CE8\u91CA\u3002
 
 **\u7B80\u5199**\uFF1A\`1 ^ 3 ^ 5\`\u3002\u590D\u6742\u5185\u5BB9\u53EF\u7528 \`{...}\` \u5305\u88F9\uFF1B\u9700\u8981\u72EC\u7ACB\u8282\u594F\u7684\u5E76\u884C\u5206\u652F\u65F6\uFF0C\u4F7F\u7528 \`&\` / \`@stack\`\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "content",
+    extraArgs: "content",
     args: FOLD_ARGS
   };
   static deSugarAtom(source, start, _end) {
     if (source[start] !== "^")
       return null;
-    const node = { kind: "sugar", data: _UpFunction, span: { start, end: start + 1 } };
+    const node = { kind: "sugar", data: _UpNode, span: { start, end: start + 1 }, relation: FoldNode.deSugarRelation };
     return { next: start + 1, node };
   }
-  static deSugarRelation(ctx, nodes, at) {
-    return _UpFunction.desugar(ctx, nodes, at);
-  }
 };
-var DownFunction = class _DownFunction extends FoldFunction {
+var DownNode = class _DownNode extends FoldNode {
   static side = "below";
   static def = {
     name: ["down"],
@@ -11187,66 +11375,66 @@ var DownFunction = class _DownFunction extends FoldFunction {
 \u7B2C\u4E00\u4E2A\u5185\u5BB9\u53C2\u6570\u4E3A\u5BBF\u4E3B\uFF0C\u5176\u4F59\u4F9D\u6B21\u53E0\u5728\u4E0B\u65B9\u5E76\u5171\u4EAB\u5176\u65F6\u503C\uFF0C\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u76F8\u90BB\u6210\u5458\u7684\u95F4\u8DDD\uFF0C\u5E38\u7528\u4E8E\u529B\u5EA6\u7B49\u4E0B\u65B9\u6807\u8BB0\u3002
 
 **\u7B80\u5199**\uFF1A\`1 _ $p\`\u3002\u4E0E \`^\` \u6DF7\u5199\u65F6\u5171\u7528\u540C\u4E00\u5BBF\u4E3B\uFF1A\`1^2_3\` \u5C06 \`2\` \u653E\u5728 \`1\` \u4E0A\u65B9\u3001\`3\` \u653E\u5728\u4E0B\u65B9\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "content",
+    extraArgs: "content",
     args: FOLD_ARGS
   };
   static deSugarAtom(source, start, _end) {
     if (source[start] !== "_")
       return null;
-    const node = { kind: "sugar", data: _DownFunction, span: { start, end: start + 1 } };
+    const node = { kind: "sugar", data: _DownNode, span: { start, end: start + 1 }, relation: FoldNode.deSugarRelation };
     return { next: start + 1, node };
   }
-  static deSugarRelation(ctx, nodes, at) {
-    return _DownFunction.desugar(ctx, nodes, at);
-  }
 };
-var UpNode = UpFunction;
-var DownNode = DownFunction;
 var FoldTemporal = class extends TemporalNodeBase {
+  ast;
   members;
-  /** members[0] 是宿主，`[1, aboveCount)` 向上叠，`[aboveCount, end)` 向下叠 */
-  aboveCount;
-  /** 每个成员相对本盒顶部的纵向偏移，onPlaced 时同步为绝对坐标 */
-  verticalOffsets = [];
   constructor(ast, members) {
     super();
     this.ast = ast;
     this.members = members;
-    this.aboveCount = ast.contents.length;
     const host = members[0];
-    this.mergeKey = host && host.mergeKey !== host.order ? host.mergeKey : DEFAULT_KEY;
-    const fallback = this.mergeKey === DEFAULT_KEY || this.mergeKey === ANCHOR_KEY;
+    this.mergeKey = host && host.mergeKey !== host.order ? host.mergeKey : MERGE_KEY_DEFAULT;
+    const fallback = this.mergeKey === MERGE_KEY_DEFAULT || this.mergeKey === MERGE_KEY_ANCHOR;
     if (!fallback && host)
       this.T.copyFrom(host.T);
-    this.initLayoutBox();
     const addon = host?.addon;
     if (addon)
       this.addon = { ...addon };
     for (const member of members) {
       if (fallback && this.T.isZero())
         this.T.copyFrom(member.T);
-      if (member.mergeKey === ANCHOR_KEY)
-        this.mergeKey = ANCHOR_KEY;
+      if (member.mergeKey === MERGE_KEY_ANCHOR)
+        this.mergeKey = MERGE_KEY_ANCHOR;
       member.addon = void 0;
       member.foldedInto = this;
     }
   }
   /**
-   * 成员共享全局时间状态，从写在最后的成员开始固化
+   * 固化与播放共用的成员顺序：零时长成员（记号、设置、文字）→ 有时长成员 → 宿主，组内倒序。
+   * 记号因此先写入状态、先注册效果，上下两侧的音都能读到；宿主始终最后
+   */
+  memberOrder() {
+    const marks = [];
+    const notes = [];
+    for (let i = this.members.length - 1; i > 0; i--) {
+      const member = this.members[i];
+      (member.T.isZero() ? marks : notes).push(member);
+    }
+    const host = this.members[0];
+    return host ? [...marks, ...notes, host] : [...marks, ...notes];
+  }
+  /**
+   * 成员共享全局时间状态，按 memberOrder 固化
    */
   onTimeState(state) {
     const duration = this.T.clone();
     let offset = void 0;
     let durationChanged = false;
-    for (let i = this.members.length - 1; i >= 0; i--) {
-      const member = this.members[i];
+    for (const member of this.memberOrder()) {
       if (!member.T.isZero() && !this.T.isZero())
         member.T.copyFrom(this.T);
-      member.t.copyFrom(this.t);
       member.track = this.track;
-      member.layoutLine = this.layoutLine;
-      offset = member.onTimeState?.(state);
+      offset = state.visit(member);
       durationChanged ||= !member.T.isZero() && !member.T.equals(duration);
     }
     const host = this.members[0];
@@ -11262,11 +11450,21 @@ var FoldTemporal = class extends TemporalNodeBase {
     return offset;
   }
   emitPlayback(emitter) {
-    for (let i = this.members.length - 1; i >= 0; i--)
-      emitter.play(this.members[i]);
+    for (const member of this.memberOrder())
+      emitter.play(member);
   }
-  prepareHorizontal(line) {
-    this.members[0]?.prepareHorizontal?.(line);
+  prepareHorizontal({ members }, line, context) {
+    const first = members?.[0].host;
+    first?.painter.prepareHorizontal?.(first, line, context);
+  }
+  /** 在已有上下沿外叠放成员，返回其占用上沿；五线谱把符头并入谱身后仍按原下标取间距 */
+  memberTop(index, height, top, bottom) {
+    const { contents, aboveGaps, belowGaps } = this.ast;
+    if (index < contents.length) {
+      const gap = index === 0 ? 0 : aboveGaps[index - 1] * this.track.scale;
+      return top - (gap + height);
+    }
+    return bottom + belowGaps[index - contents.length] * this.track.scale;
   }
   /**
    * 宿主留在轨道基线上，其余成员按书写顺序向上或向下叠放
@@ -11274,73 +11472,140 @@ var FoldTemporal = class extends TemporalNodeBase {
    * 成员不进入全局 columns，因此它们的准备、定位和绘制都由本节点负责；
    * 每个成员独立执行局部横排，宿主继承含框约束的占位，其余成员仍沿宿主锚点悬挂。
    */
-  prepareLayout(context) {
-    if (this.members[0])
-      transferFunctionAddons(this, this.members[0]);
-    const first = this.members[0];
-    if (!first) {
-      this.box.w = this.box.h = 0;
-      this.box.anchor = this.box.visualAxis = 0;
+  prepareLayout(host, context) {
+    if (!this.members.length)
       return;
-    }
-    this.box.w = layoutLocalSequence([first], context);
-    for (let index = 1; index < this.members.length; index++)
-      layoutLocalSequence([this.members[index]], context);
-    this.springConfig = { ...first.springConfig };
+    const members = this.members.map((node) => ({ host: context.hostOf(node), x: 0, y: 0 }));
+    const { box, ports } = host;
+    const first = members[0].host;
+    first.addon = host.addon;
+    host.addon = void 0;
+    box.w = context.prepareHost(first);
     const anchor = first.box.x + first.box.anchor;
-    this.verticalOffsets.length = this.members.length;
-    this.verticalOffsets[0] = 0;
+    members[0].x = first.box.x;
     const firstBounds = getLayoutBounds(first);
-    let top = firstBounds.y;
-    for (let i = 1; i < this.aboveCount; i++) {
-      const gap = this.ast.aboveGaps[i - 1];
-      const bounds = getLayoutBounds(this.members[i]);
-      this.verticalOffsets[i] = top - gap - bounds.y - bounds.h;
-      top -= gap + bounds.h;
+    let top = firstBounds.y, bottom = top + firstBounds.h;
+    for (let i = 1; i < members.length; i++) {
+      const member = members[i];
+      context.prepareHost(member.host);
+      const bounds = getLayoutBounds(member.host);
+      const edge = this.memberTop(i, bounds.h, top, bottom);
+      member.x = anchor - member.host.box.anchor;
+      member.y = edge - bounds.y;
+      top = Math.min(top, edge);
+      bottom = Math.max(bottom, edge + bounds.h);
     }
-    let bottom = firstBounds.y + firstBounds.h;
-    for (let i = this.aboveCount; i < this.members.length; i++) {
-      const gap = this.ast.belowGaps[i - this.aboveCount];
-      const bounds = getLayoutBounds(this.members[i]);
-      this.verticalOffsets[i] = bottom + gap - bounds.y;
-      bottom += gap + bounds.h;
-    }
-    for (let i = 0; i < this.verticalOffsets.length; i++)
-      this.verticalOffsets[i] -= top;
-    this.box.h = bottom - top;
-    this.box.anchor = anchor;
-    this.box.visualAxis = first.box.visualAxis - top;
-    const firstOffset = this.verticalOffsets[0];
-    for (const name in first.ports) {
-      const port = first.ports[name];
-      this.ports[name] = { ...port, x: first.box.x + port.x, y: firstOffset + port.y };
-    }
-    this.ports["body.left"] ??= { x: first.box.x, y: this.box.visualAxis };
-    this.ports["body.right"] ??= { x: first.box.x + first.box.w, y: this.box.visualAxis };
-    const topIndex = this.aboveCount - 1;
-    const topOffset = this.verticalOffsets[topIndex];
-    this.ports["tie.top"] = {
+    for (const member of members)
+      member.y -= top;
+    box.h = bottom - top;
+    box.anchor = anchor;
+    box.visualAxis = first.box.visualAxis - top;
+    composeHost(host, members);
+    ports["body.left"] ??= { x: first.box.x, y: box.visualAxis };
+    ports["body.right"] ??= { x: first.box.x + first.box.w, y: box.visualAxis };
+    const { host: topMember, y } = members[this.ast.contents.length - 1];
+    ports["tie.top"] = {
       x: anchor,
-      y: topOffset + (this.members[topIndex].ports["tie.top"]?.y ?? getLayoutBounds(this.members[topIndex], true).y)
+      y: y + (topMember.ports["tie.top"]?.y ?? getLayoutBounds(topMember, true).y)
     };
   }
-  /** 引擎每次改变本节点坐标后，按当前 anchor 与准备阶段的纵向偏移重算成员绝对坐标 */
-  onPlaced() {
-    for (let i = 0; i < this.members.length; i++) {
-      const member = this.members[i];
-      member.box.x = this.box.x + this.box.anchor - member.box.anchor;
-      member.box.y = this.box.y + this.verticalOffsets[i];
-      member.onPlaced?.();
-    }
-  }
-  paint(painter) {
-    for (const member of this.members)
-      paintVisual(painter, member);
+  paint({ members }, painter) {
+    for (const { host } of members ?? [])
+      paintVisual(painter, host);
   }
 };
 
-// node_modules/jpfun/dist/functions/page/index.js
-var px = (value) => ({ value, unit: "px" });
+// node_modules/jpfun/dist/layout/page.js
+function isPageStart(boundary) {
+  return "config" in boundary;
+}
+function columnBreak(column) {
+  let page;
+  let gap;
+  for (let i = 0; i < column.length; i++) {
+    const br = column[i].addon?.breakBefore;
+    if (!br)
+      continue;
+    if (isPageStart(br))
+      page = br;
+    else
+      gap = gap ? { gap: Math.max(gap.gap, br.gap), minGap: Math.max(gap.minGap, br.minGap) } : br;
+  }
+  return page ?? gap;
+}
+var PageLayoutError = class extends Error {
+  line;
+  requiredHeight;
+  availableHeight;
+  constructor(line, requiredHeight, availableHeight) {
+    super(`Page cannot fit layout line ${line}: requires ${requiredHeight}px, available ${availableHeight}px`);
+    this.line = line;
+    this.requiredHeight = requiredHeight;
+    this.availableHeight = availableHeight;
+    this.name = "PageLayoutError";
+  }
+};
+var DEFAULT_PAGE_CONFIG = Object.freeze({
+  width: 794,
+  height: Infinity,
+  marginTop: 45,
+  marginBottom: 48,
+  marginLeft: 40,
+  marginRight: 40,
+  fillRatio: 0.5,
+  numbering: "",
+  barNumbering: "",
+  numberingFont: ""
+});
+function paginateLayoutLines(lines, measure) {
+  const pages = [];
+  const lineTops = [];
+  let pageTop = 0;
+  let start = 0;
+  let page = DEFAULT_PAGE_CONFIG;
+  while (start < lines.length) {
+    page = lines[start].pageStart?.config ?? page;
+    const availableHeight = page.height - page.marginTop - page.marginBottom;
+    let lastHeight = measure(start).height;
+    let minY = 0, maxY = lastHeight;
+    if (maxY > availableHeight + 1e-6)
+      throw new PageLayoutError(start, maxY, availableHeight);
+    lineTops[start] = 0;
+    let end = start + 1;
+    for (; end < lines.length && !lines[end].pageStart; end++) {
+      const { height: height2, gap } = measure(end);
+      const y = lineTops[end - 1] + lastHeight + gap;
+      const top = Math.min(minY, y), bottom = Math.max(maxY, y + height2);
+      if (bottom - top > availableHeight + 1e-6)
+        break;
+      lineTops[end] = y;
+      lastHeight = height2;
+      minY = top;
+      maxY = bottom;
+    }
+    const contentHeight = maxY - minY;
+    const share = Number.isFinite(page.height) && end < lines.length && lines[end].pageStart?.justify !== false ? Math.max(0, availableHeight - contentHeight) / (end - start) : 0;
+    const origin = pageTop + page.marginTop - minY;
+    for (let i = start; i < end; i++) {
+      lineTops[i] += origin + (i - start) * share;
+    }
+    const height = Number.isFinite(page.height) ? page.height : page.marginTop + contentHeight + page.marginBottom;
+    pages.push({
+      config: page,
+      bounds: {
+        x: 0,
+        y: pageTop,
+        w: page.width,
+        h: height
+      },
+      lineStart: start,
+      lineEnd: end
+    });
+    pageTop += height;
+    start = end;
+  }
+  return { pages, lineTops };
+}
 var PAGE_NUMBER_FONT_SIZE = 16;
 var PAGE_NUMBER_STYLE = { fontSize: PAGE_NUMBER_FONT_SIZE, textAlign: "center", fill: "#606060" };
 function formatPageNumber(pattern, current, total) {
@@ -11348,49 +11613,212 @@ function formatPageNumber(pattern, current, total) {
   const hasTotal = pattern.indexOf("1") !== last;
   return pattern.replace(/1/g, (_, index) => String(hasTotal && index === last ? total : current));
 }
-var PageNumberAttachment = class {
-  sourceSpan;
-  pattern;
-  marginBottom;
-  style;
-  kind = "page-number";
+function placePageNumbers(lines, pages, textMeasurer) {
+  const start = lines.find((line) => line.pageStart?.config.numbering)?.pageStart;
+  if (!start)
+    return void 0;
+  const marks = pages.flatMap(({ bounds: page, config }, index) => {
+    if (!config.numbering)
+      return [];
+    const style = { ...PAGE_NUMBER_STYLE, fontFamily: config.numberingFont };
+    const text = formatPageNumber(config.numbering, index + 1, pages.length);
+    const { w, h, baseline } = textMeasurer.measureText(text, style);
+    const center = page.y + page.h - config.marginBottom / 2;
+    return [{ text, x: page.x + page.w / 2, y: center - h / 2 + baseline, w, h, baseline, style }];
+  });
+  return {
+    kind: "page-number",
+    layer: "foreground",
+    sourceSpan: start.sourceSpan,
+    regions: marks.map(({ x, y, w, h, baseline }) => ({ x: x - w / 2, y: y - baseline, w, h })),
+    paint(painter) {
+      for (const mark of marks)
+        painter.drawText(mark.text, mark.x, mark.y, mark.style);
+    }
+  };
+}
+function splitLayoutLines(result) {
+  const lines = [];
+  const indices = /* @__PURE__ */ new WeakMap();
+  let currentLine = { config: DEFAULT_PAGE_CONFIG, columns: [] };
+  const latestEnd = new Fraction(), end = new Fraction();
+  let sustained;
+  for (const column of result.columns) {
+    const boundary = columnBreak(column);
+    if (boundary) {
+      if (sustained && latestEnd.compare(column.t) > 0)
+        throw Diagnostic.error.BreakInsideEvent(sustained.ast.sourceSpan);
+      if (!isPageStart(boundary) || lines.length || currentLine.columns.length || currentLine.pageStart) {
+        lines.push(currentLine);
+        currentLine = { config: currentLine.config, columns: [] };
+      }
+      if (isPageStart(boundary)) {
+        currentLine.pageStart = boundary;
+        currentLine.config = boundary.config;
+      } else
+        currentLine.breakBefore = boundary;
+    }
+    const visibleColumn = [];
+    for (let i = 0; i < column.length; i++) {
+      const node = column[i];
+      indices.set(node, lines.length);
+      if (node.visual)
+        visibleColumn.push(node);
+      if (!node.T.isZero() && end.copyFrom(node.t).add(node.T).compare(latestEnd) > 0) {
+        latestEnd.copyFrom(end);
+        sustained = node;
+      }
+    }
+    if (visibleColumn.length)
+      currentLine.columns.push(visibleColumn);
+  }
+  if (currentLine.columns.length || currentLine.pageStart || !lines.length)
+    lines.push(currentLine);
+  const lineOf = (node) => {
+    const line = indices.get(node.rootHost);
+    if (line === void 0)
+      throw new RangeError("Event does not belong to this layout");
+    return line;
+  };
+  return { lines, lineOf };
+}
+
+// node_modules/jpfun/dist/functions/page/numbering.js
+var referenceOf = (view, host) => view.trackRuns.get(host.node.track)?.find((item) => !item.node.T.isZero()) ?? host;
+var BarNumberAttachment = class {
+  measureFirst;
+  anchored;
+  kind = "bar-number";
   layer = "foreground";
-  constructor(sourceSpan, pattern, marginBottom, style) {
-    this.sourceSpan = sourceSpan;
-    this.pattern = pattern;
-    this.marginBottom = marginBottom;
-    this.style = style;
+  sourceSpan = void 0;
+  constructor(measureFirst, anchored2) {
+    this.measureFirst = measureFirst;
+    this.anchored = anchored2;
+  }
+  /** 端点都在某行行首列的附件（连谱号），按行；行划分之后不再变 */
+  startsOf(lines, context) {
+    return context.scratch(this, () => {
+      const starts = /* @__PURE__ */ new Map();
+      for (const attachment of this.anchored) {
+        const line = context.lineOf(attachment.endPoints[0]);
+        const view = lines[line];
+        if (!view?.columns[0]?.length || !attachment.endPoints.every((node) => view.columnOf(node) === 0))
+          continue;
+        const list = starts.get(line);
+        if (list)
+          list.push(attachment);
+        else
+          starts.set(line, [attachment]);
+      }
+      return starts;
+    });
+  }
+  /** 各行的小节号：首个有内容的行不标号，其后各行只在行首恰为小节首列时标号 */
+  numbersOf({ lines, pageOfLine, scratch }) {
+    return scratch(this.measureFirst, () => {
+      const numbers = /* @__PURE__ */ new Map();
+      let started = false;
+      for (const { index, columns } of lines) {
+        const first = columns.find((column) => column.some((host) => !host.node.T.isZero()));
+        if (!first)
+          continue;
+        const number2 = this.measureFirst.get(first[0].node);
+        if (started && number2 !== void 0 && pageOfLine(index).barNumbering)
+          numbers.set(index, number2);
+        started = true;
+      }
+      return numbers;
+    });
+  }
+  /**
+   * 落在整行之上，读各个整行（谱身可能由其中的记谱法附件画出）、行首列各声部的参照主体与只挂在行首列上的附件；
+   * 还读行结构，横向固定在页边：行首的主体或框后置横移时，小节号不跟着离开页边
+   */
+  reads(lines, context) {
+    const starts = this.startsOf(lines, context);
+    return lines.flatMap((view) => {
+      const [first] = view.columns;
+      if (!first)
+        return [view];
+      return [view, { line: view.index, track: first[0].node.track }, ...first.map((host) => referenceOf(view, host).node), ...starts.get(view.index) ?? []];
+    });
   }
   createGeometry(context) {
-    const style = this.style;
-    const marks = context.pages.map((page, index) => {
-      const text = formatPageNumber(this.pattern, index + 1, context.pages.length);
-      const { w, h, baseline } = context.textMeasurer.measureText(text, style);
-      const center = page.y + page.h - this.marginBottom / 2;
-      return { text, x: page.x + page.w / 2, y: center - h / 2 + baseline, w, h, baseline };
-    });
+    const { line } = context;
+    const number2 = this.numbersOf(context).get(line);
+    if (number2 === void 0)
+      return { regions: [], paint() {
+      } };
+    const page = context.pageOfLine(line);
+    const firstCol = context.lines[line].columns[0];
+    let topHost = firstCol[0];
+    for (const host of firstCol)
+      if (context.getVisualAxis(host.node.track) < context.getVisualAxis(topHost.node.track))
+        topHost = host;
+    const ref = referenceOf(context.lines[line], topHost);
+    const fontSize = sizeOf(ref.node);
+    const port = topHost.ports["system.left"];
+    const style = {
+      fontSize: fontSize * 0.5,
+      fontFamily: page.numberingFont,
+      textAlign: port ? "center" : "right",
+      fill: "#000"
+    };
+    const text = page.barNumbering.replace("1", String(number2));
+    const metrics = context.textMeasurer.measureText(text, style);
+    const x = port ? topHost.box.x + port.x : page.marginLeft - fontSize * 0.15;
+    const staffTop = context.staffExtent(ref.node.track)?.top ?? ref.box.y + ref.box.visualAxis - fontSize * 0.5;
+    let connectorTop = Infinity;
+    for (const attachment of this.startsOf(context.lines, context).get(line) ?? []) {
+      for (const region2 of context.regionsOf(attachment) ?? [])
+        connectorTop = Math.min(connectorTop, region2.y);
+    }
+    const y = Math.min(staffTop, connectorTop < Infinity ? connectorTop : ref.box.y) - fontSize * 0.04;
+    const region = { x: port ? x - metrics.w / 2 : x - metrics.w, y: y - metrics.baseline, w: metrics.w, h: metrics.baseline };
     return {
-      regions: marks.map(({ x, y, w, h, baseline }) => ({ x: x - w / 2, y: y - baseline, w, h })),
+      regions: [region],
       paint(painter) {
-        for (const mark of marks)
-          painter.drawText(mark.text, mark.x, mark.y, style);
+        painter.drawText(text, x, y, style);
       }
     };
   }
 };
-var PageFunction = class extends ASTFunctionNode {
+function registerBarNumbers(result) {
+  const measureFirst = /* @__PURE__ */ new Map();
+  const measureStart = new Fraction();
+  let measureNumber = 1;
+  let measureRecorded = false;
+  for (const column of result.columns) {
+    if (column.mergeKey === MERGE_KEY_ANCHOR) {
+      if (column.t.compare(measureStart) > 0) {
+        measureNumber++;
+        measureStart.copyFrom(column.t);
+        measureRecorded = false;
+      }
+    } else if (!measureRecorded && column.some((node) => !node.T.isZero() && node.visual)) {
+      for (const node of column)
+        measureFirst.set(node, measureNumber);
+      measureRecorded = true;
+    }
+  }
+  const anchored2 = result.attachments.filter((attachment) => isLayoutAttachment(attachment) && !!attachment.endPoints?.length && attachment.endPoints.every((node) => node.t.equals(attachment.endPoints[0].t)));
+  result.attachments.push(new BarNumberAttachment(measureFirst, anchored2));
+}
+
+// node_modules/jpfun/dist/functions/page/index.js
+var px = (value) => ({ px: value, em: 0 });
+var PageNode = class _PageNode extends ASTFunctionNode {
   static def = {
     name: ["page"],
-    description: "\u8BBE\u7F6E\u6587\u6863\u9875\u9762",
+    description: "\u5F00\u542F\u4E00\u9875\uFF0C\u53EF\u540C\u65F6\u6539\u53D8\u9875\u9762\u8BBE\u7F6E",
     details: `~~~jpfun
 @page(
     width=794px, height=1123px, top=48px, bottom=48px,
-    left=40px, right=40px, gap=1em, minGap=0.4em, fillRatio=0.5,
+    left=40px, right=40px, fillRatio=0.5,
     numbering="1/1", barNumbering="(1)"
 )
 ~~~
-\u9875\u8FB9\u8DDD\u548C\u884C\u8DDD\u987B\u975E\u8D1F\uFF1B\u5DE6\u53F3\u8FB9\u8DDD\u4E4B\u548C\u987B\u5C0F\u4E8E\u9875\u5BBD\uFF0C\u56FA\u5B9A\u9875\u9AD8\u65F6\u4E0A\u4E0B\u8FB9\u8DDD\u4E4B\u548C\u987B\u5C0F\u4E8E\u9875\u9AD8\u3002`,
-    allowExtraArgs: false,
+\u6587\u6863\u5F00\u5934\u7684 \`@page\` \u5F00\u542F\u9996\u9875\uFF0C\u4EE5\u540E\u6BCF\u6B21\u8C03\u7528\u65B0\u5F00\u4E00\u9875\u3002\u672A\u5199\u7684\u53C2\u6570\u53D6\u5F53\u524D\u4F5C\u7528\u57DF\u7684\u9ED8\u8BA4\u503C\uFF1B\`once=true\` \u4E0D\u6539\u5199\u8FD9\u4E9B\u9ED8\u8BA4\u503C\u3002\u81EA\u52A8\u7EED\u9875\u6CBF\u7528\u5F53\u524D\u9875\u9762\u8BBE\u7F6E\u3002\u884C\u8DDD\u7531 \`@br\` \u8BBE\u7F6E\u3002`,
     args: [
       { name: "width", description: "\u9875\u9762\u5BBD\u5EA6\uFF0C\u987B\u5927\u4E8E\u5DE6\u53F3\u9875\u8FB9\u8DDD\u4E4B\u548C", type: "length", default: px(DEFAULT_PAGE_CONFIG.width) },
       { name: "height", description: "\u9875\u9762\u9AD8\u5EA6\uFF0C\u5C0F\u4E8E\u7B49\u4E8E 0 \u8868\u793A\u4E0D\u81EA\u52A8\u5206\u9875\u3001\u9AD8\u5EA6\u968F\u5185\u5BB9\u589E\u957F\uFF1B\u5BBD\u5EA6\u4E3A `794px` \u65F6\uFF0CA4 \u5BF9\u5E94\u9AD8\u5EA6\u7EA6\u4E3A `1123px`", type: "length", default: px(0) },
@@ -11398,119 +11826,75 @@ var PageFunction = class extends ASTFunctionNode {
       { name: "bottom", description: "\u9875\u9762\u4E0B\u8FB9\u8DDD\uFF0C\u542F\u7528\u9875\u7801\u65F6\u81F3\u5C11\u4E3A `16px`", type: "length", default: px(DEFAULT_PAGE_CONFIG.marginBottom) },
       { name: "left", description: "\u9875\u9762\u5DE6\u8FB9\u8DDD", type: "length", default: px(DEFAULT_PAGE_CONFIG.marginLeft) },
       { name: "right", description: "\u9875\u9762\u53F3\u8FB9\u8DDD", type: "length", default: px(DEFAULT_PAGE_CONFIG.marginRight) },
-      { name: "gap", description: "\u8C31\u9762\u884C\u4E3B\u65CB\u5F8B\u4E4B\u95F4\u7684\u6807\u51C6\u95F4\u8DDD", type: "length", default: { value: 1, unit: "em" } },
-      { name: "minGap", description: "\u884C\u95F4\u4FDD\u7559\u7684\u6700\u5C0F\u95F4\u8DDD", type: "length", default: { value: 0.4, unit: "em" } },
       { name: "numbering", description: "\u9875\u7801\u683C\u5F0F\uFF0C\u7A7A\u503C\u9690\u85CF\uFF1B`1`\uFF1A\u5F53\u524D\u9875\uFF0C`1/1`\uFF1A\u663E\u793A\u5F53\u524D\u9875/\u603B\u9875\u6570", type: "string", default: "" },
       { name: "barNumbering", description: "\u884C\u9996\u5C0F\u8282\u53F7\u683C\u5F0F\uFF0C\u9ED8\u8BA4\u7A7A\u503C\u9690\u85CF\uFF1B`1` \u663E\u793A\u5F53\u524D\u5C0F\u8282\u53F7\uFF0C`(1)` \u663E\u793A\u5E26\u62EC\u53F7\u7684\u5C0F\u8282\u53F7", type: "string", default: "" },
       { name: "font", description: "\u9875\u7801/\u5C0F\u8282\u53F7\u5B57\u4F53\uFF0C\u7A7A\u503C\u6CBF\u7528\u5F53\u524D\u5B57\u4F53\u8BBE\u7F6E", type: "string", default: "" },
-      { name: "fillRatio", description: "\u81EA\u7136\u5BBD\u5EA6\u8FBE\u5230\u8BE5\u6BD4\u4F8B\u540E\u6491\u6EE1", type: "number", default: DEFAULT_PAGE_CONFIG.fillRatio }
+      { name: "fillRatio", description: "\u81EA\u7136\u5BBD\u5EA6\u8FBE\u5230\u8BE5\u6BD4\u4F8B\u540E\u6491\u6EE1", type: "number", default: DEFAULT_PAGE_CONFIG.fillRatio },
+      { name: "justify", description: "\u7ED3\u675F\u4E0A\u4E00\u9875\u65F6\u662F\u5426\u5206\u914D\u5269\u4F59\u9AD8\u5EA6", type: "boolean", default: true },
+      { name: "once", description: "\u53EA\u7528\u4E8E\u672C\u6B21\u8C03\u7528\uFF0C\u4E0D\u6539\u5199\u540E\u7EED @page \u7684\u9ED8\u8BA4\u53C2\u6570", type: "boolean", default: false }
     ]
   };
   config;
-  numbering = "";
-  barNumbering = "";
-  font;
+  justify;
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
-    this.font = ctx.variables.font;
-    if (ctx.scopeDepth !== 0) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_PAGE_NOT_TOP_LEVEL", "@page \u53EA\u80FD\u5728\u6587\u6863\u9876\u5C42\u58F0\u660E\uFF1B\u5F53\u524D\u58F0\u660E\u5DF2\u5FFD\u7565", sourceSpan));
-      this.config = null;
-      return;
-    }
-    if (ctx.documentDeclarations["page"]) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_DUPLICATE_PAGE", "\u6587\u6863\u53EA\u80FD\u58F0\u660E\u4E00\u4E2A @page\uFF1B\u540E\u7EED\u58F0\u660E\u5DF2\u5FFD\u7565", sourceSpan));
-      this.config = null;
-      return;
-    }
-    ctx.documentDeclarations["page"] = true;
-    const [w, h, t, b, l, r, g, mg, numbering, barNumbering, font, fillRatio] = this.getArgValue(args, ctx);
-    this.font = font || ctx.variables.font;
-    const [width, height, top, bottom, left, right, gap, minGap] = [w, h, t, b, l, r, g, mg].map((value) => ctx.length2px(value));
-    if (!Number.isFinite(width) || width <= 0)
-      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684 width \u5FC5\u987B\u662F\u6B63\u6709\u9650\u957F\u5EA6", sourceSpan);
-    if (!Number.isFinite(height))
-      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684 height \u5FC5\u987B\u662F\u6709\u9650\u957F\u5EA6\uFF1B\u5C0F\u4E8E\u7B49\u4E8E 0 \u8868\u793A\u4E0D\u81EA\u52A8\u5206\u9875", sourceSpan);
-    if ([top, bottom, left, right, gap, minGap].some((value) => !Number.isFinite(value) || value < 0))
-      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684\u8FB9\u8DDD\u3001gap \u548C minGap \u5FC5\u987B\u662F\u975E\u8D1F\u6709\u9650\u957F\u5EA6", sourceSpan);
-    if (left + right >= width)
-      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684\u5DE6\u53F3\u8FB9\u8DDD\u6CA1\u6709\u7559\u4E0B\u53EF\u7528\u5185\u5BB9\u5BBD\u5EA6", sourceSpan);
-    if (height > 0 && top + bottom >= height)
-      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684\u4E0A\u4E0B\u8FB9\u8DDD\u6CA1\u6709\u7559\u4E0B\u53EF\u7528\u5185\u5BB9\u9AD8\u5EA6", sourceSpan);
-    if (numbering && bottom < PAGE_NUMBER_FONT_SIZE)
+    const values = this.getArgValue(args, ctx);
+    const [w, h, top, bottom, left, right, numbering, barNumbering, font, fillRatio, justify, once] = values;
+    const [width, rawHeight, marginTop, marginBottom, marginLeft, marginRight] = [w, h, top, bottom, left, right].map((length) => ctx.length2px(length));
+    if (!Number.isFinite(rawHeight) || ![width, marginTop, marginBottom, marginLeft, marginRight].every((n) => Number.isFinite(n) && n >= 0))
+      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684\u5C3A\u5BF8\u5FC5\u987B\u6709\u9650\uFF0C\u8FB9\u8DDD\u4E0D\u80FD\u4E3A\u8D1F", sourceSpan);
+    const height = rawHeight <= 0 ? Infinity : rawHeight;
+    if (marginLeft + marginRight >= width || marginTop + marginBottom >= height)
+      throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684\u8FB9\u8DDD\u6CA1\u6709\u7559\u4E0B\u53EF\u7528\u7684\u5185\u5BB9\u533A\u57DF", sourceSpan);
+    if (numbering && marginBottom < PAGE_NUMBER_FONT_SIZE)
       throw new ErrorDiagnostic("E_INVALID_PAGE_CONFIG", "@page \u7684 bottom \u81F3\u5C11\u9700\u8981 {minBottom}px \u624D\u80FD\u653E\u4E0B\u9875\u7801", sourceSpan, { minBottom: PAGE_NUMBER_FONT_SIZE });
-    this.config = normalizePageConfig({
-      width,
-      height,
-      marginTop: top,
-      marginBottom: bottom,
-      marginLeft: left,
-      marginRight: right,
-      lineGap: gap,
-      minLineGap: minGap,
-      fillRatio
-    });
-    this.numbering = numbering;
-    this.barNumbering = barNumbering;
+    this.config = Object.freeze({ width, height, marginTop, marginBottom, marginLeft, marginRight, numbering, barNumbering, numberingFont: font || ctx.variables.font, fillRatio });
+    this.justify = justify;
+    if (!once)
+      for (const [i, { name }] of _PageNode.def.args.entries()) {
+        const argName = name?.toLowerCase();
+        if (argName && (args.has(i) || args.has(argName)))
+          ctx.setVariable(`page.${argName}`, values[i]);
+      }
   }
   loweringEnter(ctx) {
-    if (!this.config)
-      return [];
-    ctx.setPageConfig(this.config);
-    if (this.numbering) {
-      ctx.addAttachment(new PageNumberAttachment(this.sourceSpan, this.numbering, this.config.marginBottom, { ...PAGE_NUMBER_STYLE, fontFamily: this.font }));
-    }
-    if (this.barNumbering)
-      registerBarNumbering(ctx, this.barNumbering, this.font);
-    return [];
-  }
-  toString() {
-    if (!this.config)
-      return "@page()";
-    const { width, height, marginTop, marginBottom, marginLeft, marginRight, lineGap, minLineGap, fillRatio } = this.config;
-    return `@page(width=${width}px, height=${Number.isFinite(height) ? height : 0}px, top=${marginTop}px, bottom=${marginBottom}px, left=${marginLeft}px, right=${marginRight}px, gap=${lineGap}px, minGap=${minLineGap}px, numbering=${quoteSourceString(this.numbering)}, barNumbering=${quoteSourceString(this.barNumbering)}, font=${quoteSourceString(this.font)}, fillRatio=${fillRatio})`;
-  }
-};
-var PageNode = PageFunction;
-
-// node_modules/jpfun/dist/functions/pagebreak/index.js
-var PageBreakFunction = class extends ASTFunctionNode {
-  static def = {
-    name: ["pagebreak", "pb"],
-    description: "\u5F3A\u5236\u6362\u9875",
-    details: `~~~jpfun
-1 2 @br() 3 4 @pagebreak() 5 6
-~~~
-\u540C\u65F6\u6362\u884C\u5E76\u5F00\u542F\u65B0\u9875\uFF0C\u4E0D\u5360\u97F3\u4E50\u65F6\u503C\u3002\u540C\u4E00\u65F6\u523B\u7684\u5E76\u884C\u8C03\u7528\u53EA\u6362\u4E00\u6B21\u9875\uFF0C\`justify=false\` \u4F18\u5148\u3002`,
-    allowExtraArgs: false,
-    args: [{
-      name: "justify",
-      description: "\u662F\u5426\u5206\u914D\u5F53\u524D\u9875\u7684\u5269\u4F59\u7A7A\u95F4\uFF1B\u65E0\u9650\u9875\u9AD8\u65F6\u4E0D\u62C9\u4F38",
-      type: "boolean",
-      default: true
-    }]
-  };
-  justify;
-  constructor(span, args, ctx, parent = null) {
-    super(span, parent);
-    [this.justify] = this.getArgValue(args, ctx);
-  }
-  loweringEnter(ctx) {
-    ctx.deferFinalize(BrNode.loweringFinalize);
+    if (this.config.barNumbering)
+      ctx.deferFinalize(registerBarNumbers);
     const node = new TemporalNodeBase();
-    node.ast = this;
     node.mergeKey = -1;
-    node.addon = { breakBefore: 1, pageBreakBefore: this.justify };
+    node.addon = { breakBefore: this };
     return [node];
   }
   toString() {
-    return `@pagebreak(justify=${this.justify})`;
+    const c = this.config, d = DEFAULT_PAGE_CONFIG;
+    const parts = [];
+    const addPx = (name, v, def) => {
+      if (v !== def)
+        parts.push(`${name}=${formatLength({ px: v, em: 0 })}`);
+    };
+    addPx("width", c.width, d.width);
+    if (Number.isFinite(c.height))
+      parts.push(`height=${formatLength({ px: c.height, em: 0 })}`);
+    addPx("top", c.marginTop, d.marginTop);
+    addPx("bottom", c.marginBottom, d.marginBottom);
+    addPx("left", c.marginLeft, d.marginLeft);
+    addPx("right", c.marginRight, d.marginRight);
+    if (c.numbering !== d.numbering)
+      parts.push(`numbering=${quoteSourceString(c.numbering)}`);
+    if (c.barNumbering !== d.barNumbering)
+      parts.push(`barNumbering=${quoteSourceString(c.barNumbering)}`);
+    if (c.numberingFont !== DEFAULT_TEXT_FONT)
+      parts.push(`font=${quoteSourceString(c.numberingFont)}`);
+    if (c.fillRatio !== d.fillRatio)
+      parts.push(`fillRatio=${c.fillRatio}`);
+    if (!this.justify)
+      parts.push("justify=false");
+    return `@page(${parts.join(", ")})`;
   }
 };
-var PageBreakNode = PageBreakFunction;
 
 // node_modules/jpfun/dist/functions/program/index.js
-var ProgramFunction = class extends ASTFunctionNode {
+var ProgramNode = class extends ASTFunctionNode {
   static def = {
     name: ["program", "instrument"],
     description: "\u8BBE\u7F6E\u5F53\u524D\u97F3\u8F68\u7684 MIDI \u97F3\u8272",
@@ -11518,7 +11902,6 @@ var ProgramFunction = class extends ASTFunctionNode {
 @program(40) 1 2 3
 ~~~
 \u5207\u6362\u4E3A\u5C0F\u63D0\u7434\u97F3\u8272\u3002\u8BBE\u7F6E\u5C06\u4F5C\u7528\u4E8E\u5F53\u524D\u97F3\u8F68\u7684\u540E\u7EED\u97F3\u7B26\u3002`,
-    allowExtraArgs: false,
     args: [{
       name: "program",
       description: "\u4ECE 0 \u5F00\u59CB\u7F16\u53F7\u7684 MIDI \u97F3\u8272\uFF0C\u987B\u4E3A `0..127` \u7684\u6574\u6570",
@@ -11537,9 +11920,7 @@ var ProgramFunction = class extends ASTFunctionNode {
   }
   loweringEnter() {
     const node = new TemporalNodeBase();
-    node.ast = this;
-    node.playbackState = { program: this.program };
-    node.onTimeState = (state) => {
+    node.onPlaybackState = (state) => {
       state.program = this.program;
     };
     return [node];
@@ -11548,51 +11929,55 @@ var ProgramFunction = class extends ASTFunctionNode {
     return `@program(${this.program})`;
   }
 };
-var ProgramNode = ProgramFunction;
 
 // node_modules/jpfun/dist/functions/stack/index.js
-var GAP_RATIO = 0.4;
-var placeAbove = (host, group, gap) => host.top - gap * GAP_RATIO - group.bottom;
-var measureAbove = (members, gap) => {
-  const step = gap * GAP_RATIO;
-  const placements = [];
-  let cursor = 0;
-  for (const extent of members) {
-    if (!extent) {
-      placements.push(null);
-      continue;
+var STACK_LANE = "stack";
+function stackTracks(gap) {
+  const measure = Object.assign((members, host, scale = 1) => {
+    const placements = [];
+    const gap2 = measure.gap * scale;
+    let cursor = host.top;
+    for (const extent of members) {
+      if (!extent) {
+        placements.push(null);
+        continue;
+      }
+      const offset = cursor - gap2 - extent.bottom;
+      placements.push({ offset, extent });
+      cursor = offset + extent.top;
     }
-    const offset = cursor - extent.bottom;
-    placements.push({ offset, extent });
-    cursor = offset + extent.top - step;
-  }
-  return placements;
-};
-var STACK_TRACKS = {
-  laneKey: "stack",
-  measure: measureAbove,
-  place: placeAbove
-};
-var StackFunction = class _StackFunction extends ASTFunctionNode {
+    return placements;
+  }, { gap });
+  return { laneKey: STACK_LANE, samePart: true, outside: true, measure };
+}
+var StackNode = class _StackNode extends ASTFunctionNode {
   static def = {
     name: ["stack"],
     description: "\u4E34\u65F6\u591A\u58F0\u90E8",
     details: `~~~jpfun
 @stack({1 2}, {3/ 4/ 5})
 ~~~
-\u63A5\u53D7\u81F3\u5C11\u4E24\u4E2A\u5185\u5BB9\u53C2\u6570\uFF0C\u5404\u5206\u652F\u540C\u65F6\u5F00\u59CB\u3001\u4FDD\u7559\u5404\u81EA\u65F6\u503C\uFF0C\u6574\u4F53\u65F6\u957F\u53D6\u6700\u957F\u5206\u652F\u3002\u9002\u5408\u8282\u594F\u4E0D\u540C\u7684\u4E34\u65F6\u591A\u58F0\u90E8\u3002
+\u63A5\u53D7\u4EFB\u610F\u4E2A\u5185\u5BB9\u53C2\u6570\uFF0C\u5404\u5206\u652F\u540C\u65F6\u5F00\u59CB\u3001\u4FDD\u7559\u5404\u81EA\u65F6\u503C\uFF0C\u6574\u4F53\u65F6\u957F\u53D6\u6700\u957F\u5206\u652F\u3002\u9002\u5408\u8282\u594F\u4E0D\u540C\u7684\u4E34\u65F6\u591A\u58F0\u90E8\u3002\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u76F8\u90BB\u5206\u652F\u4E4B\u95F4\u7684\u95F4\u9699\u3002
 
 **\u7B80\u5199**\uFF1A\`{1 2} & {3/ 4/ 5}\`\u3002\u53EF\u7EE7\u7EED\u7528 \`&\` \u8FDE\u63A5\u66F4\u591A\u5206\u652F\uFF1B\u82E5\u8981\u5199\u548C\u5F26\uFF0C\u8BF7\u4F7F\u7528 \`up\` / \`down\`\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "content",
-    args: []
+    extraArgs: "content",
+    args: [
+      {
+        name: "gap",
+        namedOnly: true,
+        type: "length",
+        // 临时伴奏紧贴主旋律，比声部间距小；间隙作用在盒边界之间，即使很小也不会互相穿模
+        default: { px: 0, em: 0.3 },
+        description: "\u76F8\u90BB\u5206\u652F\u4E4B\u95F4\u7684\u95F4\u9699\uFF1B\u540C\u4E00\u5BBF\u4E3B\u4E0A\u7684 stack \u5171\u7528\u97F3\u8F68\uFF0C\u53D6\u5176\u4E2D\u7684\u6700\u5927\u503C"
+      }
+    ]
   };
   static deSugarAtom(source, start, _end) {
     if (source[start] === "&") {
       const node = {
         kind: "sugar",
-        data: _StackFunction,
-        span: { start, end: start + 1 }
+        span: { start, end: start + 1 },
+        relation: _StackNode.deSugarRelation
       };
       return { next: start + 1, node };
     }
@@ -11600,19 +11985,21 @@ var StackFunction = class _StackFunction extends ASTFunctionNode {
   }
   static deSugarRelation(ctx, nodes, at) {
     const n = nodes[at++];
-    if (!(n.kind === "sugar" && n.data === _StackFunction))
-      return null;
     const leftNode = ctx.takeLeftOperand();
     if (!leftNode) {
-      throw new ErrorDiagnostic("E_STACK_NO_TARGET", "@stack\u8BED\u6CD5\u7CD6\u9519\u8BEF: \u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span);
+      throw new ErrorDiagnostic("E_STACK_NO_TARGET", "@stack \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span);
     }
-    const host = leftNode instanceof _StackFunction ? leftNode : new _StackFunction(n.span, /* @__PURE__ */ new Map(), ctx).addContent(leftNode);
-    const next = ctx.consumeRightOperand(nodes, at, (right) => host.addContent(right));
-    if (next !== null)
-      return next;
-    throw new ErrorDiagnostic("E_STACK_NO_TARGET", "@stack\u8BED\u6CD5\u7CD6\u9519\u8BEF: \u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span);
+    const host = leftNode instanceof _StackNode ? leftNode : new _StackNode(n.span, /* @__PURE__ */ new Map(), ctx).addContent(leftNode);
+    ctx.deferRightOperand((right) => {
+      if (!right)
+        throw new ErrorDiagnostic("E_STACK_NO_TARGET", "@stack \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span);
+      return host.addContent(right);
+    });
+    return at;
   }
   contents = [];
+  gap;
+  // 相邻分支之间的间隙，px
   get children() {
     return this.contents;
   }
@@ -11620,37 +12007,49 @@ var StackFunction = class _StackFunction extends ASTFunctionNode {
     return {
       children: this.contents,
       mode: "parallel",
-      tracks: STACK_TRACKS
+      tracks: stackTracks(this.gap)
     };
+  }
+  loweringExit(_ctx, track) {
+    const measure = track.groups.find((group) => group.laneKey === STACK_LANE)?.measure;
+    if (measure)
+      measure.gap = Math.max(measure.gap, this.gap);
+    return [];
   }
   constructor(span, args, ctx, parent = null) {
     super(span, parent);
+    const [gap] = this.getArgValue(args, ctx);
+    this.gap = ctx.length2px(gap);
+    if (!Number.isFinite(this.gap) || this.gap < 0) {
+      throw new ErrorDiagnostic("E_INVALID_STACK_GAP", "@stack \u7684 gap \u5FC5\u987B\u662F\u975E\u8D1F\u6709\u9650\u957F\u5EA6", span);
+    }
     for (const [key, value] of args) {
       if (typeof key === "number")
         this.addContent(value);
     }
   }
-  /** 遇到另一个 stack 就展平；接收者存活，被吞并的成员列表最后清空 */
+  /** 遇到另一个 stack 就展平，间隙取两者较大值；接收者存活，被吞并的成员列表最后清空 */
   addContent(node) {
-    const contents = node instanceof _StackFunction ? node.contents : [node];
+    const contents = node instanceof _StackNode ? node.contents : [node];
     const s = node.sourceSpan;
     this.sourceSpan.start = Math.min(this.sourceSpan.start, s.start);
     this.sourceSpan.end = Math.max(this.sourceSpan.end, s.end);
     for (const c of contents)
       c.parent = this;
     this.contents.push(...contents);
-    if (node instanceof _StackFunction)
+    if (node instanceof _StackNode) {
+      this.gap = Math.max(this.gap, node.gap);
       node.contents.length = 0;
+    }
     return this;
   }
   toString(source) {
-    const contentStrs = this.contents.map((c) => c.toString(source)).join(",\n");
+    const contentStrs = [...this.contents.map((c) => c.toString(source)), `gap=${this.gap}px`].join(",\n");
     return `@stack(
   ${contentStrs.split("\n").join("\n  ")}
 )`;
   }
 };
-var StackNode = StackFunction;
 
 // node_modules/jpfun/dist/functions/symbol/ornament.js
 var NOMINAL_RATE = 8;
@@ -12026,182 +12425,8 @@ var dsSymbol = {
   onVisit: (cursor, at) => cursor.visits(at) > 1 ? void 0 : { kind: "jump", column: cursor.seek(SEGNO_MARK, at, -1) ?? 0 }
 };
 
-// node_modules/jpfun/dist/functions/symbol/symbols/dynamics.js
-var GLYPHS = {
-  m: [
-    { op: "M", x: 1.13, y: 10.3672 },
-    { op: "L", x: 2.9911, y: 5.3125 },
-    { op: "C", cx1: 3.0585, cy1: 5.0607, cx2: 3.0955, cy2: 4.8889, x: 3.0955, y: 4.8089 },
-    { op: "C", cx1: 3.0955, cy1: 4.6248, cx2: 2.9972, cy2: 4.5327, x: 2.7944, y: 4.5327 },
-    { op: "C", cx1: 2.5489, cy1: 4.5327, cx2: 2.217, cy2: 4.7782, x: 1.7994, y: 5.2758 },
-    { op: "C", cx1: 1.3881, cy1: 5.7671, cx2: 0.9766, cy2: 6.4856, x: 0.5774, y: 7.4254 },
-    { op: "L", x: 0, y: 7.4254 },
-    { op: "C", cx1: 0.4976, cy1: 6.3628, cx2: 1.0133, cy2: 5.4783, x: 1.5476, y: 4.7782 },
-    { op: "C", cx1: 2.0882, cy1: 4.0781, cx2: 2.7576, cy2: 3.7279, x: 3.5498, y: 3.7279 },
-    { op: "C", cx1: 4.1518, cy1: 3.7279, cx2: 4.4773, cy2: 4.0534, x: 4.5264, y: 4.7045 },
-    { op: "C", cx1: 5.2818, cy1: 4.0167, cx2: 5.9512, cy2: 3.6728, x: 6.5409, y: 3.6728 },
-    { op: "C", cx1: 7.1796, cy1: 3.6728, cx2: 7.5235, cy2: 4.0167, x: 7.5728, y: 4.7045 },
-    { op: "C", cx1: 7.8797, cy1: 4.3976, cx2: 8.2483, cy2: 4.1518, x: 8.6843, y: 3.9614 },
-    { op: "C", cx1: 9.1205, cy1: 3.7709, cx2: 9.5197, cy2: 3.6728, x: 9.8882, y: 3.6728 },
-    { op: "C", cx1: 10.5393, cy1: 3.6728, cx2: 10.8645, cy2: 3.943, x: 10.8645, y: 4.4834 },
-    { op: "C", cx1: 10.8645, cy1: 4.6001, cx2: 10.8339, cy2: 4.7905, x: 10.7664, y: 5.0607 },
-    { op: "L", x: 9.3846, y: 9.0345 },
-    { op: "C", cx1: 9.3109, cy1: 9.3353, cx2: 9.2616, cy2: 9.4951, x: 9.2309, y: 9.6364 },
-    { op: "C", cx1: 9.2309, cy1: 9.7959, cx2: 9.3169, cy2: 9.9066, x: 9.4827, y: 9.9619 },
-    { op: "C", cx1: 10.011, cy1: 9.8943, cx2: 10.6988, cy2: 9.1512, x: 11.5463, y: 7.7263 },
-    { op: "L", x: 12.0499, y: 7.7263 },
-    { op: "C", cx1: 11.7981, cy1: 8.1502, cx2: 11.5279, cy2: 8.6045, x: 11.227, y: 9.0958 },
-    { op: "C", cx1: 10.9322, cy1: 9.5811, cx2: 10.6006, cy2: 9.9864, x: 10.2381, y: 10.2996 },
-    { op: "C", cx1: 9.8759, cy1: 10.613, cx2: 9.4583, cy2: 10.7725, x: 8.9791, y: 10.7725 },
-    { op: "C", cx1: 8.1499, cy1: 10.7725, cx2: 7.6279, cy2: 10.3919, x: 7.4191, y: 9.6365 },
-    { op: "C", cx1: 7.4437, cy1: 9.397, cx2: 7.5235, cy2: 9.0775, x: 7.6649, y: 8.6783 },
-    { op: "C", cx1: 7.806, cy1: 8.279, cx2: 7.8797, cy2: 8.0395, x: 7.8981, y: 7.9535 },
-    { op: "L", x: 8.9054, y: 5.3619 },
-    { op: "C", cx1: 8.924, cy1: 5.2572, cx2: 8.9791, cy2: 5.0117, x: 8.9791, y: 4.9073 },
-    { op: "C", cx1: 8.9791, cy1: 4.6922, cx2: 8.887, cy2: 4.5818, x: 8.7028, y: 4.5818 },
-    { op: "C", cx1: 8.1992, cy1: 4.5818, cx2: 7.8246, cy2: 4.9257, x: 7.5728, y: 5.6137 },
-    { op: "L", x: 5.8838, y: 10.3673 },
-    { op: "L", x: 4.0781, y: 10.3673 },
-    { op: "L", x: 5.9389, y: 5.2635 },
-    { op: "C", cx1: 5.9696, cy1: 5.1591, cx2: 5.9882, cy2: 5.0424, x: 5.9882, y: 4.9073 },
-    { op: "C", cx1: 5.9882, cy1: 4.6922, cx2: 5.8592, cy2: 4.5818, x: 5.6073, y: 4.5818 },
-    { op: "C", cx1: 5.159, cy1: 4.6002, cx2: 4.8335, cy2: 4.944, x: 4.6308, y: 5.6137 },
-    { op: "L", x: 2.8927, y: 10.3673 },
-    { op: "L", x: 1.13, y: 10.3673 },
-    { op: "L", x: 1.13, y: 10.3672 },
-    { op: "Z" }
-  ],
-  f: [
-    { op: "M", x: 6.1601, y: 4.0781 },
-    { op: "C", cx1: 6.4302, cy1: 3.3717, cx2: 6.8234, cy2: 2.7086, x: 7.3391, y: 2.0882 },
-    { op: "C", cx1: 7.8551, cy1: 1.4679, cx2: 8.4754, cy2: 0.9642, x: 9.2062, y: 0.5773 },
-    { op: "C", cx1: 9.937, cy1: 0.1904, cx2: 10.7355, cy2: 0, x: 11.5953, y: 0 },
-    { op: "C", cx1: 12.0559, cy1: 0.043, cx2: 12.4061, cy2: 0.2088, x: 12.6333, y: 0.4913 },
-    { op: "C", cx1: 12.8607, cy1: 0.7678, cx2: 12.9772, cy2: 1.1117, x: 12.9772, y: 1.5109 },
-    { op: "C", cx1: 12.9772, cy1: 1.9345, cx2: 12.8421, cy2: 2.3154, x: 12.5659, y: 2.6472 },
-    { op: "C", cx1: 12.2954, cy1: 2.9788, cx2: 11.9578, cy2: 3.1446, x: 11.5463, y: 3.1446 },
-    { op: "C", cx1: 11.0487, cy1: 3.1446, cx2: 10.7662, cy2: 2.9174, x: 10.7111, y: 2.4691 },
-    { op: "C", cx1: 10.7418, cy1: 2.1743, cx2: 10.8522, cy2: 1.8918, x: 11.0427, y: 1.6276 },
-    { op: "C", cx1: 11.2331, cy1: 1.3635, cx2: 11.4666, cy2: 1.1793, x: 11.7428, y: 1.087 },
-    { op: "C", cx1: 11.8472, cy1: 1.087, cx2: 11.8965, cy2: 1.0379, x: 11.8965, y: 0.9335 },
-    { op: "C", cx1: 11.8965, cy1: 0.8108, cx2: 11.614, cy2: 0.6327, x: 11.2147, y: 0.6327 },
-    { op: "C", cx1: 10.0908, cy1: 0.6327, cx2: 9.237, cy2: 1.7811, x: 8.6535, y: 4.0781 },
-    { op: "L", x: 10.8646, y: 4.0781 },
-    { op: "L", x: 10.8646, y: 4.9073 },
-    { op: "L", x: 8.4508, y: 4.9073 },
-    { op: "C", cx1: 8.2483, cy1: 5.7918, cx2: 7.9902, cy2: 6.6944, x: 7.671, y: 7.6156 },
-    { op: "C", cx1: 7.3577, cy1: 8.5308, cx2: 7.026, cy2: 9.3723, x: 6.676, y: 10.1401 },
-    { op: "C", cx1: 6.3319, cy1: 10.9076, cx2: 6.0064, cy2: 11.5156, x: 5.7055, y: 11.9762 },
-    { op: "C", cx1: 5.2632, cy1: 12.658, cx2: 4.7966, cy2: 13.2353, x: 4.299, y: 13.7145 },
-    { op: "C", cx1: 3.8016, cy1: 14.1995, cx2: 3.206, cy2: 14.5067, x: 2.5119, y: 14.6418 },
-    { op: "C", cx1: 2.211, cy1: 14.6788, cx2: 2.0266, cy2: 14.6972, x: 1.9592, y: 14.6972 },
-    { op: "C", cx1: 1.3632, cy1: 14.6972, cx2: 0.8905, cy2: 14.5128, x: 0.5527, y: 14.1382 },
-    { op: "C", cx1: 0.2149, cy1: 13.7636, cx2: 0.0307, cy2: 13.3276, x: 0, y: 12.83 },
-    { op: "C", cx1: 0.0428, cy1: 12.3941, cx2: 0.1718, cy2: 12.0623, x: 0.3869, y: 11.8351 },
-    { op: "C", cx1: 0.6017, cy1: 11.6079, cx2: 0.9149, cy2: 11.4298, x: 1.3326, y: 11.3008 },
-    { op: "C", cx1: 1.6458, cy1: 11.3254, cx2: 1.9039, cy2: 11.4359, x: 2.1066, y: 11.6324 },
-    { op: "C", cx1: 2.3091, cy1: 11.8352, cx2: 2.4135, cy2: 12.0809, x: 2.4135, y: 12.3818 },
-    { op: "C", cx1: 2.4135, cy1: 12.9405, cx2: 1.8548, cy2: 13.4134, x: 1.4309, y: 13.8127 },
-    { op: "C", cx1: 1.4309, cy1: 13.9171, cx2: 1.5476, cy2: 13.9664, x: 1.7811, y: 13.9664 },
-    { op: "C", cx1: 2.7453, cy1: 13.9664, cx2: 3.5129, cy2: 12.9405, x: 4.0718, y: 10.8955 },
-    { op: "C", cx1: 4.2683, cy1: 10.3426, cx2: 4.4404, cy2: 9.8083, x: 4.5938, y: 9.2926 },
-    { op: "C", cx1: 4.7475, cy1: 8.7703, cx2: 4.9624, cy2: 8.0028, x: 5.2449, y: 6.9832 },
-    { op: "C", cx1: 5.5337, cy1: 5.9575, cx2: 5.7362, cy2: 5.2695, x: 5.8592, y: 4.9073 },
-    { op: "L", x: 4.1702, y: 4.9073 },
-    { op: "L", x: 4.1702, y: 4.0781 },
-    { op: "L", x: 6.1601, y: 4.0781 },
-    { op: "Z" }
-  ],
-  p: [
-    { op: "M", x: 3.767, y: 8.5573 },
-    { op: "L", x: 5.0097, y: 5.0738 },
-    { op: "C", cx1: 5.0804, cy1: 4.7969, cx2: 5.1126, cy2: 4.5909, x: 5.1126, y: 4.443 },
-    { op: "C", cx1: 5.1126, cy1: 4.2497, cx2: 5.0224, cy2: 4.1531, x: 4.8486, y: 4.1531 },
-    { op: "C", cx1: 4.7262, cy1: 4.1531, cx2: 4.5653, cy2: 4.2497, x: 4.3786, y: 4.443 },
-    { op: "C", cx1: 3.9471, cy1: 4.9001, cx2: 3.6059, cy2: 5.383, x: 3.3484, y: 5.8917 },
-    { op: "L", x: 2.6851, y: 5.8917 },
-    { op: "C", cx1: 2.8138, cy1: 5.5117, cx2: 3.0264, cy2: 5.1126, x: 3.3163, y: 4.7004 },
-    { op: "C", cx1: 3.6059, cy1: 4.2818, cx2: 3.9471, cy2: 3.9406, x: 4.3335, y: 3.6702 },
-    { op: "C", cx1: 4.7262, cy1: 3.3933, cx2: 5.1192, cy2: 3.258, x: 5.5119, y: 3.258 },
-    { op: "C", cx1: 6.1623, cy1: 3.258, cx2: 6.613, cy2: 3.5671, x: 6.8575, y: 4.179 },
-    { op: "C", cx1: 7.1987, cy1: 3.8891, cx2: 7.6044, cy2: 3.6444, x: 8.0617, y: 3.4447 },
-    { op: "C", cx1: 8.5188, cy1: 3.2454, cx2: 8.9632, cy2: 3.1486, x: 9.388, y: 3.1486 },
-    { op: "C", cx1: 10.1286, cy1: 3.1486, cx2: 10.7017, cy2: 3.4447, x: 11.1008, y: 4.0437 },
-    { op: "C", cx1: 11.5064, cy1: 4.636, cx2: 11.706, cy2: 5.3249, x: 11.706, y: 6.104 },
-    { op: "C", cx1: 11.706, cy1: 6.8187, cx2: 11.5322, cy2: 7.5464, x: 11.178, y: 8.274 },
-    { op: "C", cx1: 10.8304, cy1: 9.0017, cx2: 10.3538, cy2: 9.6004, x: 9.7422, y: 10.0704 },
-    { op: "C", cx1: 9.1306, cy1: 10.5406, cx2: 8.4607, cy2: 10.7724, x: 7.7267, y: 10.7724 },
-    { op: "C", cx1: 7.0442, cy1: 10.7724, cx2: 6.4133, cy2: 10.5148, x: 5.8273, y: 10.006 },
-    { op: "L", x: 4.7972, y: 12.9614 },
-    { op: "C", cx1: 4.765, cy1: 13.0453, cx2: 4.7133, cy2: 13.1998, x: 4.6426, y: 13.4122 },
-    { op: "C", cx1: 4.6684, cy1: 13.6377, cx2: 4.7842, cy2: 13.7922, x: 4.9902, y: 13.8695 },
-    { op: "C", cx1: 5.2028, cy1: 13.9531, cx2: 5.5504, cy2: 13.9919, x: 6.0399, y: 13.9919 },
-    { op: "L", x: 6.0399, y: 14.8095 },
-    { op: "L", x: 0, y: 14.8095 },
-    { op: "L", x: 0, y: 13.9919 },
-    { op: "C", cx1: 0.7469, cy1: 13.9919, cx2: 1.2815, cy2: 13.8759, x: 1.5969, y: 13.6506 },
-    { op: "C", cx1: 1.9124, cy1: 13.4251, cx2: 2.1379, cy2: 13.1289, x: 2.2666, y: 12.7491 },
-    { op: "L", x: 3.767, y: 8.5573 },
-    { op: "Z" },
-    { op: "M", x: 7.0637, y: 6.3166 },
-    { op: "C", cx1: 6.7802, cy1: 6.9604, cx2: 6.6064, cy2: 7.8104, x: 6.5357, y: 8.8727 },
-    { op: "C", cx1: 6.6064, cy1: 9.5619, cx2: 6.7609, cy2: 9.9031, x: 7.012, y: 9.9031 },
-    { op: "C", cx1: 7.8879, cy1: 9.7356, cx2: 8.609, cy2: 8.7248, x: 9.1755, y: 6.8704 },
-    { op: "C", cx1: 9.3495, cy1: 6.2071, cx2: 9.4395, cy2: 5.6084, x: 9.4395, y: 5.0738 },
-    { op: "C", cx1: 9.4395, cy1: 4.4108, cx2: 9.2657, cy2: 4.05, x: 8.9115, y: 3.9923 },
-    { op: "C", cx1: 8.332, cy1: 3.9923, cx2: 7.7139, cy2: 4.7647, x: 7.0637, y: 6.3166 },
-    { op: "Z" }
-  ]
-};
-var ADVANCE = {
-  mf: 8.0028,
-  mp: 9.523,
-  ff: 6.67866,
-  pp: 8.8083
-  // 没有 pp 连字可量，沿用 m 与 p 的墨迹重叠量
-};
-var INK = { fill: "#000" };
-var P_WEIGHT = 0.79341;
-var P_VELOCITIES = [49, 33, 16, 10, 5, 1];
-var F_VELOCITIES = [96, 112, 126, 127];
-function dynamic(name, velocity, description) {
-  let dx = 0;
-  const shapes = Array.from(name, (letter, index) => {
-    const shape = { path: GLYPHS[letter], style: INK, dx };
-    dx += ADVANCE[letter + name[index + 1]] ?? 0;
-    return shape;
-  });
-  return {
-    name,
-    description,
-    shapes,
-    weight: name.includes("f") ? 1 : P_WEIGHT,
-    onTimeState: (state) => {
-      state.velocity = velocity;
-    }
-  };
-}
-var dynamicSymbols = [
-  {
-    ...dynamic("p", P_VELOCITIES[0], "\u5F31\uFF1B\u652F\u6301 `$p`\u3001`$pp`\u3001`$ppp` \u7B49\u8FDE\u7EED p\uFF0C\u6574\u4F53\u5C45\u4E2D"),
-    pattern: {
-      regex: /^p+$/,
-      resolve: ([name]) => dynamic(name, P_VELOCITIES[Math.min(name.length, P_VELOCITIES.length) - 1], "\u5F31\u529B\u5EA6\u8BB0\u53F7")
-    }
-  },
-  dynamic("mp", 64, "\u4E2D\u5F31"),
-  dynamic("mf", 80, "\u4E2D\u5F3A"),
-  {
-    ...dynamic("f", F_VELOCITIES[0], "\u5F3A\uFF1B\u652F\u6301 `$f`\u3001`$ff`\u3001`$fff` \u7B49\u8FDE\u7EED f\uFF0C\u6574\u4F53\u5C45\u4E2D"),
-    pattern: {
-      regex: /^f+$/,
-      resolve: ([name]) => dynamic(name, F_VELOCITIES[Math.min(name.length, F_VELOCITIES.length) - 1], "\u5F3A\u529B\u5EA6\u8BB0\u53F7")
-    }
-  }
-];
-
 // node_modules/jpfun/dist/functions/symbol/symbols/fermata.js
-var FERMATA_BPM_SCALE = {};
+var FERMATA_BPM_SCALE = Object.freeze({});
 var fermataSymbol = {
   name: "fermata",
   description: "\u5EF6\u957F\u8BB0\u53F7\uFF1A\u8986\u76D6\u533A\u95F4\u901F\u5EA6\u51CF\u534A\uFF0C\u76EE\u6807\u97F3\u5B9E\u9645\u65F6\u957F\u7FFB\u500D",
@@ -12627,11 +12852,9 @@ var wheelSymbol = {
 };
 
 // node_modules/jpfun/dist/functions/symbol/index.js
-var symbolTable = /* @__PURE__ */ new Map();
-var symbolPatterns = /* @__PURE__ */ new Map();
 var symbols = Object.freeze({
-  /** 内置符号的只读备份列表 */
-  core: Object.freeze([
+  /** 内置符号的只读列表，SymbolNode 的符号表由它建成 */
+  core: deepFreeze([
     trSymbol,
     fermataSymbol,
     prallSymbol,
@@ -12652,65 +12875,47 @@ var symbols = Object.freeze({
     codaSymbol,
     tocodaSymbol
   ]),
-  /** 当前注册表的只读视图 */
-  table: symbolTable,
-  /** 注册或同名覆盖一个或多个符号定义 */
-  register: (...definitions) => {
-    const entries = definitions.map((definition) => {
-      const name = definition.name.toLowerCase();
-      let pattern = definition.pattern;
-      if (pattern) {
-        const { regex } = pattern;
-        if (regex.global || regex.sticky) {
-          throw new Error(`Symbol pattern must not use g or y flags: ${name}`);
-        }
-        if (!regex.ignoreCase)
-          pattern = { ...pattern, regex: new RegExp(regex.source, `${regex.flags}i`) };
-      }
-      return { name, definition, pattern };
-    });
-    for (const { name, definition, pattern } of entries) {
-      symbolTable.set(name, definition);
-      if (pattern)
-        symbolPatterns.set(name, pattern);
-      else
-        symbolPatterns.delete(name);
-    }
-  },
-  /** 清空所有已注册符号（含内置符号） */
-  clear: () => {
-    symbolTable.clear();
-    symbolPatterns.clear();
-  },
-  /** 清空并恢复到最初的 symbols.core 状态 */
-  reset: () => {
-    symbols.clear();
-    symbols.register(...symbols.core);
-  },
   /** 装饰音播放展开工具 */
   ornament,
   /** 计算符号图元在自身坐标系中的固有包围盒 */
   bounds: symbolBounds
 });
-symbols.reset();
-var SymbolFunction = class extends ASTFunctionNode {
-  static def = {
+function tableOf(definitions) {
+  const table = /* @__PURE__ */ Object.create(null);
+  for (const definition of definitions) {
+    const { name, pattern } = definition;
+    if (pattern && (pattern.regex.global || pattern.regex.sticky)) {
+      throw new Error(`Symbol pattern must not use g or y flags: ${name.toLowerCase()}`);
+    }
+    table[name.toLowerCase()] = definition;
+  }
+  return Object.freeze(table);
+}
+function patternsOf(table) {
+  const patterns = [];
+  for (const { pattern } of Object.values(table)) {
+    if (!pattern)
+      continue;
+    const { regex } = pattern;
+    patterns.push(regex.ignoreCase ? pattern : Object.freeze({ ...pattern, regex: Object.freeze(new RegExp(regex.source, `${regex.flags}i`)) }));
+  }
+  return Object.freeze(patterns);
+}
+function symbolDef(table) {
+  return {
     name: ["symbol", "$"],
     description: "\u521B\u5EFA\u4E00\u4E2A\u4E50\u8C31\u7B26\u53F7",
-    get details() {
-      return `~~~jpfun
+    details: `~~~jpfun
 1 ^ @symbol(p, size=0.5em)
 ~~~
 **\u7B80\u5199**\uFF1A\`$name\`\uFF0C\u5982 \`1 ^ $p\`\u3002\u540D\u79F0\u8BFB\u53D6\u5230\u4E0B\u4E00\u4E2A\u7A7A\u767D\u6216\u5F53\u524D\u5185\u5BB9\u533A\u95F4\u672B\u5C3E\uFF0C\u8FDE\u7EED\u7684\u6807\u70B9\u4E5F\u5C5E\u4E8E\u540D\u79F0\u3002
 
-**\u5DF2\u6CE8\u518C\u8BB0\u53F7**
-${[...symbolTable.values()].map((item) => `- \`$${item.name}\`\uFF1A${item.description}`).join("\n")}`;
-    },
-    allowExtraArgs: false,
+**\u53EF\u7528\u8BB0\u53F7**
+${Object.values(table).map((item) => `- \`$${item.name}\`\uFF1A${item.description}`).join("\n")}`,
     args: [
       {
         name: "name",
-        description: "\u5DF2\u6CE8\u518C\u8BB0\u53F7\u540D\u79F0\uFF0C\u89C1\u51FD\u6570\u8BF4\u660E\u4E2D\u7684\u8BB0\u53F7\u5217\u8868",
+        description: "\u8BB0\u53F7\u540D\u79F0\uFF0C\u89C1\u51FD\u6570\u8BF4\u660E\u4E2D\u7684\u8BB0\u53F7\u5217\u8868",
         type: "string",
         default: null
       },
@@ -12718,10 +12923,25 @@ ${[...symbolTable.values()].map((item) => `- \`$${item.name}\`\uFF1A${item.descr
         name: "size",
         description: "\u8BB0\u53F7\u5C3A\u5BF8",
         type: "length",
-        default: { value: 0.5, unit: "em" }
+        default: { px: 0, em: 0.5 }
       }
     ]
   };
+}
+var SymbolNode = class _SymbolNode extends ASTFunctionNode {
+  /** 本函数类可用的符号，键为小写名称，建好后不再改变 */
+  static table = tableOf(symbols.core);
+  /** 查表未命中时尝试的正则 */
+  static patterns = patternsOf(this.table);
+  static def = symbolDef(this.table);
+  /** 以 definitions 为完整符号表派生 `@symbol` 函数类，用来替换函数列表里的 SymbolNode */
+  static with(definitions) {
+    return class extends _SymbolNode {
+      static table = tableOf(definitions);
+      static patterns = patternsOf(this.table);
+      static def = symbolDef(this.table);
+    };
+  }
   static deSugarAtom(source, start, end) {
     if (source[start] !== "$")
       return null;
@@ -12744,12 +12964,13 @@ ${[...symbolTable.values()].map((item) => `- \`$${item.name}\`\uFF1A${item.descr
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
     const [name, size] = this.getArgValue(args, ctx);
-    this.size = ctx.length2px(size);
+    this.size = this.positiveLength(ctx, size);
     const normalized = name.toLowerCase();
-    let definition = symbolTable.get(normalized);
+    const { table, patterns } = this.constructor;
+    let definition = table[normalized];
     if (!definition) {
       let matched;
-      for (const pattern of symbolPatterns.values()) {
+      for (const pattern of patterns) {
         const match = pattern.regex.exec(normalized);
         if (!match || match.index !== 0 || match[0] !== normalized)
           continue;
@@ -12760,7 +12981,7 @@ ${[...symbolTable.values()].map((item) => `- \`$${item.name}\`\uFF1A${item.descr
       definition = matched?.pattern.resolve(matched.match);
     }
     if (!definition) {
-      const message = "@symbol: \u672A\u77E5\u7B26\u53F7: ${name}";
+      const message = "@symbol \u672A\u77E5\u7B26\u53F7\uFF1A${name}";
       const params = { name };
       if (ctx.variables.strict)
         throw new ErrorDiagnostic("E_UNKNOWN_SYMBOL", message, sourceSpan, params);
@@ -12776,50 +12997,43 @@ ${[...symbolTable.values()].map((item) => `- \`$${item.name}\`\uFF1A${item.descr
     return this.definition ? `@symbol(${this.definition.name})` : super.toString(source);
   }
 };
-var SymbolNode = SymbolFunction;
 var SymbolTemporal = class extends TemporalNodeBase {
-  /** 符号自身坐标系里的固有包围盒，与布局轮次无关 */
-  bounds;
-  height;
-  /** 文字记号的内容与字号，图形记号为空 */
-  label;
-  scale = 1;
-  baseline = 0;
+  ast;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.mergeKey = DEFAULT_KEY;
-    this.onTimeState = ast.definition.onTimeState;
+    this.mergeKey = MERGE_KEY_DEFAULT;
+    this.onPlaybackState = ast.definition.onPlaybackState;
     this.emitPlayback = ast.definition.emitPlayback;
     this.playbackMarks = ast.definition.playbackMarks;
-    this.bounds = symbolBounds(ast.definition.shapes ?? []);
-    this.height = ast.size * (ast.definition.weight ?? 1);
-    const text = ast.definition.text;
-    this.label = text && {
-      content: text.content,
-      style: { fontSize: this.height, fontFamily: text.fontFamily, fontStyle: text.fontStyle }
-    };
-    this.initLayoutBox();
   }
-  prepareLayout(context) {
-    if (this.label) {
-      const metrics = context.textMeasurer.measureText(this.label.content, this.label.style);
-      this.box.w = metrics.w;
-      this.box.h = metrics.h;
-      this.baseline = metrics.baseline;
+  prepareLayout(host, context) {
+    const { box } = host;
+    const { text, weight, shapes, anchor, paddingBottom } = this.ast.definition;
+    const height = sizeOf(this) * (weight ?? 1);
+    if (text) {
+      const style = Object.freeze({ fontSize: height, fontFamily: text.fontFamily, fontStyle: text.fontStyle });
+      const metrics = context.textMeasurer.measureText(text.content, style);
+      box.w = metrics.w;
+      box.h = metrics.h;
+      box.anchor = box.w / 2;
+      host.data = { text: text.content, style, baseline: metrics.baseline };
     } else {
-      this.scale = this.height / this.bounds.h;
-      this.box.w = this.bounds.w * this.scale;
-      this.box.h = this.height + (this.ast.definition.paddingBottom ?? 0) * this.scale;
+      const boundsOf = context.scratch(symbolBounds, createScratch);
+      const bounds = boundsOf(this.ast.definition, () => symbolBounds(shapes ?? []));
+      const scale = height / bounds.h;
+      box.w = bounds.w * scale;
+      box.h = height + (paddingBottom ?? 0) * scale;
+      box.anchor = anchor === void 0 ? box.w / 2 : (anchor - bounds.x) * scale;
+      host.data = { bounds, scale };
     }
-    this.box.anchor = !this.label && this.ast.definition.anchor !== void 0 ? (this.ast.definition.anchor - this.bounds.x) * this.scale : this.box.w / 2;
-    this.box.visualAxis = this.box.h / 2;
+    box.visualAxis = box.h / 2;
   }
-  paint(painter) {
-    if (this.label)
-      painter.drawText(this.label.content, this.box.x, this.box.y + this.baseline, this.label.style);
+  paint({ box, data }, painter) {
+    if ("text" in data)
+      painter.drawText(data.text, box.x, box.y + data.baseline, data.style);
     else
-      paintSymbol(painter, this.ast.definition.shapes ?? [], this.bounds, this.box, this.scale);
+      paintSymbol(painter, this.ast.definition.shapes ?? [], data.bounds, box, data.scale);
   }
   /** 控制流在生成事件之前展开，emitPlayback 够不到，所以单独接一次 */
   playbackFlow(columnOf2) {
@@ -12832,7 +13046,7 @@ var SymbolTemporal = class extends TemporalNodeBase {
 };
 
 // node_modules/jpfun/dist/functions/set/index.js
-var SetFunction = class _SetFunction extends ASTFunctionNode {
+var SetNode = class _SetNode extends ASTFunctionNode {
   static def = {
     name: ["set"],
     description: "\u8BBE\u7F6E\u5C40\u90E8\u9ED8\u8BA4\u503C",
@@ -12841,61 +13055,356 @@ var SetFunction = class _SetFunction extends ASTFunctionNode {
 { @set(note.octave=5, note.color=#f00) C D E }
 ~~~
 \u63A5\u53D7\u547D\u540D\u53C2\u6570\uFF0C\u53EF\u4E00\u6B21\u8BBE\u7F6E\u591A\u9879\uFF1A
-- **\u7CFB\u7EDF\u9009\u9879**\uFF1A\u5982 \`fontsize=20\` \u5C06\u5B57\u53F7\u8BBE\u4E3A 20px\uFF0C\`strict=true\` \u5F00\u542F\u4E25\u683C\u6A21\u5F0F
-- **\u51FD\u6570\u9ED8\u8BA4\u53C2\u6570**\uFF1A\u6309 \`\u51FD\u6570\u4E3B\u540D.\u53C2\u6570\u540D=\u503C\` \u4E66\u5199\uFF0C\u4F8B\u5982 \`note.octave=5\`\u3001\`note.color=#f00\`\uFF1B\u663E\u5F0F\u4F20\u53C2\u4F18\u5148
+- **\u7CFB\u7EDF\u9009\u9879**\uFF1A\u5982 \`fontsize=20\` \u5C06\u5B57\u53F7\u8BBE\u4E3A 20px\uFF0C\`strict=true\` \u5F00\u542F\u4E25\u683C\u6A21\u5F0F\uFF1B\u53F3\u503C\u7559\u7A7A\uFF08\u5982 \`fontsize=\`\uFF09\u6062\u590D\u5185\u7F6E\u9ED8\u8BA4\u503C
+- **\u51FD\u6570\u9ED8\u8BA4\u53C2\u6570**\uFF1A\u6309 \`\u51FD\u6570\u4E3B\u540D.\u53C2\u6570\u540D=\u503C\` \u4E66\u5199\uFF0C\u4F8B\u5982 \`note.octave=5\`\u3001\`note.color=#f00\`\uFF1B\u663E\u5F0F\u4F20\u53C2\u4F18\u5148\uFF1B\u53F3\u503C\u7559\u7A7A\uFF08\u5982 \`note.color=\`\uFF09\u6062\u590D\u5185\u7F6E\u9ED8\u8BA4\u503C
+- **\u81EA\u5B9A\u4E49\u53D8\u91CF**\uFF1A\u5176\u4F59\u540D\u5B57\u5B9A\u4E49\u53D8\u91CF\uFF0C\u5982 \`@set(gap=2em, motif={1 2 3}, n=@gap / 1em)\`\uFF08\u987B\u63D0\u4F9B\u503C\uFF09
+- **\u8868\u8FBE\u5F0F**\uFF1A\u53C2\u6570\u4E0D\u662F\u8BE5\u7C7B\u578B\u7684\u5B57\u9762\u91CF\u65F6\u6309\u8868\u8FBE\u5F0F\u6C42\u503C\uFF0C\u652F\u6301 \`+ - * /\`\u3001\u6BD4\u8F83\u3001\`&& || !\` \u548C\u62EC\u53F7\uFF0C\u5982 \`@set(note.octave=@note.octave + 1)\`\u3001\`@text("\u7B2C" + @n + "\u6BB5")\`
 
 \u8BBE\u7F6E\u4ECE\u5F53\u524D\u4F4D\u7F6E\u8D77\u751F\u6548\uFF0C\u9650\u4E8E\u5F53\u524D\u4F5C\u7528\u57DF\u53CA\u5176\u5B50\u4F5C\u7528\u57DF\uFF1B\u79BB\u5F00\u5185\u5BB9\u5757\u540E\u6062\u590D\u5916\u5C42\u8BBE\u7F6E\u3002\u5B83\u6309\u6E90\u7801\u4F5C\u7528\u57DF\u89E3\u6790\uFF0C\u4E0E\u6F14\u594F\u65F6\u95F4\u65E0\u5173\u3002`,
-    allowExtraArgs: true,
+    extraArgs: "raw",
     args: []
   };
-  /** 值的类型由目标参数决定：`函数名.参数名` 查该函数的声明，无点号的是内置变量 */
+  /** 值的类型由目标参数决定：`函数名.参数名` 查该函数的声明，无点号的是系统变量；自定义变量为 any，按表达式求值。第三项标明是否允许空右值恢复默认 */
   static resolveTarget(ctx, key, nameSpan) {
     const dot = key.lastIndexOf(".");
-    if (dot < 0)
-      return [key, Object.hasOwn(ParserContext.systemVariables, key) ? ParserContext.systemVariables[key].type : "string"];
-    const argName = key.slice(dot + 1);
-    const def = ctx.functions.get(key.slice(0, dot))?.prototype.def;
-    const type = def && resolveArgType(def, argName, -1);
-    if (!def || !type) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_SET_UNKNOWN_TARGET", "@set \u7684\u53C2\u6570 [{key}] \u6CA1\u6709\u5BF9\u5E94\u7684\u51FD\u6570\u6216\u5176\u53C2\u6570\uFF0C\u5C06\u88AB\u5FFD\u7565", nameSpan, { key }));
+    if (dot < 0 && ctx.functions.has(key)) {
+      ctx.diagnostics.push(new WarningDiagnostic("W_SET_FUNCTION_NAME", '@set \u7684\u540D\u5B57 "{key}" \u4E0E\u5185\u7F6E\u51FD\u6570\u540C\u540D\uFF0C\u8BF7\u6362\u4E2A\u540D\u5B57\uFF1B\u5C06\u88AB\u5FFD\u7565', nameSpan, { key }));
       return null;
     }
-    if (type === "content" || type === "label") {
-      ctx.diagnostics.push(new WarningDiagnostic("W_SET_INVALID_VALUE_TYPE", "@set \u7684\u53C2\u6570 [{key}] \u5185\u5BB9\u548C\u6807\u7B7E\u4E0D\u80FD\u4F5C\u4E3A\u9ED8\u8BA4\u503C\uFF0C\u5C06\u88AB\u5FFD\u7565", nameSpan, { key }));
+    if (dot < 0) {
+      if (Object.hasOwn(ParserContext.systemVariables, key))
+        return [key, ParserContext.systemVariables[key].type, true];
+      if (IDENT_RE.test(key))
+        return [key, "any", false];
+      ctx.diagnostics.push(new WarningDiagnostic("W_SET_INVALID_NAME", '\u81EA\u5B9A\u4E49\u53D8\u91CF\u540D "{key}" \u987B\u4EE5\u5B57\u6BCD\u6216\u4E0B\u5212\u7EBF\u5F00\u5934\uFF0C\u53EA\u542B\u5B57\u6BCD\u3001\u6570\u5B57\u548C\u4E0B\u5212\u7EBF\uFF1B\u5C06\u88AB\u5FFD\u7565', nameSpan, { key }));
       return null;
     }
-    return [`${primaryName(def)}.${argName}`.toLowerCase(), type];
+    const setting = resolveSetting(ctx.functions, key);
+    if (setting)
+      return [setting[0], setting[1].type, true];
+    const fn = key.slice(0, dot), arg = key.slice(dot + 1);
+    const def = ctx.functions.get(fn)?.def;
+    ctx.diagnostics.push(new WarningDiagnostic("W_SET_UNKNOWN_TARGET", !def ? '@set \u7684\u76EE\u6807 "{key}" \u65E0\u6548\uFF1A\u6CA1\u6709\u51FD\u6570 @{fn}\uFF0C\u5C06\u88AB\u5FFD\u7565' : !resolveArgDef(def, arg, -1) ? '@set \u7684\u76EE\u6807 "{key}" \u65E0\u6548\uFF1A@{fn} \u6CA1\u6709\u540D\u4E3A "{arg}" \u7684\u53C2\u6570\uFF0C\u5C06\u88AB\u5FFD\u7565' : '@set \u4E0D\u80FD\u4E3A "{key}" \u8BBE\u9ED8\u8BA4\u503C\uFF08\u5185\u5BB9\u548C\u6807\u7B7E\u53C2\u6570\u4E0D\u80FD\u8BBE\u9ED8\u8BA4\u503C\uFF09\uFF0C\u5C06\u88AB\u5FFD\u7565', nameSpan, { key, fn, arg }));
+    return null;
   }
+  /** 内容变量的值是未展开的内容值，同时保留右侧原文区间供不可等价重建时回退；value 为 undefined 表示恢复内置默认 */
   args = /* @__PURE__ */ new Map();
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
     for (const [key, value] of args) {
       const arg = value;
       if (typeof key !== "string") {
-        ctx.diagnostics.push(new WarningDiagnostic("W_SET_POSITIONAL_ARG", "\u51FD\u6570 @set \u4E0D\u63A5\u6536\u4F4D\u7F6E\u53C2\u6570, \u4F4D\u7F6E\u53C2\u6570[{key}]\u5C06\u88AB\u5FFD\u7565", arg.span, { key }));
+        ctx.diagnostics.push(new WarningDiagnostic("W_SET_POSITIONAL_ARG", "@set \u4E0D\u63A5\u6536\u4F4D\u7F6E\u53C2\u6570\uFF0C\u7B2C {index} \u4E2A\u4F4D\u7F6E\u53C2\u6570\u5C06\u88AB\u5FFD\u7565", arg.span, { index: key + 1 }));
         continue;
       }
-      const target = _SetFunction.resolveTarget(ctx, key.toLowerCase(), arg.nameSpan ?? arg.span);
+      const target = _SetNode.resolveTarget(ctx, key.toLowerCase(), arg.nameSpan ?? arg.span);
       if (target === null)
         continue;
-      const [k, type] = target;
-      const v = ctx.parseArgWithType(arg.valueSpan, type, sourceSpan.start);
-      if (v === null) {
-        ctx.diagnostics.push(new WarningDiagnostic("W_SET_INVALID_VALUE", "\u51FD\u6570 @set \u7684\u53C2\u6570\u503C\u89E3\u6790\u5931\u8D25, \u53C2\u6570[{key}]\u5C06\u88AB\u5FFD\u7565", arg.valueSpan, { key }));
+      const [k, type, resettable] = target;
+      let v;
+      if (arg.valueSpan.start < arg.valueSpan.end) {
+        const parsed = ctx.parseArgWithType(arg.valueSpan, type);
+        if (parsed === null)
+          continue;
+        v = parsed;
+      } else if (!resettable) {
+        ctx.diagnostics.push(new WarningDiagnostic("W_SET_INVALID_VALUE", '@set \u7684\u53C2\u6570 "{key}" \u503C\u89E3\u6790\u5931\u8D25\uFF0C\u5C06\u88AB\u5FFD\u7565', arg.valueSpan, { key }));
         continue;
       }
       ctx.setVariable(k, v);
-      this.args.set(k, v);
+      this.args.set(k, { value: v, span: arg.valueSpan });
     }
   }
-  toString() {
-    return `@set(${Array.from(this.args, ([key, value]) => {
-      const text = typeof value === "string" ? quoteSourceString(value) : value && typeof value === "object" && "unit" in value ? `${value.value}${value.unit}` : value;
+  toString(source) {
+    return `@set(${Array.from(this.args, ([key, { value, span }]) => {
+      if (value === void 0)
+        return `${key}=`;
+      const fn = value, fnSpan = fn.span ?? span;
+      const text = typeof value === "string" ? quoteSourceString(value) : typeOf(value) === "function" ? fn.def ? `@${primaryName(fn.def)}` : source.slice(fnSpan.start, fnSpan.end) : isContentValue(value) ? value.params ? source.slice(span.start, span.end) : `{${source.slice(value.start, value.end)}}` : typeof value !== "object" ? value : formatLength(value);
       return `${key}=${text}`;
     }).join(", ")})`;
   }
 };
-var SetNode = SetFunction;
+
+// node_modules/jpfun/dist/functions/fun/index.js
+var FunFunction = {
+  def: {
+    name: ["fun"],
+    description: "\u5B9A\u4E49\u51FD\u6570",
+    details: `~~~jpfun
+% \u9ED8\u8BA4\u5347\u9AD8\u516B\u5EA6
+@set(oct = @fun({ @set(note.octave = @note.octave + @d) @body() }, body, d=1))
+C D E @oct({C D E}) @oct({C D E}, -1)
+~~~
+\u5199\u4F5C \`@fun(\u51FD\u6570\u4F53, \u5F62\u53C2\u2026, \u5F62\u53C2=\u9ED8\u8BA4\u503C\u2026)\`\uFF0C\u8FD4\u56DE\u51FD\u6570\u503C\uFF0C\u7528 \`@set\` \u547D\u540D\u540E\u8C03\u7528\u3002
+- **\u8FD4\u56DE\u503C**\uFF1A\u6CA1\u6709 \`return\`\uFF0C\u6BCF\u6B21\u8C03\u7528\u6C42\u503C\u51FD\u6570\u4F53\u8868\u8FBE\u5F0F\uFF0C\u7ED3\u679C\u5373\u4E3A\u8FD4\u56DE\u503C\uFF1B\u4E50\u8C31\u4E2D\u8C03\u7528\u65F6\uFF0C\u4E50\u8C31\u503C\u5C31\u5730\u5C55\u5F00\uFF0C\u5176\u4ED6\u503C\u8B66\u544A\u5E76\u5FFD\u7565
+- **\u5F62\u53C2\u4E0E\u4F5C\u7528\u57DF**\uFF1A\u5F62\u53C2\u4F5C\u4E3A\u989D\u5916\u53C2\u6570\u5199\u5728\u51FD\u6570\u4F53\u540E\uFF08\u9ED8\u8BA4\u503C\u5728\u5B9A\u4E49\u65F6\u6C42\u503C\uFF09\uFF1B\u5B9E\u53C2\u5728\u8C03\u7528\u5904\u6C42\u503C\uFF0C\u81EA\u7531\u53D8\u91CF\u4E0E\u8BBE\u7F6E\u6309\u8C03\u7528\u5904\u67E5\u627E\uFF0C\u8FD4\u56DE\u7684\u4E50\u8C31\u8BB0\u4F4F\u672C\u6B21\u5F62\u53C2`,
+    extraArgs: "raw",
+    args: [
+      { type: "any", default: null, description: "\u51FD\u6570\u4F53\u8868\u8FBE\u5F0F\uFF0C\u6BCF\u6B21\u8C03\u7528\u65F6\u6C42\u503C\uFF0C\u7ED3\u679C\u5373\u8FD4\u56DE\u503C\uFF1B`{\u2026}` \u662F\u5185\u5BB9\u503C" }
+    ]
+  },
+  evaluate(ctx, call) {
+    const [first, ...params] = call.args;
+    const body = first && !first.nameSpan ? first.valueSpan : void 0;
+    if (!body || body.start >= body.end)
+      throw Diagnostic.error.MissingArg(call.name, 0, call.span);
+    const args = [];
+    for (const { nameSpan, valueSpan } of params) {
+      const r = nameSpan ?? valueSpan;
+      const name = ctx.source.slice(r.start, r.end).toLowerCase();
+      if (!IDENT_RE.test(name) || ctx.functions.has(name) || Object.hasOwn(ParserContext.systemVariables, name) || args.some((arg) => arg.name === name))
+        throw Diagnostic.error.FunParam(name, r);
+      args.push({ name, type: "any", default: nameSpan ? evalExpr(ctx, valueSpan) : null });
+    }
+    const def = { args };
+    return {
+      span: call.span,
+      evaluate(callCtx, invokeCall) {
+        const values = argValues(def, callCtx.resolveArgs(def, invokeCall), callCtx, invokeCall.name, invokeCall.span);
+        const bound2 = Object.fromEntries(args.map((arg, i) => [arg.name, values[i]]));
+        return evalExpr(callCtx.enter(invokeCall.span, bound2), body);
+      }
+    };
+  }
+};
+
+// node_modules/jpfun/dist/functions/if/index.js
+var IfFunction = {
+  def: {
+    name: ["if"],
+    description: "\u6761\u4EF6\u5206\u652F\uFF0C\u53EA\u5BF9\u547D\u4E2D\u7684\u4E00\u652F\u6C42\u503C",
+    details: `~~~jpfun
+@set(chorus = true)
+@if(@chorus, {5 5 6}, {3 2 1})
+@text(@if(@chorus, "\u526F\u6B4C", "\u4E3B\u6B4C"))
+~~~
+\u5199\u4F5C \`@if(\u6761\u4EF6, \u662F, \u5426)\`\uFF0C\u53EA\u63A5\u53D7\u4F4D\u7F6E\u53C2\u6570\uFF0C\u4E09\u4E2A\u90FD\u5FC5\u987B\u5199\u3002\u6761\u4EF6\u987B\u662F\u5E03\u5C14\u503C\uFF1B\u4E24\u652F\u90FD\u662F\u8868\u8FBE\u5F0F\uFF0C\u53EA\u5BF9\u547D\u4E2D\u7684\u4E00\u652F\u6C42\u503C\uFF0C\u7ED3\u679C\u5C31\u662F \`@if\` \u7684\u503C\u3002
+\u4E0E \`@fun\` \u914D\u5408\u53EF\u4EE5\u5199\u9012\u5F52\u3002`,
+    args: [
+      { type: "boolean", default: null, description: "\u6761\u4EF6" },
+      { type: "any", default: null, description: "\u6761\u4EF6\u4E3A\u771F\u65F6\u7684\u503C" },
+      { type: "any", default: null, description: "\u6761\u4EF6\u4E3A\u5047\u65F6\u7684\u503C" }
+    ]
+  },
+  evaluate(ctx, { name, args, span }) {
+    const [cond, then, otherwise, ...excess] = args.filter((arg) => !arg.nameSpan).map((arg) => arg.valueSpan);
+    if (excess.length)
+      ctx.diagnostics.push(Diagnostic.warning.TooManyPosArgs(name, 3, 3 + excess.length, { start: excess[0].start, end: excess.at(-1).end }));
+    for (const arg of args) {
+      if (arg.nameSpan)
+        ctx.diagnostics.push(Diagnostic.warning.UnknownArg(name, ctx.source.slice(arg.nameSpan.start, arg.nameSpan.end), arg.span));
+    }
+    const value = cond && ctx.parseArgWithType(cond, "boolean", void 0, true);
+    if (value == null)
+      throw Diagnostic.error.MissingArg(name, 0, span);
+    const missing = [then, otherwise].findIndex((branch) => !branch || branch.start === branch.end);
+    if (missing >= 0)
+      throw Diagnostic.error.MissingArg(name, missing + 1, span);
+    return evalExpr(ctx, value ? then : otherwise);
+  }
+};
+
+// node_modules/jpfun/dist/functions/tempoCurve/index.js
+var presets = /* @__PURE__ */ new Map([
+  ["rit", -20],
+  ["ritardando", -20],
+  ["rall", -20],
+  ["rallentando", -20],
+  ["\u6E10\u6162", -20],
+  ["accel", 20],
+  ["accelerando", 20],
+  ["string", 20],
+  ["stringendo", 20],
+  ["\u6E10\u5FEB", 20],
+  ["poco rit", -10],
+  ["\u7A0D\u6E10\u6162", -10],
+  ["molto rit", -40],
+  ["poco accel", 10],
+  ["\u7A0D\u6E10\u5FEB", 10],
+  ["molto accel", 40]
+]);
+function tempoCurveDelta(text) {
+  return presets.get(text.trim().toLowerCase().replace(/\.$/, "")) ?? 0;
+}
+var TempoCurveNode = class extends ASTFunctionNode {
+  static def = {
+    name: ["tempoCurve"],
+    description: "\u6E10\u6162\u3001\u6E10\u5FEB\u4E0E\u591A\u70B9\u901F\u5EA6\u66F2\u7EBF",
+    details: `~~~jpfun
+1@a 2 3 4 | 5@b
+@tempoCurve(a, b, "rit.", -2, -6, -12, -20)
+~~~
+\u989D\u5916\u4F4D\u7F6E\u53C2\u6570\u662F\u76F8\u5BF9\u8D77\u59CB\u901F\u5EA6\u7684 BPM \u504F\u79FB\u91CF\uFF0C\u6309\u65F6\u503C\u7B49\u5206\u533A\u95F4\uFF0C\u5206\u6BB5\u7EBF\u6027\u53D8\u5316\uFF0C\u7EC8\u70B9\u540E\u4FDD\u6301\u3002
+\u7701\u7565\u6570\u5B57\u65F6\u6309\u6587\u5B57\u63A8\u65AD\uFF08rit. \u51CF 20\uFF0Caccel. \u52A0 20\uFF09\uFF0C\u672A\u77E5\u6587\u5B57\u6216\u663E\u5F0F\u586B 0 \u53EA\u7ED8\u5236\u3002\u7A7A\u6587\u5B57\u53EA\u6539\u53D8\u64AD\u653E\u3002`,
+    args: [
+      { name: "from", type: "label", default: null, description: "\u8D77\u70B9\u6807\u7B7E" },
+      { name: "to", type: "label", default: null, description: "\u7EC8\u70B9\u6807\u7B7E" },
+      { name: "text", type: "string", default: "", description: "\u865A\u7EBF\u524D\u7684\u6587\u5B57\uFF0C\u7EED\u884C\u81EA\u52A8\u52A0\u62EC\u53F7" }
+    ],
+    extraArgs: "number"
+  };
+  from;
+  to;
+  text;
+  deltas;
+  size;
+  font;
+  constructor(span, args, ctx, parent = null) {
+    super(span, parent);
+    [this.from, this.to, this.text] = this.getArgValue(args, ctx);
+    const deltas = [];
+    for (const [key, value] of args) {
+      if (typeof key === "number" && key >= 3)
+        deltas.push(value);
+    }
+    this.deltas = deltas;
+    this.size = ctx.variables.fontsize;
+    this.font = ctx.variables.font;
+  }
+  loweringEnter(ctx, track) {
+    const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
+    const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
+    if (!from?.visual || !to?.visual) {
+      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(this.callName, this.sourceSpan));
+      return [];
+    }
+    if (from.track !== to.track) {
+      throw new ErrorDiagnostic("E_TEMPO_CURVE_CROSS_TRACK", "@tempoCurve \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
+    }
+    const endPoints = [from, to];
+    const playbackSetup = (_, time) => {
+      const deltas = this.deltas.length ? this.deltas : [defaultDelta(this.text)];
+      if (deltas.some((delta) => delta !== 0)) {
+        const [start, end] = endPoints;
+        time.edit(start.t, (state) => this.write(state, end, deltas, time.diagnostics), this.sourceSpan);
+      }
+    };
+    ctx.addAttachment(this.text ? new TempoCurve(this, track, endPoints, playbackSetup) : { sourceSpan: this.sourceSpan, playbackSetup });
+    ctx.deferFinalize(() => {
+      const order = from.t.compare(to.t);
+      if (!order)
+        throw new ErrorDiagnostic("E_TEMPO_CURVE_ZERO_SPAN", "@tempoCurve \u7684\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u4E0D\u540C\u65F6\u95F4", this.sourceSpan);
+      if (order > 0)
+        endPoints.reverse();
+    });
+    return [];
+  }
+  write(state, end, deltas, diagnostics) {
+    const at = state.time;
+    const points = state.timeline.bpm;
+    const next = nextIndex(points, at);
+    if (typeof points[next - 1]?.value === "function" || points[next]?.continuation) {
+      diagnostics.push(new WarningDiagnostic("W_TEMPO_CURVE_OVERLAP", "\u901F\u5EA6\u66F2\u7EBF\u91CD\u53E0\uFF0C\u5FFD\u7565\u540E\u4E00\u6761\u7684\u64AD\u653E\u6548\u679C", this.sourceSpan));
+      return;
+    }
+    const base = state.bpm;
+    const targets = deltas.map((delta) => base + delta);
+    if (targets.some((bpm2) => !Number.isFinite(bpm2) || bpm2 <= 0)) {
+      diagnostics.push(new WarningDiagnostic("W_TEMPO_CURVE_INVALID", "\u63A7\u5236\u70B9\u901F\u5EA6\u5FC5\u987B\u4E3A\u6B63\u6570\uFF0C\u5FFD\u7565\u6B64\u66F2\u7EBF\u7684\u64AD\u653E\u6548\u679C", this.sourceSpan));
+      return;
+    }
+    const step = end.t.clone().sub(at).div(targets.length);
+    let bpm = base;
+    for (const target of targets) {
+      state.stateAt(at).bpm = linear(bpm, target, step.toNumber());
+      at.add(step);
+      bpm = target;
+    }
+    state.stateAt(at).bpm = bpm;
+  }
+  toString(source) {
+    const name = (node) => node.label ?? node.toString(source);
+    return `@tempoCurve(${[name(this.from), name(this.to), quoteSourceString(this.text), ...this.deltas].join(", ")})`;
+  }
+};
+function defaultDelta(text) {
+  const plain = parseRichText(text).flat().map((run) => run.text).join("");
+  return tempoCurveDelta(plain);
+}
+function linear(start, end, length) {
+  if (start === end)
+    return start;
+  const slope = (end - start) / length;
+  return (qn) => ({
+    bpm: start + slope * qn,
+    seconds: 60 * Math.log1p(slope * qn / start) / slope
+  });
+}
+var TempoCurve = class {
+  ast;
+  sourceTrack;
+  endPoints;
+  playbackSetup;
+  kind = "tempoCurve";
+  layer = "foreground";
+  constructor(ast, sourceTrack, endPoints, playbackSetup) {
+    this.ast = ast;
+    this.sourceTrack = sourceTrack;
+    this.endPoints = endPoints;
+    this.playbackSetup = playbackSetup;
+  }
+  get sourceSpan() {
+    return this.ast.sourceSpan;
+  }
+  get size() {
+    return this.ast.size * this.sourceTrack.scale;
+  }
+  label(context, first) {
+    const { font, text } = this.ast;
+    const labels = context.scratch(this, () => []);
+    return labels[first ? 0 : 1] ??= prepareRichLine(first ? text : `(${text})`, {
+      fontSize: this.size * 0.8,
+      fontFamily: font,
+      fontWeight: "bold",
+      fill: "#000"
+    }, context.textMeasurer);
+  }
+  prepareHorizontal(lines, context) {
+    const [head, tail] = this.endPoints;
+    const line = lines[context.lineOf(head)];
+    if (!line || line.columnOf(head) < 0)
+      return;
+    const from = context.hostOf(head);
+    const to = line.columnOf(tail) >= 0 ? context.hostOf(tail) : line.trackRuns.get(head.track)?.at(-1);
+    if (!to)
+      return;
+    reserveSpan(line, head, to.node, {
+      left: from.box.anchor - (from.ports["body.left"]?.x ?? 0),
+      right: (to.ports["body.right"]?.x ?? to.box.w) - to.box.anchor,
+      width: this.label(context, true).w
+    });
+  }
+  createGeometry(context) {
+    const { line } = context;
+    const [head, tail] = this.endPoints;
+    const { track } = head;
+    const { size } = this;
+    const first = line === context.lineOf(head);
+    const last = line === context.lineOf(tail);
+    const span = context.lineSpan(line, track);
+    const from = context.hostOf(head);
+    const to = context.hostOf(tail);
+    const left = first ? from.box.x + (from.ports["body.left"]?.x ?? 0) : span.left;
+    const right = last ? to.box.x + (to.ports["body.right"]?.x ?? to.box.w) : span.right;
+    const label = this.label(context, first);
+    const width = Math.max(label.w, right - left);
+    const top = context.getRangeExtents({ left, right: left + width }, track)?.top ?? context.getVisualAxis(track);
+    const y = top - size * 0.2 - label.h;
+    const baseline = y + label.baseline;
+    return {
+      regions: [{ x: left, y, w: width, h: label.h }],
+      paint(painter) {
+        paintRichLine(painter, label, left, baseline);
+        const style = { stroke: "#000", strokeWidth: Math.max(0.75, size * 0.045) };
+        const dash = size * 0.3;
+        for (let x = left + label.w + size * 0.16; x + dash <= right; x += size * 0.72) {
+          painter.drawLine(x, baseline, x + dash, baseline, style);
+        }
+      }
+    };
+  }
+};
 
 // node_modules/jpfun/dist/functions/tremolo/index.js
 var MAX_SUBNOTES2 = 256;
@@ -12905,22 +13414,22 @@ function isDash(node) {
 function isAudibleNote(item) {
   return "midi" in item;
 }
-function collectNoteAxes(node, axes = []) {
-  if ("host" in node && isVisualTemporalNode(node.host)) {
-    return collectNoteAxes(node.host, axes);
+function collectNotes(node, notes = []) {
+  if ("host" in node && node.host.visual) {
+    return collectNotes(node.host, notes);
   }
   if ("members" in node && Array.isArray(node.members)) {
     for (const member of node.members)
-      collectNoteAxes(member, axes);
-    return axes;
+      collectNotes(member, notes);
+    return notes;
   }
   if (typeof node.resolvedMidi === "number" || node.ast.name === "9") {
-    axes.push(node.box.y + node.box.visualAxis);
+    notes.push(node);
   }
-  return axes;
+  return notes;
 }
-function visualCenterY(node) {
-  const axes = collectNoteAxes(node);
+function visualCenterY(node, { hostOf }) {
+  const axes = collectNotes(node).map((note) => hostOf(note).box).map((box) => box.y + box.visualAxis);
   return (Math.min(...axes) + Math.max(...axes)) / 2;
 }
 function collectVisitSpans(list, target, endAt) {
@@ -12934,8 +13443,6 @@ function collectVisitSpans(list, target, endAt) {
     if (!targetOrigin) {
       if (!origin)
         continue;
-      if (endAt && !item.end.equals(endAt))
-        return [];
       targetOrigin = origin;
     } else if (origin !== targetOrigin) {
       break;
@@ -12946,27 +13453,16 @@ function collectVisitSpans(list, target, endAt) {
   }
   return matched;
 }
-function singleTremoloTransform(n) {
-  const rate = 1 << n;
-  return (_context, owned) => {
-    const result = [];
-    for (const note of owned) {
-      const duration = note.end.clone().sub(note.start);
-      const count = Math.min(MAX_SUBNOTES2, Math.max(2, Math.round(duration.toNumber() * rate)));
-      const step = duration.div(count);
-      for (let i = 0; i < count; i++) {
-        const start = step.clone().mul(i).add(note.start);
-        result.push({
-          ...note,
-          start,
-          end: start.clone().add(step)
-        });
-      }
-    }
-    return result;
-  };
+function strokes(note, duration, slots, stride = 1) {
+  const step = duration.div(slots);
+  const result = [];
+  for (let i = 0; i < slots; i += stride) {
+    const start = step.clone().mul(i).add(note.start);
+    result.push({ ...note, start, end: i + 1 === slots ? note.end.clone() : start.clone().add(step) });
+  }
+  return result;
 }
-var TremoloFunction = class _TremoloFunction extends ASTFunctionNode {
+var TremoloNode = class _TremoloNode extends ASTFunctionNode {
   static def = {
     name: ["tremolo"],
     description: "\u9707\u97F3\uFF08\u540C\u97F3\u9707\u97F3\u4E0E\u53CC\u97F3\u4EA4\u66FF\u9707\u97F3\uFF09",
@@ -12976,7 +13472,6 @@ var TremoloFunction = class _TremoloFunction extends ASTFunctionNode {
 ~~~
 - **\u5355\u97F3\u9707\u97F3**\uFF1A\u5185\u5BB9\u4E3A\u5355\u4E2A\u97F3\u7B26\u6216\u548C\u5F26\uFF08\u540E\u53EF\u63A5\u589E\u65F6\u7EBF \`-\`\uFF09\uFF0C\u659C\u6760\u8BB0\u5728\u6700\u672B\u5143\u7D20\u53F3\u4E0B\u89D2\uFF0C\u64AD\u653E\u65F6\u6309 \`1 / 2^n\` \u56DB\u5206\u97F3\u7B26\u65F6\u503C\u540C\u97F3\u91CD\u590D\u3002
 - **\u53CC\u97F3\u9707\u97F3**\uFF1A\u5185\u5BB9\u4E3A\u4E24\u4E2A\u540C\u8F68\u3001\u7B49\u65F6\u503C\u7684\u76F8\u90BB\u97F3\u7B26\u6216\u548C\u5F26\uFF0C\u659C\u6760\u8BB0\u5728\u4E24\u97F3\u4E4B\u95F4\uFF0C\u64AD\u653E\u65F6\u5728\u4E24\u97F3\u603B\u65F6\u503C\u5185\u6309 \`1 / 2^n\` \u56DB\u5206\u97F3\u7B26\u65F6\u503C\u4EA4\u66FF\u53D1\u58F0\u3002`,
-    allowExtraArgs: false,
     args: [
       { type: "content", default: null, description: "\u5355\u4E2A\u97F3\u7B26\uFF08\u53EF\u5E26\u589E\u65F6\u7EBF\uFF09\u6216\u4E24\u4E2A\u7B49\u65F6\u503C\u7684\u97F3\u7B26/\u548C\u5F26" },
       { name: "n", type: "number", default: 3, description: "\u659C\u6760\u6570\u91CF\uFF0C\u53D6 1..3 \u7684\u6574\u6570" }
@@ -12999,14 +13494,14 @@ var TremoloFunction = class _TremoloFunction extends ASTFunctionNode {
   }
   loweringEnter(ctx) {
     for (let ancestor = this.parent; ancestor; ancestor = ancestor.parent) {
-      if (ancestor instanceof _TremoloFunction) {
+      if (ancestor instanceof _TremoloNode) {
         throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u4E0D\u80FD\u5D4C\u5957 @tremolo", this.sourceSpan);
       }
     }
     const group = {
       nodes: [],
       onTemporal(node) {
-        if (isVisualTemporalNode(node))
+        if (node.visual)
           group.nodes.push(node);
       }
     };
@@ -13026,19 +13521,12 @@ var TremoloFunction = class _TremoloFunction extends ASTFunctionNode {
     const attachment = new TremoloAttachment(nodes, this);
     ctx.addAttachment(attachment);
     ctx.deferFinalize(() => attachment.finalize());
-    const anchorHost = isSingle ? nodes.at(-1) : nodes[0];
-    const prepare = anchorHost.prepareHorizontal;
-    anchorHost.prepareHorizontal = (line) => {
-      prepare?.call(anchorHost, line);
-      attachment.registerHorizontal(line);
-    };
     return [];
   }
   toString(source) {
     return `@tremolo(${this.content.toString(source)}, n=${this.n})`;
   }
 };
-var TremoloNode = TremoloFunction;
 var TremoloAttachment = class {
   nodes;
   owner;
@@ -13057,25 +13545,24 @@ var TremoloAttachment = class {
   finalize() {
     const { nodes, owner, endPoints } = this;
     const single = endPoints.length === 1;
-    const line = nodes[0].layoutLine;
-    if (nodes.some((node) => node.layoutLine !== line)) {
-      throw new ErrorDiagnostic("E_TREMOLO_CROSS_LINE", "@tremolo \u4E0D\u652F\u6301\u8DE8\u8C31\u9762\u884C", owner.sourceSpan);
-    }
-    if (collectNoteAxes(nodes[0]).length === 0 || !single && collectNoteAxes(nodes[1]).length === 0) {
+    if (collectNotes(nodes[0]).length === 0 || !single && collectNotes(nodes[1]).length === 0) {
       throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u7684\u76EE\u6807\u5FC5\u987B\u5305\u542B\u53D1\u58F0\u97F3\u7B26", owner.sourceSpan);
     }
     if (single) {
       const target = nodes[0];
-      const transform = singleTremoloTransform(owner.n);
+      const rate = 1 << owner.n;
+      const transform = (_, notes) => notes.flatMap((note) => {
+        const duration = note.end.clone().sub(note.start);
+        const slots = Math.min(MAX_SUBNOTES2, Math.max(2, Math.round(duration.toNumber() * rate)));
+        return strokes(note, duration, slots);
+      });
       const emit = target.emitPlayback;
       target.emitPlayback = (emitter) => {
         emit?.call(target, emitter);
-        emitter.defer((context) => {
-          for (const span of collectVisitSpans(context.spans, target)) {
-            if (isAudibleNote(span))
-              context.transform(span, transform);
-          }
-        });
+        for (const span of collectVisitSpans(emitter.spans, target)) {
+          if (isAudibleNote(span))
+            emitter.transform(span, transform);
+        }
       };
       return;
     }
@@ -13085,118 +13572,70 @@ var TremoloAttachment = class {
     const emitSecond = second.emitPlayback;
     second.emitPlayback = (emitter) => {
       emitSecond?.call(second, emitter);
-      const { start: secondStart, end: t2 } = emitter;
-      emitter.defer((context) => {
-        const firstSpans = collectVisitSpans(context.spans, first, secondStart);
-        const secondSpans = collectVisitSpans(context.spans, second);
-        if (firstSpans.length === 0 || secondSpans.length === 0)
-          return;
-        const t0 = firstSpans.reduce((min, s) => s.start.compare(min) < 0 ? s.start : min, firstSpans[0].start).clone();
-        const total = t2.clone().sub(t0);
-        const pairs = Math.min(MAX_SUBNOTES2 / 2, Math.max(2, Math.round(total.toNumber() * (1 << owner.n - 1))));
-        const step = total.clone().div(pairs * 2);
-        const slice = (divisor, extendTail) => (_ctx, owned) => owned.flatMap((item) => {
-          const baseEnd = item.end.compare(t2) > 0 ? t2 : item.end;
-          const sliceStep = baseEnd.clone().sub(item.start).div(divisor);
-          const out = [];
-          for (let k = 0; k < pairs; k++) {
-            const start = sliceStep.clone().mul(2 * k).add(item.start);
-            const end = extendTail && k === pairs - 1 && item.end.compare(t2) > 0 ? item.end.clone() : start.clone().add(sliceStep);
-            out.push({ ...item, start, end });
-          }
-          return out;
+      const { spans, start: secondStart, end: pairEnd } = emitter;
+      const firstSpans = collectVisitSpans(spans, first, secondStart);
+      const secondSpans = collectVisitSpans(spans, second);
+      if (firstSpans.length === 0 || secondSpans.length === 0)
+        return;
+      const pairStart = firstSpans.reduce((min, span) => span.start.compare(min) < 0 ? span.start : min, firstSpans[0].start).clone();
+      const total = pairEnd.clone().sub(pairStart);
+      const pairs = Math.min(MAX_SUBNOTES2 / 2, Math.max(2, Math.round(total.toNumber() * (1 << owner.n - 1))));
+      const step = total.div(pairs * 2);
+      function alternate(spans2, start, slots) {
+        const transform = (_, notes) => notes.flatMap((note) => {
+          const end = note.end.compare(pairEnd) > 0 ? pairEnd : note.end;
+          return strokes(note, end.clone().sub(note.start), slots, 2);
         });
-        const evenTransform = slice(pairs * 2, false);
-        const oddTransform = slice(pairs * 2 - 1, true);
-        for (const span of firstSpans) {
-          span.start.copyFrom(t0);
-          span.end.copyFrom(t2);
+        for (const span of spans2) {
+          span.start.copyFrom(start);
+          span.end.copyFrom(pairEnd);
           if (isAudibleNote(span))
-            context.transform(span, evenTransform);
+            emitter.transform(span, transform);
         }
-        for (const span of secondSpans) {
-          span.start.copyFrom(t0).add(step);
-          span.end.copyFrom(t2);
-          if (isAudibleNote(span))
-            context.transform(span, oddTransform);
-        }
-      });
+      }
+      alternate(firstSpans, pairStart, pairs * 2);
+      alternate(secondSpans, pairStart.clone().add(step), pairs * 2 - 1);
     };
   }
-  registerHorizontal(line) {
-    if (this.endPoints.length === 1) {
-      const host = this.endPoints[0];
-      if (line.columnOf(host) < 0)
-        return;
-      const size2 = host.ast.size;
-      const space = host.box.w - host.box.anchor + size2 * 0.6;
-      line.registerHorizontalLayoutHook(host, host, ({ columns, start: start2 }) => {
-        for (const element of columns[start2]) {
-          if (element.box !== host.box)
-            continue;
-          element.WR = Math.max(element.WR, space);
-        }
-      });
+  /** 单音震音在宿主右侧留出斜线的位置；斜线越出宿主上下的部分报为墨迹，只让包住宿主的框容下它 */
+  reserve(host) {
+    if (this.endPoints.length !== 1)
       return;
-    }
+    reserveHost(host, { right: host.box.w - host.box.anchor + sizeOf(host.node) * 0.6 });
+    return this.single(host, { x: 0, y: 0 }).region;
+  }
+  /**
+   * 震音不跨谱面行，双音震音的两个端点在同一行相邻。斜线占据两音之间：两音的锚点至少隔开两个音与斜线，自然距离再加上两音的弹性余量；
+   * 这是两音之间的距离，落在中间的其他声部不必让开它
+   */
+  prepareHorizontal(lines, { lineOf, hostOf }) {
     const [from, to] = this.endPoints;
-    const start = line.columnOf(from);
-    const end = line.columnOf(to);
-    if (start < 0 || end < 0)
+    const line = lines[lineOf(from)];
+    if (!line || line.columnOf(from) < 0)
       return;
-    if (end <= start || line.trackIndexOf(to) !== line.trackIndexOf(from) + 1) {
+    if (this.nodes.some((member) => lineOf(member) !== line.index))
+      throw new ErrorDiagnostic("E_TREMOLO_CROSS_LINE", "@tremolo \u4E0D\u652F\u6301\u8DE8\u8C31\u9762\u884C", this.sourceSpan);
+    if (!to || line.columnOf(to) < 0)
+      return;
+    const start = line.columnOf(from);
+    if (line.columnOf(to) <= start || line.trackIndexOf(to) !== line.trackIndexOf(from) + 1) {
       throw new ErrorDiagnostic("E_TREMOLO_ADJACENT", "@tremolo \u53CC\u97F3\u9707\u97F3\u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u5728\u540C\u4E00\u8C31\u9762\u884C\u76F8\u90BB", this.owner.sourceSpan);
     }
-    const size = Math.max(from.ast.size, to.ast.size);
-    const right = from.box.w - from.box.anchor + size * 0.84;
-    line.registerHorizontalLayoutHook(from, to, ({ columns }) => {
-      for (const element of columns[start])
-        element.WR = Math.max(element.WR, right);
+    const { box } = hostOf(from);
+    const need = box.w - box.anchor + Math.max(sizeOf(from), sizeOf(to)) * 0.84 + hostOf(to).box.anchor;
+    line.registerHorizontalLayoutHook([from, to], (context) => {
+      const { start: start2, end, edge } = context;
+      widenSpan(context, start2, end, need, need + edge(start2, "R", from, "breath") + edge(end, "L", to, "breath"));
     });
   }
-  createGeometry() {
-    const { n } = this.owner;
-    const host = this.endPoints[0];
-    let size = host.ast.size;
-    let left;
-    let right;
-    let centerY;
-    let rise;
-    let stepY;
-    if (this.endPoints.length === 1) {
-      left = host.box.x + host.box.w + size * 0.1;
-      right = left + size * 0.34;
-      centerY = host.box.y + host.box.visualAxis + size * 0.14;
-      rise = size * 0.18;
-      stepY = size * 0.12;
-    } else {
-      const [from, to] = this.endPoints;
-      size = Math.max(from.ast.size, to.ast.size);
-      const gap = size * 0.12;
-      const availLeft = from.box.x + from.box.w + gap;
-      const availRight = to.box.x - gap;
-      if (availRight <= availLeft) {
-        throw new ErrorDiagnostic("E_TREMOLO_SPACE", "@tremolo \u7684\u7AEF\u70B9\u4E4B\u95F4\u6CA1\u6709\u53EF\u7528\u7684\u6C34\u5E73\u7ED8\u5236\u7A7A\u95F4", this.owner.sourceSpan);
-      }
-      const spanX = Math.min(availRight - availLeft, size * 1.2);
-      const midX = (availLeft + availRight) / 2;
-      left = midX - spanX / 2;
-      right = midX + spanX / 2;
-      centerY = (visualCenterY(from) + visualCenterY(to)) / 2;
-      rise = Math.min(size * 0.26, Math.max(size * 0.16, spanX * 0.32));
-      stepY = size * 0.13;
-    }
-    const strokeWidth = Math.max(1, size * 0.06);
-    const commands = buildSlashCommands(n, left, right, centerY, rise, stepY);
-    const bounds = pathBounds(commands);
-    const region = {
-      x: bounds.x - strokeWidth / 2,
-      y: bounds.y - strokeWidth / 2,
-      w: bounds.w + strokeWidth,
-      h: bounds.h + strokeWidth,
-      line: host.layoutLine,
-      track: host.track
-    };
+  /** 端点，双音震音还有决定斜线高度的各个发声音符 */
+  reads() {
+    const [from, to] = this.endPoints;
+    return to ? [from, to, ...collectNotes(from), ...collectNotes(to)] : this.endPoints;
+  }
+  createGeometry(context) {
+    const [host, to] = this.endPoints.map(context.hostOf);
+    const { commands, strokeWidth, region } = to ? this.double(host, to, context) : this.single(host, host.box);
     return {
       regions: [region],
       paint(painter) {
@@ -13204,31 +13643,60 @@ var TremoloAttachment = class {
       }
     };
   }
-};
-function buildSlashCommands(n, left, right, centerY, rise, stepY) {
-  const commands = [];
-  for (let i = 0; i < n; i++) {
-    const midY = centerY + (i - (n - 1) / 2) * stepY;
-    commands.push({ op: "M", x: left, y: midY + rise / 2 }, { op: "L", x: right, y: midY - rise / 2 });
+  /** 单音震音的斜线，origin 是宿主墨迹盒的左上角：预留时取原点，得到相对墨迹盒的墨迹 */
+  single(host, origin) {
+    const size = sizeOf(host.node);
+    const left = origin.x + host.box.w + size * 0.1;
+    return this.strokes(size, left, left + size * 0.34, origin.y + host.box.visualAxis + size * 0.14, size * 0.18, size * 0.12);
   }
-  return commands;
-}
+  double(host, to, context) {
+    const size = Math.max(sizeOf(host.node), sizeOf(to.node));
+    const gap = size * 0.12;
+    const availLeft = host.box.x + host.box.w + gap;
+    const availRight = to.box.x - gap;
+    if (availRight <= availLeft) {
+      throw new ErrorDiagnostic("E_TREMOLO_SPACE", "@tremolo \u7684\u7AEF\u70B9\u4E4B\u95F4\u6CA1\u6709\u53EF\u7528\u7684\u6C34\u5E73\u7ED8\u5236\u7A7A\u95F4", this.owner.sourceSpan);
+    }
+    const spanX = Math.min(availRight - availLeft, size * 1.2);
+    const midX = (availLeft + availRight) / 2;
+    const centerY = (visualCenterY(host.node, context) + visualCenterY(to.node, context)) / 2;
+    const rise = Math.min(size * 0.26, Math.max(size * 0.16, spanX * 0.32));
+    return this.strokes(size, midX - spanX / 2, midX + spanX / 2, centerY, rise, size * 0.13);
+  }
+  strokes(size, left, right, centerY, rise, stepY) {
+    const { n } = this.owner;
+    const strokeWidth = Math.max(1, size * 0.06);
+    const commands = [];
+    for (let i = 0; i < n; i++) {
+      const midY = centerY + (i - (n - 1) / 2) * stepY;
+      commands.push({ op: "M", x: left, y: midY + rise / 2 }, { op: "L", x: right, y: midY - rise / 2 });
+    }
+    const bounds = pathBounds(commands);
+    const region = {
+      x: bounds.x - strokeWidth / 2,
+      y: bounds.y - strokeWidth / 2,
+      w: bounds.w + strokeWidth,
+      h: bounds.h + strokeWidth
+    };
+    return { commands, strokeWidth, region };
+  }
+};
 
 // node_modules/jpfun/dist/functions/volta/index.js
-var VoltaFunction = class extends ASTFunctionNode {
+var VoltaNode = class extends ASTFunctionNode {
   static def = {
     name: ["volta"],
     description: "\u53CD\u590D\u7684\u8DF3\u623F\u5B50",
     details: `~~~jpfun
 |: 1 2 | 3@a 4@b :| 5@c 6@d | 7
-@volta(a, b, 1) @volta(c, d, 2)
+@volta(a, b, 1) @volta(c, d, 2, open=d)
 ~~~
 - **\u989D\u5916\u4F4D\u7F6E\u53C2\u6570**\uFF1A\u66F4\u591A\u904D\u6570\uFF1B\u4F8B\u5982 \`@volta(a, b, 1, 2)\` \u8BA9\u524D\u4E24\u904D\u5171\u7528\u4E00\u4E2A\u623F\u5B50\u3002\u904D\u6570\u987A\u5E8F\u4E0D\u9650\uFF0C\u8C31\u9762\u6309\u5347\u5E8F\u663E\u793A\u3002
+- **\`open=\u6807\u7B7E\`**\uFF1A\u6307\u5B9A\u5F00\u653E\u623F\u5B50\u7684\u89C6\u89C9\u7EC8\u70B9\u6807\u7B7E\uFF0C\u53BB\u6389\u7EC8\u70B9\u7AD6\u94A9\u5E76\u628A\u62EC\u7EBF\u753B\u5230\u8BE5\u6807\u7B7E\u5904\uFF1B\u4E0D\u80FD\u4F4D\u4E8E\u533A\u95F4\u8D77\u70B9\u4E4B\u524D\uFF0C\u5141\u8BB8\u5728\u533A\u95F4\u5185\u622A\u77ED\u6216\u8D85\u51FA \`to\` \u5EF6\u957F\u7ED8\u5236\uFF0C\u5747\u4E0D\u5F71\u54CD\u64AD\u653E\u533A\u95F4\u3002
 
 \u672C\u4F8B\u7B2C\u4E00\u904D\u6F14\u594F \`a\` \u5230 \`b\`\uFF0C\u7B2C\u4E8C\u904D\u6F14\u594F \`c\` \u5230 \`d\`\u3002
 \u64AD\u653E\u533A\u95F4\u5305\u542B\u7EC8\u70B9\u4E8B\u4EF6\u7684\u5B8C\u6574\u65F6\u503C\uFF0C\u4F46\u4E0D\u5305\u542B\u5176\u7ED3\u675F\u65F6\u523B\u7684\u5C0F\u8282\u7EBF\u6216\u540E\u7EED\u4E8B\u4EF6\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "number",
+    extraArgs: "number",
     args: [
       {
         name: "from",
@@ -13248,6 +13716,12 @@ var VoltaFunction = class extends ASTFunctionNode {
         description: "\u8FDB\u5165\u6B64\u533A\u95F4\u7684\u6F14\u594F\u904D\u6570\uFF0C\u987B\u4E3A\u6B63\u6574\u6570",
         type: "number",
         default: null
+      },
+      {
+        name: "open",
+        namedOnly: true,
+        description: "\u5F00\u653E\u623F\u5B50\u7684\u89C6\u89C9\u7EC8\u70B9\u6807\u7B7E\uFF1B\u7701\u7565\u65F6\u753B\u95ED\u5408\u623F\u5B50\u5E76\u5EF6\u4F38\u5230 `to`\uFF0C\u4F20\u5165\u65F6\u53BB\u6389\u7EC8\u70B9\u7AD6\u94A9\u5E76\u5EF6\u4F38\u5230\u8BE5\u6807\u7B7E\uFF08\u4E0D\u5F71\u54CD\u64AD\u653E\uFF09",
+        type: "label"
       }
     ]
   };
@@ -13258,20 +13732,27 @@ var VoltaFunction = class extends ASTFunctionNode {
   /** 调用时的字号，作为数字与括线的尺寸基准 */
   size;
   font;
+  /** 开放房子的视觉终点标签；缺省表示闭合房子并画到 to */
+  open;
   /** volta 不推进时间，只把 AST 端点解析成稳定的 temporal 引用 */
-  loweringEnter(ctx) {
+  loweringEnter(ctx, track) {
     const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
     const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
     if (!from || !to) {
       ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("volta", this.sourceSpan));
       return [];
     }
-    ctx.addAttachment(new VoltaAttachment(this, from, to));
+    const open = this.open ? ctx.getTemporalNodes(this.open).at(-1)?.rootHost : void 0;
+    if (this.open && !open) {
+      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("volta", this.sourceSpan));
+    }
+    ctx.addAttachment(new VoltaAttachment(this, track, from, to, open));
     return [];
   }
   constructor(span, args, ctx, parent = null) {
     super(span, parent);
-    const [from, to, pass] = this.getArgValue(args, ctx);
+    const [from, to, pass, open] = this.getArgValue(args, ctx);
+    this.open = open;
     this.font = ctx.variables.numberfont;
     const passes = /* @__PURE__ */ new Set([pass]);
     for (let i = 3; args.has(i); i++)
@@ -13286,31 +13767,35 @@ var VoltaFunction = class extends ASTFunctionNode {
   }
   toString(source) {
     const name = (node) => node.label ?? node.toString(source);
-    return `@volta(${name(this.from)}, ${name(this.to)}, ${this.passes.join(", ")})`;
+    const open = this.open ? `, open=${name(this.open)}` : "";
+    return `@volta(${name(this.from)}, ${name(this.to)}, ${this.passes.join(", ")}${open})`;
   }
 };
-var VoltaNode = VoltaFunction;
 function barIn(column) {
-  if (column?.[0]?.mergeKey !== ANCHOR_KEY)
+  if (column?.[0]?.node.mergeKey !== MERGE_KEY_ANCHOR)
     return void 0;
   return column[0];
 }
 var VoltaAttachment = class {
   ast;
+  sourceTrack;
   from;
   to;
+  open;
   kind = "volta";
   layer = "foreground";
-  constructor(ast, from, to) {
+  constructor(ast, sourceTrack, from, to, open) {
     this.ast = ast;
+    this.sourceTrack = sourceTrack;
     this.from = from;
     this.to = to;
+    this.open = open;
   }
   get sourceSpan() {
     return this.ast.sourceSpan;
   }
   get endPoints() {
-    return [this.from, this.to];
+    return this.open ? [this.from, this.to, this.open] : [this.from, this.to];
   }
   /** 房子只决定跳不跳过本列；遍数怎么数、什么时候回跳都归小节线 */
   playbackFlow(columnOf2) {
@@ -13329,123 +13814,378 @@ var VoltaAttachment = class {
       run: (cursor) => this.ast.passes.includes(repeatPass(cursor, start)) ? void 0 : { kind: "jump", column: end + 1 }
     };
   }
-  createGeometry(context) {
-    if (!isVisualTemporalNode(this.from) || !isVisualTemporalNode(this.to)) {
-      return { regions: [], paint() {
-      } };
+  /** 首末列的首个主体与紧邻的小节线，两端贴着它们；标签不可见或不在列中时不画 */
+  anchorsOf(lines, { lineOf, scratch, textMeasurer }) {
+    return scratch(this, () => {
+      const locate = (node) => {
+        if (!node.visual)
+          return void 0;
+        const line = lineOf(node), view = lines[line], column = view?.columnOf(node) ?? -1;
+        return column < 0 ? void 0 : { line, view, column };
+      };
+      const start = locate(this.from), end = locate(this.to);
+      const open = this.open ? locate(this.open) : void 0;
+      if (!start || !end || this.open && !open)
+        return void 0;
+      const before = (a, b) => a.line < b.line || a.line === b.line && a.column < b.column;
+      const [first, last] = before(end, start) ? [end, start] : [start, end];
+      if (open && before(open, first))
+        throw new ErrorDiagnostic("E_VOLTA_INVALID_OPEN", "@volta \u7684 open \u4E0D\u80FD\u4F4D\u4E8E\u533A\u95F4\u8D77\u70B9\u4E4B\u524D", this.ast.sourceSpan);
+      const tail = open ?? last;
+      return {
+        firstLine: first.line,
+        lastLine: tail.line,
+        head: first.view.columns[first.column][0],
+        tail: tail.view.columns[tail.column][0],
+        leftBar: barIn(first.view.columns[first.column - 1]),
+        rightBar: barIn(tail.view.columns[tail.column + 1]),
+        label: this.label(textMeasurer)
+      };
+    });
+  }
+  /** 房子在整个系统之上，读它所跨的各个整行（中间行即使空白也要补满），两端随首末主体或小节线，跨行时断开的一端锚定在行结构上 */
+  reads(lines, context) {
+    const anchors = this.anchorsOf(lines, context);
+    if (!anchors)
+      return [];
+    const { firstLine, lastLine, head, tail, leftBar, rightBar } = anchors;
+    const reads = [head, tail, leftBar, rightBar].flatMap((host) => host ? [host.node] : []);
+    for (let line = firstLine; line <= lastLine; line++) {
+      reads.push(lines[line], ...firstLine < lastLine ? [{ line, track: (line === lastLine ? tail : head).node.track }] : []);
     }
-    const locate = (node) => {
-      const view = context.lines[node.layoutLine];
-      return { line: node.layoutLine, view, column: view.columnOf(node) };
-    };
-    let [from, to] = [locate(this.from), locate(this.to)];
-    if (from.line > to.line || from.line === to.line && from.column > to.column) {
-      [from, to] = [to, from];
-    }
-    if (from.column < 0 || to.column < 0)
-      return { regions: [], paint() {
-      } };
-    const head = from.view.columns[from.column][0];
-    const tail = to.view.columns[to.column][0];
-    const leftBar = barIn(from.view.columns[from.column - 1]);
-    const rightBar = barIn(to.view.columns[to.column + 1]);
-    const firstLine = head.layoutLine;
-    const lastLine = tail.layoutLine;
-    const size = this.ast.size;
-    const style = {
-      fontSize: size * 0.6,
-      fontFamily: this.ast.font,
-      textAlign: "left",
-      fill: "#000"
-    };
-    const text = this.ast.passes.map((pass) => `${pass}.`).join("");
-    const metrics = context.textMeasurer.measureText(text, style);
+    return reads;
+  }
+  /** 遍数标签从房子左端起，不压首端钩的内沿：startWidth 是房子左端（含半个线宽）到标签右缘 */
+  label(textMeasurer) {
+    const { font, passes } = this.ast;
+    const size = this.ast.size * this.sourceTrack.scale;
+    const style = { fontSize: size * 0.6, fontFamily: font, textAlign: "left", fill: "#000" };
+    const text = passes.map((pass) => `${pass}.`).join("");
+    const metrics = textMeasurer.measureText(text, style);
     const strokeWidth = Math.max(1, size * 0.055);
+    const textX = Math.max(size * 0.15, strokeWidth / 2);
+    return { size, style, text, metrics, strokeWidth, textX, startWidth: Math.max(strokeWidth, strokeWidth / 2 + textX + metrics.w) };
+  }
+  /**
+   * 房子在同一行上容下自己的标签：不足时撑开两端（小节线或首末主体）之间的距离，同列时向右让出；两端的墨迹记在端点上，包住它的框因此容下
+   *
+   * 同一行上房子伸出两端锚点的距离与最小外宽（见 reserveSpan）。两端的位置见 createGeometry：左端在小节线右侧 5 处或首个主体的 body.left，
+   * 右端在小节线上或末个主体的 body.right，线宽各有一半在外；跨列的闭合房子的标签不越过末端钩
+   */
+  prepareHorizontal(lines, context) {
+    const anchors = this.anchorsOf(lines, context);
+    if (!anchors || anchors.firstLine !== anchors.lastLine)
+      return;
+    const { leftBar, rightBar, head, tail, label } = anchors;
+    const { strokeWidth, startWidth } = label;
+    const local = !leftBar && !rightBar && head === tail;
+    reserveSpan(lines[anchors.firstLine], (leftBar ?? head).node, (rightBar ?? tail).node, {
+      left: (leftBar ? -5 : head.box.anchor - (head.ports["body.left"]?.x ?? 0)) + strokeWidth / 2,
+      right: (rightBar ? 0 : (tail.ports["body.right"]?.x ?? tail.box.w) - tail.box.anchor) + strokeWidth / 2,
+      width: startWidth + (local || this.open ? 0 : strokeWidth)
+    });
+  }
+  createGeometry(context) {
+    const { line } = context;
+    const { firstLine, lastLine, head, tail, leftBar, rightBar, label } = this.anchorsOf(context.lines, context);
+    const closed = !this.open;
+    const { size, style, text, metrics, strokeWidth, textX, startWidth } = label;
     const halfStroke = strokeWidth / 2;
     const hook = metrics.h * 1.2;
-    const textX = size * 0.15;
     const textY = (hook - metrics.h) / 2 + metrics.baseline + 2;
-    const startWidth = Math.max(strokeWidth, halfStroke + textX + metrics.w);
     const startBottom = Math.max(hook + halfStroke, textY - metrics.baseline + metrics.h);
     const gap = size * 0.2;
-    const draws = Array.from({ length: lastLine - firstLine + 1 }, (_, offset) => {
-      const line = firstLine + offset;
-      let topTrack = head.track;
-      let hostTop = Infinity;
-      const extents = line !== firstLine && line !== lastLine ? context.getRangeExtents(line) : context.getRangeExtents(line, [head, tail]);
-      for (const [track, extent] of extents) {
-        const y = context.getVisualAxis(line, track) + extent.top;
-        if (y < hostTop) {
-          topTrack = track;
-          hostTop = y;
-        }
+    let topTrack = head.node.track, topAxis = Infinity;
+    for (const track of context.lines[line].trackRuns.keys()) {
+      const axis = context.getVisualAxis(track);
+      if (axis < topAxis) {
+        topAxis = axis;
+        topTrack = track;
       }
-      if (hostTop === Infinity)
-        hostTop = context.getVisualAxis(line, topTrack);
-      const rawLeft = line !== firstLine ? lineEntryX(context, line, topTrack) : leftBar?.layoutLine === line ? leftBar.box.x + leftBar.box.anchor + 5 : head.box.x + (head.ports["body.left"]?.x ?? 0);
-      const rawRight = line !== lastLine ? lineRightX(context, line) : rightBar?.layoutLine === line ? rightBar.box.x + rightBar.box.anchor : tail.box.x + (tail.ports["body.right"]?.x ?? tail.box.w);
-      const left = Math.min(rawLeft, rawRight);
-      const right = Math.max(rawLeft, rawRight);
-      const part = (x, w, bottom) => ({
-        x,
-        y: -halfStroke,
-        w,
-        h: bottom + halfStroke,
-        line,
-        track: topTrack
-      });
-      const parts = [part(left - halfStroke, right - left + strokeWidth, halfStroke)];
-      if (line === firstLine) {
-        parts.push(part(left - halfStroke, startWidth, startBottom));
-      }
-      if (line === lastLine) {
-        parts.push(part(right - halfStroke, strokeWidth, hook + halfStroke));
-      }
-      let lineY = Infinity;
-      for (const part2 of parts) {
-        for (const [track, extent] of context.getHorizontalExtents(line, part2.x, part2.x + part2.w)) {
-          lineY = Math.min(lineY, context.getVisualAxis(line, track) + extent.top - gap - (part2.y + part2.h));
-        }
-      }
-      if (lineY === Infinity)
-        lineY = hostTop - gap - halfStroke;
-      for (const part2 of parts)
-        part2.y += lineY;
-      return { left, right, lineY, line, parts };
-    });
+    }
+    if (topAxis === Infinity)
+      topAxis = context.getVisualAxis(topTrack);
+    const span = context.lineSpan(line, topTrack);
+    const rawLeft = line !== firstLine ? span.left : leftBar ? leftBar.box.x + leftBar.box.anchor + 5 : head.box.x + (head.ports["body.left"]?.x ?? 0);
+    const rawRight = line !== lastLine ? span.right : rightBar ? rightBar.box.x + rightBar.box.anchor : tail.box.x + (tail.ports["body.right"]?.x ?? tail.box.w);
+    const left = Math.min(rawLeft, rawRight);
+    const right = Math.max(rawLeft, rawRight);
+    const part = (x, w, bottom) => ({ x, y: -halfStroke, w, h: bottom + halfStroke });
+    const parts = [part(left - halfStroke, right - left + strokeWidth, halfStroke)];
+    if (line === firstLine) {
+      parts.push(part(left - halfStroke, startWidth, startBottom));
+    }
+    if (line === lastLine && closed) {
+      parts.push(part(right - halfStroke, strokeWidth, hook + halfStroke));
+    }
+    let lineY = Infinity;
+    for (const part2 of parts) {
+      const extent = context.getRangeExtents({ left: part2.x, right: part2.x + part2.w });
+      if (extent)
+        lineY = Math.min(lineY, extent.top - gap - (part2.y + part2.h));
+    }
+    const startX = line === firstLine && leftBar ? leftBar.box.x : left;
+    const staffTop = context.staffExtent(topTrack)?.top ?? topAxis - ((context.lines[line].trackRuns.get(topTrack) ?? []).reduce((max, host) => host.box.x + host.box.w < startX || host.box.x > right ? max : Math.max(max, host.node.mergeKey === MERGE_KEY_ANCHOR ? host.box.visualAxis : host.node.T.isZero() ? 0 : sizeOf(host.node) * 0.5), 0) || size * 0.5);
+    lineY = Math.min(lineY, staffTop - gap - (line === firstLine ? startBottom : hook + halfStroke));
+    for (const part2 of parts)
+      part2.y += lineY;
     return {
-      regions: draws.map(({ parts }) => ({
+      regions: [{
         ...parts[0],
-        w: Math.max(...parts.map((part) => part.x + part.w)) - parts[0].x,
-        h: Math.max(...parts.map((part) => part.h))
-      })),
-      occupancy: draws.flatMap((draw) => draw.parts),
+        w: Math.max(...parts.map((part2) => part2.x + part2.w)) - parts[0].x,
+        h: Math.max(...parts.map((part2) => part2.h))
+      }],
+      occupancy: parts,
       paint(painter) {
         const lineStyle = { stroke: "#000", strokeWidth };
-        for (const { left, right, lineY, line } of draws) {
-          painter.drawLine(left, lineY, right, lineY, lineStyle);
-          if (line === firstLine) {
-            painter.drawLine(left, lineY, left, lineY + hook, lineStyle);
-            painter.drawText(text, left + textX, lineY + textY, style);
-          }
-          if (line === lastLine)
-            painter.drawLine(right, lineY, right, lineY + hook, lineStyle);
+        painter.drawLine(left, lineY, right, lineY, lineStyle);
+        if (line === firstLine) {
+          painter.drawLine(left, lineY, left, lineY + hook, lineStyle);
+          painter.drawText(text, left + textX, lineY + textY, style);
         }
+        if (line === lastLine && closed)
+          painter.drawLine(right, lineY, right, lineY + hook, lineStyle);
       }
     };
   }
 };
 
+// node_modules/jpfun/dist/functions/tie/sugar.js
+var pairSpan = (open, close) => open.end <= close.start ? { start: open.start, end: close.end } : open;
+function createTieObserver(ctx) {
+  const domains = /* @__PURE__ */ new Map();
+  const issues = [];
+  ctx.deferFinalize((result) => {
+    for (const diag of issues) {
+      if (diag instanceof ErrorDiagnostic)
+        throw diag;
+      result.diagnostics.push(diag);
+    }
+    for (const byScope of domains.values()) {
+      for (const { stack } of byScope.values()) {
+        for (const { open } of stack) {
+          const msg = "\u8FDE\u97F3\u7EBF\u62EC\u53F7\u672A\u95ED\u5408\uFF1A\u7F3A\u5C11\u53F3\u62EC\u53F7 ')'";
+          if (open.strict)
+            throw new ErrorDiagnostic("E_TIE_UNCLOSED", msg, open.sourceSpan);
+          result.diagnostics.push(new WarningDiagnostic("W_TIE_UNCLOSED", msg, open.sourceSpan));
+        }
+      }
+    }
+  });
+  return {
+    domains,
+    issues,
+    onTemporal(event) {
+      if (!event.visual)
+        return;
+      const domain = domains.get(event.track)?.get(ctx.scope);
+      if (!domain?.stack.length)
+        return;
+      const target = ASTFunctionNode.findLabelable(event.ast);
+      const endpoint = target ? ctx.getTemporalNodes(target).at(-1) : void 0;
+      if (endpoint?.visual && endpoint.track === event.track)
+        domain.endpoints.push(endpoint);
+    }
+  };
+}
+var TieMarkNode = class extends ASTNodeBase {
+  kind;
+  height;
+  level;
+  strict;
+  constructor(sourceSpan, kind, ctx, height, level) {
+    super(sourceSpan, null);
+    this.kind = kind;
+    this.height = height;
+    this.level = level;
+    this.strict = Boolean(ctx.variables.strict);
+  }
+  loweringEnter(ctx, track) {
+    const { domains, issues } = ctx.useTemporalObserver(createTieObserver);
+    let byScope = domains.get(track);
+    let domain = byScope?.get(ctx.scope);
+    if (this.kind === "open") {
+      if (!byScope)
+        domains.set(track, byScope = /* @__PURE__ */ new Map());
+      if (!domain)
+        byScope.set(ctx.scope, domain = { endpoints: [], stack: [] });
+      domain.stack.push({ open: this, firstIndex: domain.endpoints.length });
+      return [];
+    }
+    if (!domain?.stack.length) {
+      const msg = "\u591A\u4F59\u7684\u8FDE\u97F3\u7EBF\u53F3\u62EC\u53F7 ')'\uFF1A\u524D\u9762\u6CA1\u6709\u5339\u914D\u7684 '('";
+      issues.push(this.strict ? new ErrorDiagnostic("E_TIE_UNMATCHED_CLOSE", msg, this.sourceSpan) : new WarningDiagnostic("W_TIE_UNMATCHED_CLOSE", msg, this.sourceSpan));
+      return [];
+    }
+    const { endpoints, stack } = domain;
+    const emit = ({ open }, first, last2) => {
+      ctx.addAttachment(new TieLayoutAttachment([first, last2], open.height, open.level, pairSpan(open.sourceSpan, this.sourceSpan)));
+    };
+    const top = stack[stack.length - 1];
+    const last = endpoints.at(-1);
+    const topHas = top.firstIndex < endpoints.length;
+    const topValid = topHas && endpoints[top.firstIndex] !== last;
+    if (!topValid && topHas && stack.length >= 2) {
+      const second = stack[stack.length - 2];
+      if (second.firstIndex < endpoints.length && endpoints[second.firstIndex] !== last) {
+        stack.splice(stack.length - 2, 1);
+        emit(second, endpoints[second.firstIndex], last);
+        return [];
+      }
+    }
+    stack.pop();
+    if (topValid)
+      emit(top, endpoints[top.firstIndex], last);
+    else {
+      const strict = top.open.strict || this.strict;
+      const span = pairSpan(top.open.sourceSpan, this.sourceSpan);
+      if (topHas) {
+        const msg = "\u8FDE\u97F3\u7EBF\u62EC\u53F7\u5185\u53EA\u6709\u4E00\u4E2A\u6709\u6548\u7AEF\u70B9\uFF0C\u65E0\u6CD5\u5F62\u6210\u8FDE\u97F3\u7EBF";
+        issues.push(strict ? new ErrorDiagnostic("E_TIE_SINGLE_ENDPOINT", msg, span) : new WarningDiagnostic("W_TIE_SINGLE_ENDPOINT", msg, span));
+      } else {
+        const msg = "\u8FDE\u97F3\u7EBF\u62EC\u53F7\u5185\u6CA1\u6709\u53EF\u8FDE\u63A5\u7684\u97F3\u7B26";
+        issues.push(strict ? new ErrorDiagnostic("E_TIE_EMPTY", msg, span) : new WarningDiagnostic("W_TIE_EMPTY", msg, span));
+      }
+    }
+    if (!stack.length)
+      endpoints.length = 0;
+    return [];
+  }
+  toString() {
+    return this.kind === "open" ? "(" : ")";
+  }
+};
+function deSugarTieRelation(ctx, nodes, at) {
+  const sugar = nodes[at];
+  const kind = sugar.data;
+  const [height, level] = kind === "open" ? resolveTieOptions(/* @__PURE__ */ new Map(), ctx, sugar.span) : [0, 0];
+  ctx.pushNode(new TieMarkNode(sugar.span, kind, ctx, height, level));
+  return at + 1;
+}
+function deSugarTieAtom(source, start) {
+  const ch = source[start];
+  if (ch !== "(" && ch !== ")")
+    return null;
+  return {
+    next: start + 1,
+    node: {
+      kind: "sugar",
+      data: ch === "(" ? "open" : "close",
+      span: { start, end: start + 1 },
+      syntaxKind: "operator",
+      relation: deSugarTieRelation
+    }
+  };
+}
+
+// node_modules/jpfun/dist/playback/event.js
+var EVENT_PRIORITY = {
+  "time-signature": 0,
+  "program-change": 1,
+  "note-off": 2,
+  "note-on": 3
+};
+function comparePlaybackEvents(left, right) {
+  return left.at.compare(right.at) || EVENT_PRIORITY[left.kind] - EVENT_PRIORITY[right.kind];
+}
+function sameTrackAndPitch(a, b) {
+  return a.track === b.track && a.midi === b.midi && a.percussion === b.percussion;
+}
+function emitNotes(trackOrder, notes, effects, context) {
+  const canAbsorb = (from, to) => sameTrackAndPitch(from, to) && effects.get(to)?.transforms?.length === 0;
+  const sounds = [];
+  const groups = /* @__PURE__ */ new Map();
+  for (const note of notes) {
+    const { previous, transforms, next: following } = effects.get(note);
+    if (previous && canAbsorb(previous, note))
+      continue;
+    let next = following;
+    let end = note.end;
+    let merged;
+    while (next && canAbsorb(note, next)) {
+      merged ??= [...note.sourceSpans];
+      merged.push(...next.sourceSpans);
+      end = next.end;
+      next = effects.get(next).next;
+    }
+    const sourceSpans = merged ? Object.freeze(merged) : note.sourceSpans;
+    if (!transforms?.length && !previous && !next) {
+      sounds.push(merged ? { ...note, end, sourceSpans } : note);
+      continue;
+    }
+    let parts = [{ ...note, start: note.start.clone(), end: end.clone(), sourceSpans }];
+    for (const transform of transforms ?? [])
+      parts = transform(context, parts) ?? parts;
+    let startsHere = false;
+    const group = [];
+    for (const part of parts) {
+      if (!Number.isFinite(part.start.toNumber()) || !Number.isFinite(part.end.toNumber()) || part.start.compare(note.start) < 0 || part.end.compare(end) > 0 || part.end.compare(part.start) <= 0) {
+        throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4F4D\u4E8E\u539F\u97F3\u6BB5\u533A\u95F4\u5185\u4E14\u65F6\u503C\u4E3A\u6B63", note.sourceSpans[0]);
+      }
+      startsHere ||= part.start.equals(note.start);
+      const sound = { ...part, start: part.start.clone(), end: part.end.clone() };
+      if (previous || next) {
+        group.push(Object.assign(sound, { id: sounds.length, sourceSpans: [...part.sourceSpans] }));
+      }
+      sounds.push(sound);
+    }
+    if (!startsHere) {
+      throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4FDD\u6301\u539F\u97F3\u6BB5\u7684\u8D77\u70B9", note.sourceSpans[0]);
+    }
+    if (group.length)
+      groups.set(note, { sounds: group, next });
+  }
+  const trackIds = /* @__PURE__ */ new Map();
+  for (const sound of sounds)
+    if (sound)
+      trackIds.set(sound.track, -1);
+  const order = /* @__PURE__ */ new Set([...trackOrder, ...trackIds.keys()]);
+  const tracks = [...order].filter((track) => trackIds.has(track));
+  tracks.forEach((track, id) => trackIds.set(track, id));
+  for (const [note, first] of groups) {
+    if (effects.get(note).previous)
+      continue;
+    let group = first;
+    while (group.next) {
+      const { start } = group.next;
+      const next = groups.get(group.next);
+      for (const tail of group.sounds) {
+        if (!tail.end.equals(start))
+          continue;
+        const index = next.sounds.findIndex((head2) => head2.start.equals(start) && sameTrackAndPitch(tail, head2));
+        if (index < 0)
+          continue;
+        const head = next.sounds[index];
+        tail.end = head.end;
+        tail.sourceSpans.push(...head.sourceSpans);
+        next.sounds[index] = tail;
+        sounds[head.id] = void 0;
+      }
+      group = next;
+    }
+  }
+  const events = [];
+  for (const [noteId, sound] of sounds.entries()) {
+    if (!sound)
+      continue;
+    const { start, end, midi, velocity, percussion, sourceSpans } = sound;
+    const track = trackIds.get(sound.track);
+    events.push({ kind: "note-on", at: start.clone(), noteId, track, midi, velocity, ...percussion && { percussion }, sourceSpans }, { kind: "note-off", at: end.clone(), noteId, track, midi });
+  }
+  return { events, tracks, trackIds };
+}
+
 // node_modules/jpfun/dist/functions/tie/index.js
-var tieEndpoints = /* @__PURE__ */ new WeakMap();
-var notesByOriginNode = /* @__PURE__ */ new WeakMap();
-function endpointNotes(notes, endpoint) {
-  let index = notesByOriginNode.get(notes);
+var TIE_ENDPOINT = /* @__PURE__ */ Symbol("tie.endpoint");
+var TIE_NOTES = /* @__PURE__ */ Symbol("tie.notes");
+function endpointNotes(context, endpoint) {
+  let index = context[TIE_NOTES];
   if (!index) {
-    index = /* @__PURE__ */ new Map();
-    for (const note of notes) {
+    index = context[TIE_NOTES] = /* @__PURE__ */ new Map();
+    for (const note of context.notes) {
+      const leaf = note.origins.at(-1)?.node;
       for (const { node } of note.origins) {
-        if (!tieEndpoints.has(node))
+        if (!(TIE_ENDPOINT in node) || leaf && leaf.track !== node.track)
           continue;
         const group = index.get(node);
         if (group)
@@ -13454,155 +14194,175 @@ function endpointNotes(notes, endpoint) {
           index.set(node, [note]);
       }
     }
-    notesByOriginNode.set(notes, index);
   }
   return index.get(endpoint) ?? [];
 }
-var CUBIC_LIFT = 4 / 3;
 var THICKNESS_RATIO = 0.09;
-var AUTO_SPAN_RATIO = 2.5;
-var AUTO_HEIGHT_RATIO = 0.5;
+var AUTO_MAX_HEIGHT_RATIO = 1;
+var AUTO_HALF_SPAN_RATIO = 2.4;
 var CROSS_LINE_HEIGHT_RATIO = 0.45;
-var TieFunction = class extends ASTFunctionNode {
+var arcHandleRun = (span, size) => Math.min(span * 0.25, size * 0.4 + span * 0.05);
+var autoTieHeight = (span, size) => span <= 0 ? 0 : size * AUTO_MAX_HEIGHT_RATIO * (2 / Math.PI) * Math.atan(span / (size * AUTO_HALF_SPAN_RATIO));
+var TieNode = class extends ASTFunctionNode {
   static def = {
     name: ["tie"],
     description: "\u8FDE\u97F3\u7EBF",
     details: `~~~jpfun
+(1 2 3)  % \u6216 (1 (2) 3) \u8FDE\u7EED\u8FDE\u97F3
 1@a 2 3@b @tie(a, b, height=0.5em)
 ~~~
-- **\u4F4D\u7F6E\u53C2\u6570**\uFF1A\u7AEF\u70B9\u6807\u7B7E\uFF0C\u53EF\u4F20\u591A\u4E2A\uFF0C\u6309\u987A\u5E8F\u8FDE\u63A5\uFF1B\u7701\u7565\u65F6\u67E5\u627E\u6700\u8FD1\u7684\u53EF\u6807\u8BB0\u5BF9\u8C61\uFF0C\u5305\u62EC\u589E\u65F6\u7EBF
-- **height**\uFF1A\u4EC5\u547D\u540D\u7684\u5F27\u7EBF\u9AD8\u5EA6\u53C2\u6570\uFF0C\u9ED8\u8BA4 \`0\`\uFF08\u81EA\u52A8\uFF09\uFF1B\u975E\u6B63\u6570\u6309\u6C34\u5E73\u8DE8\u5EA6\u81EA\u52A8\u8C03\u6574\uFF0C\u5728 \`2.5em\` \u8DE8\u5EA6\u5904\u5E73\u6ED1\u8FBE\u5230 \`0.5em\` \u4E0A\u9650\uFF0C\u6B63\u6570\u6307\u5B9A\u56FA\u5B9A\u5F27\u9AD8\u3002em \u76F8\u5BF9\u8C03\u7528\u5904\u5B57\u53F7\uFF1B\u53EF\u7528 \`@set(tie.height=0.8em)\` \u8BBE\u7F6E\u5C40\u90E8\u9ED8\u8BA4\u503C\uFF0C\u663E\u5F0F\u4F20\u53C2\u4F18\u5148
+- **\u62EC\u53F7\u7B80\u5199**\uFF1A\`(\u2026)\` \u8FDE\u63A5\u9996\u5C3E\u7AEF\u70B9\uFF0C\u652F\u6301\u5D4C\u5957\u4E0E\u8FDE\u7EED\u8FDE\u97F3 \`(1 (2) 3)\`\uFF0C\u5E76\u53EF\u8DE8 \`{\`/\`}\` \u4E0E\u540C\u7F16\u5236 \`N:\` \u7CFB\u7EDF\u8FB9\u754C\uFF1B\`(\` \u5904\u5FEB\u7167 \`tie.height\` \u4E0E \`tie.level\` \u9ED8\u8BA4\u503C
+  - \u62EC\u53F7\u4E0D\u7A7F\u8D8A \`@grace\`\uFF08\`<\`/\`>\`\uFF09\u3001\`@up\`/\`@down\`\uFF08\`^\`/\`_\`\uFF09\u9694\u79BB\u57DF\u53CA\u4E0D\u540C\u97F3\u8F68/\u58F0\u90E8\uFF1B\u8FD9\u7C7B\u8DE8\u6210\u5458\u6216\u8DE8\u58F0\u90E8\u8FDE\u7EBF\u8BF7\u4F7F\u7528 \`@\u6807\u7B7E\` + \`@tie(a, b)\`
+- **\u989D\u5916\u4F4D\u7F6E\u53C2\u6570**\uFF1A\u7AEF\u70B9\u6807\u7B7E\uFF0C\u6309\u987A\u5E8F\u8FDE\u63A5\uFF1B\u4E0D\u8DB3\u4E24\u4E2A\u65F6\u5411\u524D\u67E5\u627E\u6700\u8FD1\u7684\u53EF\u6807\u8BB0\u5BF9\u8C61\uFF0C\u5305\u62EC\u589E\u65F6\u7EBF
 
-\u540C\u884C\u7AEF\u70B9\u7528\u4E00\u6761\u5F27\u7EBF\u8FDE\u63A5\uFF0C\u81EA\u52A8\u9AD8\u5EA6\u6309\u6C34\u5E73\u8DE8\u5EA6\u8BA1\u7B97\uFF1B\u8DE8\u884C\u65F6\u81EA\u52A8\u62C6\u6210\u591A\u6BB5\uFF0C\u81EA\u52A8\u6A21\u5F0F\u4E0B\u5404\u6BB5\u7EDF\u4E00\u4F7F\u7528 \`0.45em\` \u9AD8\u5EA6\u3002\u540C\u8F68\u540C\u97F3\u4E14\u65F6\u95F4\u8FDE\u7EED\u7684\u97F3\u6BB5\u5EFA\u7ACB\u64AD\u653E\u8FDE\u63A5\uFF1A\u672A\u53E6\u52A0\u4FEE\u9970\u7684\u540E\u7EE7\u97F3\u6BB5\u5E76\u5165\u524D\u6BB5\u5171\u540C\u5C55\u5F00\uFF08\u5982 \`1 ^ $tr 1 @tie()\` \u5168\u7A0B\u98A4\u97F3\uFF09\uFF0C\u5E26\u72EC\u7ACB\u4FEE\u9970\u7684\u540E\u7EE7\u97F3\u6BB5\u4ECE\u81EA\u8EAB\u8D77\u70B9\u751F\u6548\uFF08\u5982 \`1 1 ^ $tr @tie()\` \u4ECE\u7B2C\u4E8C\u62CD\u5F00\u59CB\u98A4\u97F3\uFF09\u3002\u6D89\u53CA\u589E\u65F6\u7EBF\u7684\u8FDE\u63A5\u4EC5\u7ED8\u5236\uFF0C\u4E0D\u5408\u5E76\u64AD\u653E\u97F3\u7B26\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "label",
+\u8DE8\u884C\u65F6\u9996\u5C3E\u6BB5\u63A5\u5728\u7AEF\u70B9\u4E0A\uFF0C\u4E2D\u95F4\u884C\u7684\u6A2A\u7EBF\u4F9D\u6B21\u6392\u5728\u5DF2\u6709\u5185\u5BB9\u4E0A\u65B9\u3002\u540C\u8F68\u540C\u97F3\u4E14\u65F6\u95F4\u8FDE\u7EED\u7684\u97F3\u6BB5\u5EFA\u7ACB\u64AD\u653E\u8FDE\u63A5\uFF1A\u672A\u53E6\u52A0\u4FEE\u9970\u7684\u540E\u7EE7\u97F3\u6BB5\u5E76\u5165\u524D\u6BB5\u5171\u540C\u5C55\u5F00\uFF08\u5982 \`1 ^ $tr 1 @tie()\` \u5168\u7A0B\u98A4\u97F3\uFF09\uFF0C\u5E26\u72EC\u7ACB\u4FEE\u9970\u7684\u540E\u7EE7\u97F3\u6BB5\u4ECE\u81EA\u8EAB\u8D77\u70B9\u751F\u6548\uFF08\u5982 \`1 1 ^ $tr @tie()\` \u4ECE\u7B2C\u4E8C\u62CD\u5F00\u59CB\u98A4\u97F3\uFF09\u3002\u6D89\u53CA\u589E\u65F6\u7EBF\u7684\u8FDE\u63A5\u4EC5\u7ED8\u5236\uFF0C\u4E0D\u5408\u5E76\u64AD\u653E\u97F3\u7B26\u3002`,
+    extraArgs: "label",
     args: [{
       name: "height",
       namedOnly: true,
-      description: "\u5F27\u7EBF\u9AD8\u5EA6\uFF0C\u652F\u6301 px/em\uFF1Bem \u76F8\u5BF9\u8C03\u7528\u5904\u5B57\u53F7\uFF0C\u975E\u6B63\u6570\u81EA\u52A8\u8C03\u6574\uFF0C\u6700\u9AD8 0.5em",
+      description: "\u5F27\u9876\u9AD8\u51FA\u8F83\u9AD8\u7AEF\u70B9\u7684\u8DDD\u79BB\uFF1B\u975E\u6B63\u6570\u6309\u8DE8\u5EA6\u81EA\u52A8\u7F29\u653E\uFF0C\u8DE8\u884C\u65F6\u5404\u6BB5\u7EDF\u4E00\u4E3A 0.45em",
       type: "length",
-      default: { value: 0, unit: "em" }
+      default: { px: 0, em: 0 }
+    }, {
+      name: "level",
+      namedOnly: true,
+      description: "\u540C\u884C\u540C\u8F68\u8FDE\u7EED\u7AEF\u70B9\u9AD8\u5DEE\u4E0D\u8D85\u8FC7\u6B64\u503C\u65F6\u62C9\u5E73\u5230\u6700\u9AD8\u7AEF\u70B9\uFF1B0.23em \u6070\u4E3A\u4E00\u4E2A\u516B\u5EA6\u70B9\uFF0C\u975E\u6B63\u6570\u5173\u95ED",
+      type: "length",
+      default: { px: 0, em: 0 }
     }]
   };
+  static deSugarAtom = deSugarTieAtom;
   endPoints = [];
   height;
+  level;
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
-    const [height] = this.getArgValue(args, ctx);
+    [this.height, this.level] = resolveTieOptions(args, ctx, sourceSpan);
     for (const [key, value] of args) {
       if (typeof key === "number")
         this.endPoints.push(value);
     }
-    let k = ctx.labelableNodes.length - 1;
-    while (this.endPoints.length < 2 && k >= 0) {
-      const candidate = ctx.labelableNodes[k--];
-      if (!candidate || this.endPoints.includes(candidate))
-        continue;
-      this.endPoints.unshift(candidate);
+    for (let k = ctx.labelableNodes.length - 1; this.endPoints.length < 2 && k >= 0; k--) {
+      const candidate = ctx.labelableNodes[k];
+      if (candidate && !this.endPoints.includes(candidate))
+        this.endPoints.unshift(candidate);
     }
     if (this.endPoints.length < 2) {
       throw new ErrorDiagnostic("E_NOT_ENOUGH_ARGS", "@{fn} \u8FDE\u97F3\u7EBF\u9700\u8981\u81F3\u5C11\u4E24\u4E2A\u7AEF\u70B9", sourceSpan, { fn: "tie" });
     }
-    this.height = Math.max(0, ctx.length2px(height));
   }
   /**
    * tie 不推进时间
    * lowering 只把 AST 端点解析成稳定的 temporal 对象引用
    */
   loweringEnter(ctx) {
-    const endPoints = [];
-    for (const ast of this.endPoints) {
-      const temporal = ctx.getTemporalNodes(ast).at(-1);
-      if (!temporal || !isVisualTemporalNode(temporal))
-        continue;
-      endPoints.push(temporal);
-    }
+    const endPoints = this.endPoints.map((ast) => ctx.getTemporalNodes(ast).at(-1)).filter((temporal) => !!temporal?.visual);
     if (endPoints.length < 2) {
       ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("tie", this.sourceSpan));
-      return [];
+    } else {
+      ctx.addAttachment(new TieLayoutAttachment(endPoints, this.height, this.level, this.sourceSpan));
     }
-    ctx.addAttachment(new TieLayoutAttachment(endPoints, this.height, this.sourceSpan));
     return [];
   }
   toString(source) {
     const labels = this.endPoints.map((endpoint) => endpoint.label);
     if (labels.some((label) => label === void 0))
       return source.slice(this.sourceSpan.start, this.sourceSpan.end);
-    return `@tie(${labels.join(", ")}, height=${this.height}px)`;
+    return `@tie(${labels.join(", ")}, height=${this.height}px, level=${this.level}px)`;
   }
 };
-var TieNode = TieFunction;
+function resolveTieOptions(args, ctx, span) {
+  return argValues(TieNode.def, args, ctx, "tie", span).map((length) => Math.max(0, ctx.length2px(length)));
+}
+function reserveTieClearance(host, peak) {
+  const { box, ports } = host;
+  const size = sizeOf(host.node);
+  const left = ports["body.left"]?.x ?? 0;
+  const right = ports["body.right"]?.x ?? box.w;
+  const halfWidth = Math.max(0, box.anchor - left, right - box.anchor);
+  const refSpan = size * AUTO_HALF_SPAN_RATIO;
+  const u = Math.min(0.5, halfWidth / refSpan);
+  const a = arcHandleRun(refSpan, size) / refSpan;
+  let lo = 0, hi = 0.5;
+  for (let i = 0; i < 12; i++) {
+    const t2 = (lo + hi) * 0.5;
+    const x = t2 * (3 * a + t2 * (3 - 9 * a + t2 * (6 * a - 2)));
+    if (x < u)
+      lo = t2;
+    else
+      hi = t2;
+  }
+  const t = (lo + hi) * 0.5;
+  const height = size * 0.1 + 4 * t * (1 - t) * peak;
+  const content = getLayoutBounds(host, true);
+  reserveHost(host, { top: box.y + box.visualAxis - content.y + height });
+}
 var TieLayoutAttachment = class {
-  kind = "tie";
-  layer = "foreground";
-  sourceSpan;
   endPoints;
   height;
-  size;
-  /** 弧带中部厚度；两端收尖到 0。端点字号不随布局变化，可以一次算定 */
-  thickness;
-  constructor(endPoints, height, sourceSpan) {
+  level;
+  sourceSpan;
+  kind = "tie";
+  layer = "foreground";
+  /** 端点留空的弧高；跨轨弧线必然穿过两轨之间，加高留空只会撑开轨距，因此只有同轨连音线按显式弧高留空 */
+  clearance;
+  constructor(endPoints, height, level, sourceSpan) {
     this.endPoints = endPoints;
-    const fixed = endPoints.every((endpoint) => endpoint.track === endPoints[0].track) ? height : 0;
-    for (const endpoint of endPoints) {
-      const peak = tieEndpoints.get(endpoint);
-      tieEndpoints.set(endpoint, Math.max(peak ?? 0, fixed || endpoint.ast.size * AUTO_HEIGHT_RATIO));
-      if (peak !== void 0)
-        continue;
-      const prepareLayout = endpoint.prepareLayout;
-      endpoint.prepareLayout = (context) => {
-        prepareLayout.call(endpoint, context);
-        const size = endpoint.ast.size;
-        const left = endpoint.ports["body.left"]?.x ?? 0;
-        const right = endpoint.ports["body.right"]?.x ?? endpoint.box.w;
-        const halfWidth = Math.max(0, endpoint.box.anchor - left, right - endpoint.box.anchor);
-        const u = Math.min(0.5, halfWidth / (size * AUTO_SPAN_RATIO));
-        let t = Math.min(0.5, u / 0.75);
-        t = u / (0.75 * (1 + 2 * t * (1 - t)));
-        t = Math.min(0.5, u / (0.75 * (1 + 2 * t * (1 - t))));
-        endpoint.decorations.push({
-          above: { order: 200, height: size * 0.1 + 4 * t * (1 - t) * tieEndpoints.get(endpoint) }
-        });
-      };
-    }
     this.height = height;
+    this.level = level;
     this.sourceSpan = sourceSpan;
-    this.size = endPoints.reduce((current, endpoint) => Math.max(current, endpoint.ast.size), 0);
-    this.thickness = Math.max(1.2, this.size * THICKNESS_RATIO);
+    for (const endpoint of endPoints)
+      endpoint[TIE_ENDPOINT] = true;
+    this.clearance = endPoints.every((endpoint) => endpoint.track === endPoints[0].track) ? height : 0;
+  }
+  reserve(host) {
+    const size = sizeOf(host.node);
+    reserveTieClearance(host, this.clearance || autoTieHeight(size * AUTO_HALF_SPAN_RATIO, size));
+  }
+  /** 端点所在的谱面行，以及各行上经过的弧（i 表示第 i - 1 与第 i 个端点之间）；行划分之后不再变。缺省读集与各段所在的轨一致 */
+  spansOf({ lineOf, scratch }) {
+    return scratch(this, () => {
+      const lines = this.endPoints.map(lineOf);
+      let size = sizeOf(this.endPoints[0]);
+      const arcs = /* @__PURE__ */ new Map();
+      for (let i = 1; i < lines.length; i++) {
+        size = Math.max(size, sizeOf(this.endPoints[i]));
+        for (let line = Math.min(lines[i - 1], lines[i]); line <= Math.max(lines[i - 1], lines[i]); line++) {
+          const list = arcs.get(line);
+          if (list)
+            list.push(i);
+          else
+            arcs.set(line, [i]);
+        }
+      }
+      return { lines, arcs, size, thickness: Math.max(1.2, size * THICKNESS_RATIO) };
+    });
   }
   /**
    * 为同轨、同音且时间相接的逻辑音段建立连接，各次反复及各段装饰保持独立
    * 此时只匹配来源和逻辑音高，实际子音是否能合并由声音展开后的核心处理
    */
   applyPlayback(context) {
-    for (const head of endpointNotes(context.notes, this.endPoints[0])) {
-      let previous = head;
-      for (let index = 1; index < this.endPoints.length; index++) {
-        const next = endpointNotes(context.notes, this.endPoints[index]).find((note) => note !== previous && note.track === previous.track && note.midi === previous.midi && note.percussion === previous.percussion && previous.end.equals(note.start) && context.connect(previous, note));
-        if (!next)
-          break;
-        previous = next;
+    for (let i = 1; i < this.endPoints.length; i++) {
+      let a = this.endPoints[i - 1], b = this.endPoints[i];
+      if ((a.t.compare(b.t) || a.order - b.order) > 0)
+        [a, b] = [b, a];
+      const targets = endpointNotes(context, b);
+      for (const from of endpointNotes(context, a)) {
+        for (const to of targets) {
+          if (from === to || !sameTrackAndPitch(from, to))
+            continue;
+          if (from.end.equals(to.start) && context.connect(from, to))
+            break;
+        }
       }
     }
   }
   createGeometry(context) {
     const segments = this.createSegments(context);
-    const regions = segments.map(({ commands, ...region }) => region);
-    const occupancy = segments.map((segment) => {
-      const hostExtent = context.getHostExtent(segment.line, segment.track);
-      const bottom = hostExtent ? Math.max(segment.y, context.getVisualAxis(segment.line, segment.track) + hostExtent.top) : segment.y + segment.h;
-      return {
-        x: segment.x,
-        y: segment.y,
-        w: segment.w,
-        h: bottom - segment.y,
-        line: segment.line,
-        track: segment.track
-      };
-    });
     return {
-      regions,
-      occupancy,
+      // 跨轨的弧在两轨的公共框架里测量，此时内部的轨距已定，弧带只撑开整体外沿
+      regions: segments.map(({ commands, ...region }) => region),
       paint(painter) {
         for (const segment of segments) {
           painter.drawPath(segment.commands, { fill: "#000" });
@@ -13610,80 +14370,98 @@ var TieLayoutAttachment = class {
       }
     };
   }
-  tiePort(node) {
-    const port = node.ports["tie.top"];
-    if (port) {
-      return {
-        x: node.box.x + port.x,
-        y: node.box.y + port.y
-      };
-    }
-    return {
-      x: node.box.x + node.box.anchor,
-      y: getLayoutBounds(node, true).y
-    };
+  tiePort(host) {
+    const port = host.ports["tie.top"];
+    if (port)
+      return { x: host.box.x + port.x, y: host.box.y + port.y };
+    return { x: host.box.x + host.box.anchor, y: getLayoutBounds(host, true).y };
   }
-  /** 根据端点固化后的行号选择同行弧线或跨行分段 */
+  /**
+   * 本行端点的连音线端口，按端点下标稀疏索引
+   * 同行同轨的连续端点整段比较，高差不超过 level 时统一抬到最高端点，共用端点在两侧弧线上因此同高
+   */
+  levelPorts(context, lines) {
+    const ports = [];
+    for (let k = 0; k < lines.length; k++)
+      if (lines[k] === context.line)
+        ports[k] = this.tiePort(context.hostOf(this.endPoints[k]));
+    if (this.level <= 0)
+      return ports;
+    for (let start = ports.findIndex(Boolean), end; start >= 0 && start < ports.length; start = end) {
+      const { track } = this.endPoints[start];
+      for (end = start + 1; ports[end] && this.endPoints[end].track === track; end++)
+        ;
+      const ys = ports.slice(start, end).map((port) => port.y);
+      const top = Math.min(...ys);
+      if (Math.max(...ys) - top <= this.level + 1e-6)
+        for (let k = start; k < end; k++)
+          ports[k] = { x: ports[k].x, y: top };
+      while (end < ports.length && !ports[end])
+        end++;
+    }
+    return ports;
+  }
+  /** 本行上的各段：同行弧线，或跨行的首段、中间行的水平段与末段 */
   createSegments(context) {
+    const { line } = context;
+    const { lines, arcs, size, thickness } = this.spansOf(context);
+    const ports = this.levelPorts(context, lines);
     const segments = [];
-    for (let i = 1; i < this.endPoints.length; i++) {
-      let startNode = this.endPoints[i - 1];
-      let endNode = this.endPoints[i];
-      if (startNode.layoutLine > endNode.layoutLine)
-        [startNode, endNode] = [endNode, startNode];
-      const start = this.tiePort(startNode);
-      const end = this.tiePort(endNode);
-      if (startNode.layoutLine === endNode.layoutLine) {
-        const startTop = this.hostTop(context, startNode.layoutLine, startNode.track);
-        const endTop = this.hostTop(context, endNode.layoutLine, endNode.track);
-        segments.push(this.arcSegment(start, end, startNode.layoutLine, startTop <= endTop ? startNode.track : endNode.track));
-        continue;
+    const height = this.height > 0 ? this.height : size * CROSS_LINE_HEIGHT_RATIO;
+    let top = Infinity;
+    for (const i of arcs.get(line) ?? []) {
+      const [a, b] = lines[i - 1] > lines[i] ? [i, i - 1] : [i - 1, i];
+      const startNode = this.endPoints[a];
+      const endNode = this.endPoints[b];
+      const first = lines[a], last = lines[b];
+      let segment;
+      if (first === last) {
+        segment = this.arcSegment(ports[a], ports[b], size, thickness);
+      } else if (line === first) {
+        segment = this.openingSegment(ports[a], context.lineSpan(line, startNode.track).right, height, thickness);
+      } else if (line === last) {
+        segment = this.closingSegment(context.lineSpan(line, endNode.track).left, ports[b], height, thickness);
+      } else {
+        const track = startNode.track;
+        const span = context.lineSpan(line, track);
+        const above = context.getRangeExtents(span)?.top ?? context.getVisualAxis(track);
+        const y = Math.min(top, above) - Math.max(height, 2 * thickness);
+        segment = this.horizontalSegment(span.left, span.right, y, thickness);
       }
-      const height = this.height > 0 ? this.height : this.size * CROSS_LINE_HEIGHT_RATIO;
-      segments.push(this.openingSegment(start, lineRightX(context, startNode.layoutLine), height, startNode.layoutLine, startNode.track));
-      for (let line = startNode.layoutLine + 1; line < endNode.layoutLine; line++) {
-        segments.push(this.horizontalSegment(lineEntryX(context, line, startNode.track), lineRightX(context, line), this.hostTop(context, line, startNode.track) - height, line, startNode.track));
-      }
-      segments.push(this.closingSegment(lineEntryX(context, endNode.layoutLine, endNode.track), end, height, endNode.layoutLine, endNode.track));
+      segments.push(segment);
+      if (segment.w > 0)
+        top = Math.min(top, segment.y);
     }
     return segments;
   }
-  resolveHeight(span) {
-    if (this.height > 0)
-      return this.height;
-    const ratio = Math.min(1, span / (this.size * AUTO_SPAN_RATIO));
-    return this.size * AUTO_HEIGHT_RATIO * ratio * (2 - ratio);
-  }
-  hostTop(context, line, track) {
-    return context.getVisualAxis(line, track) + (context.getHostExtent(line, track)?.top ?? 0);
-  }
-  /** 一条三次贝塞尔的外缘配上反向内缘，得到两端收尖、中部最厚的乐谱弧线 */
-  arcSegment(startInput, endInput, line, track) {
-    let start = startInput;
-    let end = endInput;
+  /** 一条三次贝塞尔的外缘配上反向内缘，得到两端收尖、中部最厚的乐谱弧线；弧高从较高端点量起 */
+  arcSegment(start, end, size, thickness) {
     if (start.x > end.x)
       [start, end] = [end, start];
-    const run = (end.x - start.x) * 0.25;
+    const span = end.x - start.x;
+    const run = arcHandleRun(span, size);
     const leftX = start.x + run;
     const rightX = end.x - run;
-    const lift = this.resolveHeight(end.x - start.x) * CUBIC_LIFT;
-    const inner = Math.max(0, lift - this.thickness * CUBIC_LIFT);
+    const height = this.height > 0 ? this.height : autoTieHeight(span, size);
+    const drop = Math.abs(end.y - start.y);
+    const lift = cubicLift(height, drop);
+    const inner = cubicLift(height - thickness, drop);
     const commands = [
       { op: "M", x: start.x, y: start.y },
       { op: "C", cx1: leftX, cy1: start.y - lift, cx2: rightX, cy2: end.y - lift, x: end.x, y: end.y },
       { op: "C", cx1: rightX, cy1: end.y - inner, cx2: leftX, cy2: start.y - inner, x: start.x, y: start.y },
       { op: "Z" }
     ];
-    return makeSegment(commands, line, track);
+    return makeSegment(commands);
   }
   /** 跨行首段：从端点起弧，随后水平延伸到右边界 */
-  openingSegment(start, right, height, line, track) {
+  openingSegment(start, right, height, thickness) {
     const plateauY = start.y - height;
     const run = height * 1.2;
     right = Math.max(right, start.x + run);
     const curveX = start.x + run;
     const controlX = start.x + run * 0.45;
-    const bottom = plateauY + this.thickness;
+    const bottom = plateauY + thickness;
     return makeSegment([
       { op: "M", x: start.x, y: start.y },
       { op: "Q", cx: controlX, cy: plateauY, x: curveX, y: plateauY },
@@ -13692,16 +14470,16 @@ var TieLayoutAttachment = class {
       { op: "L", x: curveX, y: bottom },
       { op: "Q", cx: controlX, cy: bottom, x: start.x, y: start.y },
       { op: "Z" }
-    ], line, track);
+    ]);
   }
   /** 跨行末段：从左边界水平进入，最后落弧到端点 */
-  closingSegment(left, end, height, line, track) {
+  closingSegment(left, end, height, thickness) {
     const plateauY = end.y - height;
     const run = height * 1.2;
     left = Math.min(left, end.x - run);
     const curveX = end.x - run;
     const controlX = end.x - run * 0.45;
-    const bottom = plateauY + this.thickness;
+    const bottom = plateauY + thickness;
     return makeSegment([
       { op: "M", x: left, y: plateauY },
       { op: "L", x: curveX, y: plateauY },
@@ -13709,24 +14487,35 @@ var TieLayoutAttachment = class {
       { op: "Q", cx: controlX, cy: bottom, x: curveX, y: bottom },
       { op: "L", x: left, y: bottom },
       { op: "Z" }
-    ], line, track);
+    ]);
   }
-  horizontalSegment(left, right, y, line, track) {
+  horizontalSegment(left, right, y, thickness) {
     return makeSegment([
       { op: "M", x: left, y },
       { op: "L", x: right, y },
-      { op: "L", x: right, y: y + this.thickness },
-      { op: "L", x: left, y: y + this.thickness },
+      { op: "L", x: right, y: y + thickness },
+      { op: "L", x: left, y: y + thickness },
       { op: "Z" }
-    ], line, track);
+    ]);
   }
 };
-function makeSegment(commands, line, track) {
-  return { commands, line, track, ...pathBounds(commands) };
+function cubicLift(height, drop) {
+  if (height <= 0)
+    return 0;
+  if (drop <= 0)
+    return height * (4 / 3);
+  const slope = 1 + 2 * height / drop;
+  let v = 3 / (8 * slope);
+  for (let i = 0; i < 12; i++)
+    v -= (2 * v ** 4 - slope * v + 3 / 8) / (8 * v ** 3 - slope);
+  return drop * (0.25 - v * v) / v;
+}
+function makeSegment(commands) {
+  return { commands, ...pathBounds(commands) };
 }
 
 // node_modules/jpfun/dist/functions/tuplet/index.js
-var TupletFunction = class extends ASTFunctionNode {
+var TupletNode = class extends ASTFunctionNode {
   static def = {
     name: ["tuplet"],
     description: "\u591A\u8FDE\u97F3",
@@ -13734,7 +14523,6 @@ var TupletFunction = class extends ASTFunctionNode {
 @tuplet({1/ 2 3}, normal=4)
 ~~~
 \u672C\u4F8B\u6700\u77ED\u5355\u4F4D\u4E3A\u516B\u5206\u97F3\u7B26\uFF0C\u539F\u5185\u5BB9\u5360 5 \u4E2A\u5355\u4F4D\uFF0C\u7F29\u653E\u540E\u5360 4 \u4E2A\u5355\u4F4D\uFF1A\u5F62\u6210\u4E94\u8FDE\u97F3\uFF0C\u603B\u65F6\u957F\u4E3A\u4E00\u4E2A\u4E8C\u5206\u97F3\u7B26`,
-    allowExtraArgs: false,
     args: [
       {
         type: "content",
@@ -13786,10 +14574,10 @@ var TupletFunction = class extends ASTFunctionNode {
         shortest.copyFrom(event.T);
       writtenTotal.add(event.T);
     }
-    const units = writtenTotal.div(shortest);
+    const units = writtenTotal.clone().div(shortest);
     const actual = units.numerator;
     if (units.denominator !== 1 || actual < 2 || !Number.isSafeInteger(actual)) {
-      throw new ErrorDiagnostic("E_TUPLET_NON_INTEGRAL_UNITS", "@tuplet \u7684\u603B\u65F6\u503C\u5FC5\u987B\u662F\u6700\u77ED\u6B63\u65F6\u503C\u7684\u6574\u6570\u500D\uFF0C\u4E14\u81F3\u5C11\u5305\u542B2\u4E2A\u5355\u4F4D", this.sourceSpan);
+      throw new ErrorDiagnostic("E_TUPLET_NON_INTEGRAL_UNITS", "@tuplet \u7684\u603B\u65F6\u503C\uFF08{total} QN\uFF09\u5FC5\u987B\u662F\u6700\u77ED\u65F6\u503C\uFF08{shortest} QN\uFF09\u7684\u6574\u6570\u500D\u4E14\u81F3\u5C11\u5305\u542B 2 \u4E2A\u5355\u4F4D\uFF08\u5F53\u524D\u4E3A {units}\uFF09", this.sourceSpan, { total: writtenTotal, shortest, units });
     }
     if (this.normal === actual) {
       throw new ErrorDiagnostic("E_TUPLET_INVALID_RATIO", "@tuplet \u7684 normal \u4E0D\u80FD\u7B49\u4E8E\u63A8\u5BFC\u51FA\u7684 actual ({actual})", this.sourceSpan, { actual });
@@ -13807,11 +14595,10 @@ var TupletFunction = class extends ASTFunctionNode {
       event.T.mul(this.normal, actual);
     }
     timeOffset.copyFrom(start).add(shortest.mul(this.normal));
-    const visible = positive.filter(isVisualTemporalNode);
+    const visible = positive.filter((node) => node.visual);
     if (visible.length >= 2) {
       const attachment = new TupletLayoutAttachment(visible, actual, this.sourceSpan, this.font, content);
       ctx.addAttachment(attachment);
-      ctx.deferFinalize(() => attachment.validate());
     }
     return [];
   }
@@ -13820,7 +14607,7 @@ var TupletFunction = class extends ASTFunctionNode {
     const [content, normal] = this.getArgValue(args, ctx);
     this.font = ctx.variables.numberfont;
     if (!Number.isSafeInteger(normal) || normal <= 0) {
-      throw new ErrorDiagnostic("E_TUPLET_INVALID_NORMAL", "@tuplet \u7684 normal \u5FC5\u987B\u662F\u6B63\u7684\u5B89\u5168\u6574\u6570", span);
+      throw new ErrorDiagnostic("E_TUPLET_INVALID_NORMAL", "@tuplet \u7684 normal \u5FC5\u987B\u662F\u6B63\u6574\u6570", span);
     }
     this.content = content;
     this.normal = normal;
@@ -13830,56 +14617,86 @@ var TupletFunction = class extends ASTFunctionNode {
     return `@tuplet(${this.content.toString(source)}, ${this.normal})`;
   }
 };
-var TupletNode = TupletFunction;
 var TupletLayoutAttachment = class {
+  endPoints;
+  actual;
+  sourceSpan;
+  font;
   content;
   kind = "tuplet";
   layer = "foreground";
   /** lowering 固化的连音语义；重复 layout 时保持不变 */
-  endPoints;
-  actual;
-  sourceSpan;
-  /** 由端点最大字号冻结的绘制规格 */
-  style;
-  size;
   constructor(endPoints, actual, sourceSpan, font, content) {
-    this.content = content;
     this.endPoints = endPoints;
     this.actual = actual;
     this.sourceSpan = sourceSpan;
-    this.size = endPoints.reduce((size, endpoint) => Math.max(size, endpoint.ast.size), 0);
-    this.style = {
-      fontSize: this.size * 0.72,
-      fontFamily: font,
-      textAlign: "center",
-      fill: "#000"
-    };
+    this.font = font;
+    this.content = content;
   }
-  validate() {
-    const first = this.endPoints[0];
-    if (this.endPoints.some((endpoint) => endpoint.layoutLine !== first.layoutLine)) {
+  /** 由端点最大字号确定的绘制规格，横排和括线共用 */
+  label({ scratch, textMeasurer }) {
+    return scratch(this, () => {
+      const size = this.endPoints.reduce((size2, endpoint) => Math.max(size2, sizeOf(endpoint)), 0);
+      const strokeWidth = Math.max(1, size * 0.055);
+      const text = String(this.actual);
+      const style = Object.freeze({
+        fontSize: size * 0.72,
+        fontFamily: this.font,
+        textAlign: "center",
+        fill: "#000"
+      });
+      return { size, strokeWidth, text, style, metrics: textMeasurer.measureText(text, style) };
+    });
+  }
+  /** 括线在作用域内的全部可见内容之上；控制事件只参与时值缩放 */
+  reads() {
+    return contentReads(this.content);
+  }
+  /**
+   * 只有单段括线，没有跨谱面行的首段/末段几何；作用域内的关系越出这一行的部分不在括线之下。
+   * 括线连同端钩的半个线宽与数字都落在首末端点的排版占用之内，包住它的框据此留边
+   */
+  prepareHorizontal(lines, context) {
+    const { lineOf, hostOf } = context;
+    const head = this.endPoints[0];
+    const tail = this.endPoints[this.endPoints.length - 1];
+    const line = lineOf(head);
+    if (this.endPoints.some((endpoint) => lineOf(endpoint) !== line)) {
       throw new ErrorDiagnostic("E_TUPLET_CROSS_LINE", "@tuplet \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8D8A\u8C31\u9762\u884C", this.sourceSpan);
     }
+    const view = lines[line];
+    if (!view || head === tail)
+      return;
+    const { metrics, strokeWidth } = this.label(context);
+    const first = hostOf(head), last = hostOf(tail);
+    const half = strokeWidth / 2;
+    reserveSpan(view, head, tail, {
+      left: first.box.anchor - (first.ports["body.left"]?.x ?? 0) + half,
+      right: (last.ports["body.right"]?.x ?? last.box.w) - last.box.anchor + half,
+      width: metrics.w + 2 * strokeWidth
+    });
   }
   createGeometry(context) {
-    const first = this.endPoints[0];
-    const last = this.endPoints[this.endPoints.length - 1];
+    const head = this.endPoints[0];
+    if (context.lineOf(head) !== context.line)
+      return { regions: [], paint() {
+      } };
+    const tail = this.endPoints[this.endPoints.length - 1];
+    const first = context.hostOf(head);
+    const last = context.hostOf(tail);
     const firstLeft = first.ports["body.left"]?.x ?? 0;
     const lastRight = last.ports["body.right"]?.x ?? last.box.w;
     let left = first.box.x + firstLeft;
     let right = last.box.x + lastRight;
     if (left > right)
       [left, right] = [right, left];
-    const metrics = context.textMeasurer.measureText(String(this.actual), this.style);
+    const { size, strokeWidth, text, style, metrics } = this.label(context);
     const center = (left + right) / 2;
-    const textGap = this.size * 0.12;
-    const hookHeight = this.size * 0.18;
-    const hostGap = this.size * 0.14;
-    const axis = context.getVisualAxis(first.layoutLine, first.track);
-    const extent = context.getRangeExtents(first.layoutLine, [first, last], first.track);
-    const bounds = context.getContentBounds(this.content);
-    const hostTop = Math.min(axis + (extent?.top ?? 0), bounds?.y ?? Infinity);
-    const strokeWidth = Math.max(1, this.size * 0.055);
+    const textGap = size * 0.12;
+    const hookHeight = size * 0.18;
+    const hostGap = size * 0.14;
+    const extent = context.getRangeExtents([head, tail], first.node.track);
+    const hostTop = Math.min(extent?.top ?? context.getVisualAxis(first.node.track), getContentBounds(context, this.content)?.y ?? Infinity);
     const lineY = hostTop - hostGap - Math.max(hookHeight, metrics.h / 2);
     const hookBottom = lineY + hookHeight;
     const textBaseline = lineY - metrics.h / 2 + metrics.baseline;
@@ -13895,15 +14712,11 @@ var TupletLayoutAttachment = class {
     const top = Math.min(lineY - metrics.h / 2, lineY - halfStroke);
     const bottom = Math.max(lineY + metrics.h / 2, hookBottom + halfStroke);
     const regions = [{
-      x: left - halfStroke,
+      x: Math.min(left - halfStroke, center - metrics.w / 2),
       y: top,
-      w: right - left + strokeWidth,
-      h: bottom - top,
-      line: first.layoutLine,
-      track: first.track
+      w: Math.max(right - left + strokeWidth, metrics.w),
+      h: bottom - top
     }];
-    const text = String(this.actual);
-    const style = this.style;
     return {
       regions,
       paint(painter) {
@@ -13920,11 +14733,8 @@ var TupletLayoutAttachment = class {
 // node_modules/jpfun/dist/functions/voice/lyrics.js
 var WHITESPACE_RE = /\s/;
 var LYRIC_SIZE_RATIO = 0.88;
-var LYRIC_OPENING_PUNCTUATION2 = new Set("\uFF08([\uFF3B\uFF5B\u3008\u300A\u300C\u300E\u3010\u3014\u3016\u3018\u301A\u2018\u201C\u2488\u2489\u248A\u248B\u248C");
-var LYRIC_SILENT_PUNCTUATION2 = /* @__PURE__ */ new Set([
-  ...LYRIC_OPENING_PUNCTUATION2,
-  ...`\uFF0C\u3002\uFF01\uFF1F\uFF1B\uFF1A\u3001,.!?;:\uFF09)]\uFF3D\uFF5D\u3009\u300B\u300D\u300F\u3011\u3015\u3017\u3019\u301B\u2019\u201D"'\u2026\u2014\u2013`
-]);
+var LYRIC_OPENING_PUNCTUATION2 = "\uFF08([\uFF3B\uFF5B\u3008\u300A\u300C\u300E\u3010\u3014\u3016\u3018\u301A\u2018\u201C\u2488\u2489\u248A\u248B\u248C";
+var LYRIC_SILENT_PUNCTUATION2 = `${LYRIC_OPENING_PUNCTUATION2}\uFF0C\u3002\uFF01\uFF1F\uFF1B\uFF1A\u3001,.!?;:\uFF09)]\uFF3D\uFF5D\u3009\u300B\u300D\u300F\u3011\u3015\u3017\u3019\u301B\u2019\u201D"'\u2026\u2014\u2013`;
 function lyricNameStyle(size, fontFamily) {
   return {
     fontFamily,
@@ -13934,13 +14744,15 @@ function lyricNameStyle(size, fontFamily) {
 }
 function measureLyricToken(runs, style, measurer) {
   const richLine = prepareRichLine(runs, style, measurer);
-  const plain = richLine.runs.map((r) => r.text).join("");
+  const plain = runs.length === 1 ? runs[0].text : runs.map((r) => r.text).join("");
   let start = 0;
   let end = plain.length;
-  while (start < end && LYRIC_SILENT_PUNCTUATION2.has(plain[start]))
+  while (start < end && LYRIC_SILENT_PUNCTUATION2.includes(plain[start]))
     start++;
-  while (end > start && LYRIC_SILENT_PUNCTUATION2.has(plain[end - 1]))
+  while (end > start && LYRIC_SILENT_PUNCTUATION2.includes(plain[end - 1]))
     end--;
+  if (plain.length && start === 0 && end === plain.length)
+    return { richLine, prefixWidth: 0, bodyWidth: richLine.w };
   const rangeWidth = (from, to) => {
     let w = 0, pos = 0;
     for (const run of richLine.runs) {
@@ -13957,14 +14769,6 @@ function measureLyricToken(runs, style, measurer) {
 }
 function lyricLeftPortX(target) {
   return target.ports["body.left"]?.x ?? 0;
-}
-function reserveSide2(el, side, min) {
-  const w = side === "L" ? "WL" : "WR";
-  const m = side === "L" ? "margin_L" : "margin_R";
-  if (min > el[w]) {
-    el[m] = Math.max(0, el[w] + el[m] - min);
-    el[w] = min;
-  }
 }
 function parseLyric(value, offsets, tokenSpans) {
   let closeBraces = 0;
@@ -14053,11 +14857,11 @@ function parseLyric(value, offsets, tokenSpans) {
       }
       result.push([]);
       lastToken = lastSpan = void 0;
-    } else if (LYRIC_OPENING_PUNCTUATION2.has(ch)) {
+    } else if (LYRIC_OPENING_PUNCTUATION2.includes(ch)) {
       flush();
       mark(from, to);
       appendRun(pending, ch, mask);
-    } else if (LYRIC_SILENT_PUNCTUATION2.has(ch)) {
+    } else if (LYRIC_SILENT_PUNCTUATION2.includes(ch)) {
       if (pending.length > 0 || !lastToken?.length) {
         mark(from, to);
         appendRun(pending, ch, mask);
@@ -14106,180 +14910,191 @@ function serializeLyric(tokens) {
     return `{${inner}${markdownToggles(mask)}${"@".repeat(span)}}`;
   }).join(" "));
 }
+function lyricLabels(host, { scratch, textMeasurer }) {
+  const labelsOf = scratch(lyricLabels, createScratch);
+  return labelsOf(host, () => {
+    const style = lyricNameStyle(sizeOf(host), host.ast.font);
+    const names = host.ast.lyrics.map(({ name }) => name ? prepareRichLine(name, style, textMeasurer) : void 0);
+    return { style, names };
+  });
+}
 var VoiceLyricsAttachment = class {
-  nodes;
   nameHost;
+  nodes;
   frames;
   kind = "lyrics";
   layer = "foreground";
   get sourceSpan() {
     return this.nameHost.ast.sourceSpan;
   }
-  constructor(nodes, nameHost, frames) {
-    this.nodes = nodes;
+  constructor(nameHost, nodes, frames) {
     this.nameHost = nameHost;
+    this.nodes = nodes;
     this.frames = frames;
   }
+  /** 本轮的歌词目标、已测词元与按谱面行分组的目标下标 */
+  layout(context) {
+    return context.scratch(this, () => {
+      const targets = this.nodes.map(context.hostOf).filter((host) => host.ports["lyric"]);
+      const { ast, track } = this.nameHost;
+      const { style, names } = lyricLabels(this.nameHost, context);
+      const labelLine = this.nameHost.visual && names.some(Boolean) ? context.lineOf(this.nameHost) : void 0;
+      const rowAdvance = style.fontSize + ast.lyricRowGap * track.scale;
+      const baselineOffset = context.textMeasurer.measureText("M", style).baseline + ast.lyricGap * track.scale;
+      const rows = ast.lyrics.map(({ tokens }) => tokens.slice(0, targets.length).map((runs) => runs?.length ? measureLyricToken(runs, style, context.textMeasurer) : void 0));
+      const lines = /* @__PURE__ */ new Map();
+      targets.forEach(({ node }, index) => {
+        const line = context.lineOf(node);
+        const list = lines.get(line);
+        if (list)
+          list.push(index);
+        else
+          lines.set(line, [index]);
+      });
+      return { targets, rows, lines, names, labelLine, rowAdvance, baselineOffset };
+    });
+  }
+  /**
+   * 歌词排在本轨的目标音符与背景框之下；歌词行名称跟着声部名，各词行都没有名称、名称不可见、或它那一行没有目标时没有，
+   * 声部名因此只在画出歌词行名称时才读。既没有词也没有歌词行名称时（如 ""、只有空槽 @）本轮不画，什么都不读
+   */
+  reads(_lines, context) {
+    const { targets, rows, lines, labelLine } = this.layout(context);
+    const named = labelLine !== void 0 && lines.has(labelLine);
+    if (!named && !rows.some((row) => row.some(Boolean)))
+      return [];
+    return [...targets.map((host) => host.node), ...this.frames, ...named ? [this.nameHost] : []];
+  }
   prepareHorizontal(lines, context) {
-    const targets = this.nodes.filter((node) => node.ports?.["lyric"]);
-    if (targets.length === 0)
-      return;
-    const { lyrics, size, font } = this.nameHost.ast;
-    const style = lyricNameStyle(size, font);
-    for (const { tokens } of lyrics) {
-      for (let i = 0; i < tokens.length && i < targets.length; i++) {
-        const runs = tokens[i];
-        if (!runs?.length)
-          continue;
-        const { bodyWidth } = measureLyricToken(runs, style, context.textMeasurer);
-        if (bodyWidth === 0)
+    const { targets, rows } = this.layout(context);
+    const { track } = this.nameHost;
+    this.nameHost.ast.lyrics.forEach(({ tokens }, row) => {
+      const measured = rows[row];
+      for (let i = 0; i < measured.length; i++) {
+        if (!measured[i]?.richLine.w)
           continue;
         const first = targets[i];
+        const { bodyWidth, prefixWidth, richLine } = measured[i];
+        const suffix = richLine.w - prefixWidth - bodyWidth;
+        const line = context.lineOf(first.node);
+        const view = lines[line];
         if (tokens[i + 1] !== null) {
-          lines[first.layoutLine]?.registerHorizontalLayoutHook(first, first, ({ columns, start }) => {
-            const element = columns[start].find((item) => item.time === first);
-            if (!element)
-              return;
+          view?.registerHorizontalLayoutHook([first.node, first.node], (context2) => {
+            const { start, ink } = context2;
             const lyricOffset = first.ports["lyric"].x - first.box.anchor;
-            element.WL = Math.max(element.WL, bodyWidth / 2 - lyricOffset);
-            element.WR = Math.max(element.WR, bodyWidth / 2 + lyricOffset);
+            const left = bodyWidth / 2 - lyricOffset, right = bodyWidth / 2 + lyricOffset;
+            ink(start, first.node, "L", left + prefixWidth);
+            ink(start, first.node, "R", right + suffix);
+            if (!bodyWidth)
+              return;
+            padSide(context2, start, first.node, "L", left);
+            padSide(context2, start, first.node, "R", right);
           });
           continue;
         }
         let end = i;
-        while (tokens[i + 1] === null) {
-          i++;
-          if (targets[i]?.layoutLine === first.layoutLine && targets[i].track === first.track)
-            end = i;
-        }
+        for (let j = i + 1; tokens[j] === null && j < targets.length && context.lineOf(targets[j].node) === line; j++)
+          end = j;
         const leftExtent = first.box.anchor - lyricLeftPortX(first);
         const rightSpan = Math.max(0, bodyWidth - leftExtent);
-        lines[first.layoutLine]?.registerHorizontalLayoutHook(first, targets[end], ({ columns, start, end: end2 }) => {
-          const row = columns[start].findIndex((item) => item.time === first);
-          if (row < 0)
+        view?.registerHorizontalLayoutHook([first.node, targets[end].node], (context2) => {
+          const { start, end: end2, edge, mode, distance: distance2, gap, widen, reserve, ink } = context2;
+          ink(start, first.node, "L", leftExtent + prefixWidth);
+          ink(start, first.node, "R", bodyWidth - leftExtent + suffix);
+          if (!bodyWidth)
             return;
-          const lastEl = columns[end2][row];
-          reserveSide2(columns[start][row], "L", leftExtent);
-          let total = lastEl.WR + lastEl.margin_R;
-          for (let c = start; c < end2; c++) {
-            const a = columns[c][row], b = columns[c + 1][row];
-            total += a.WR + a.margin_R + b.WL + b.margin_L;
+          padSide(context2, start, first.node, "L", leftExtent);
+          if (mode(end2) === "locked") {
+            const next = edge(end2 + 1, "L", track), room = distance2(end2) - gap(end2 + 1) - next;
+            return widenSpan(context2, start, end2, rightSpan - room, rightSpan - room + edge(end2 + 1, "L", track, "natural") - next);
           }
-          const keepMargin = Math.max(0, Math.min(lastEl.margin_R, rightSpan - (total - lastEl.margin_R)));
-          const scale = (rightSpan + keepMargin) / total;
-          for (let c = start; c < end2; c++) {
-            const a = columns[c][row], b = columns[c + 1][row];
-            reserveSide2(a, "R", (a.WR + a.margin_R) * scale);
-            reserveSide2(b, "L", (b.WL + b.margin_L) * scale);
-          }
-          reserveSide2(lastEl, "R", (lastEl.WR + lastEl.margin_R) * scale - keepMargin);
+          const { need, weights, total } = spanBudget(context2, rightSpan, start, end2);
+          if (need <= 0)
+            return;
+          const natural = edge(end2, "R", track, "natural"), margin = natural - edge(end2, "R", track), all = total + natural;
+          const keep = Math.max(0, Math.min(margin, need - (all - margin)));
+          const scale = all > 0 ? (need + keep) / all : 0;
+          for (let c = start; c < end2; c++)
+            widen(c, weights[c - start] * scale);
+          const reach = all > 0 ? natural * scale - keep : need;
+          reserve(end2, track, "R", reach, reach + keep);
         });
       }
-    }
+    });
   }
+  /** 每个词一个区域，与它的排版文本一一对应 */
   createGeometry(context) {
-    const preparedText = this.prepareGeometry(context);
+    const { regions, texts } = this.prepareGeometry(context);
     return {
-      regions: preparedText,
+      regions,
       paint(painter) {
-        for (const item of preparedText) {
-          paintRichLine(painter, item, item.x, item.y + item.baseline);
-        }
+        texts.forEach((text, i) => paintRichLine(painter, text, regions[i].x, regions[i].y + text.baseline));
       }
     };
   }
   prepareGeometry(context) {
-    const { lyrics, size, font } = this.nameHost.ast;
-    const preparedText = [];
-    const targets = this.nodes.filter((node) => node.ports?.["lyric"]);
-    if (targets.length === 0)
-      return preparedText;
-    const baselines = /* @__PURE__ */ new Map();
-    for (const target of targets) {
-      let byTrack = baselines.get(target.layoutLine);
-      if (!byTrack)
-        baselines.set(target.layoutLine, byTrack = /* @__PURE__ */ new Map());
-      const baseline = byTrack.get(target.track) ?? { bottom: -Infinity, owner: target.track };
-      const bounds = getLayoutBounds(target);
-      let bottom = bounds.y + bounds.h;
-      let owner = target.track;
-      for (const frame of this.frames) {
-        const box = context.getAttachmentBox(frame);
-        if (box.x + box.w < bounds.x || box.x > bounds.x + bounds.w || box.y + box.h <= bottom)
+    const { line } = context;
+    const { nameHost } = this;
+    const { ast } = nameHost;
+    const { targets, rows, lines, names, labelLine, rowAdvance, baselineOffset } = this.layout(context);
+    const own = (lines.get(line) ?? []).map((index) => {
+      const target = targets[index];
+      const { x, w } = getLayoutBounds(target);
+      return { target, index, left: x, right: x + w };
+    });
+    const labelBox = labelLine === line && own.length ? context.hostOf(nameHost).box : void 0;
+    const regions = [];
+    const texts = [];
+    const add2 = (text, x, y, sourceSpan) => {
+      texts.push(text);
+      regions.push({ x, y: y - text.baseline, w: text.w, h: text.h, sourceSpan });
+    };
+    ast.lyrics.forEach((lyric, row) => {
+      const y = baselineOffset + row * rowAdvance;
+      for (const slot of own) {
+        const { target, index } = slot;
+        const word = rows[row][index];
+        if (!word)
           continue;
-        const regions = context.getAttachmentOccupancy(frame);
-        if (!regions)
-          throw new Error("Layout attachment dependency has not been measured");
-        const tracks = regions.filter((region) => region.line === target.layoutLine);
-        if (regions.some((region) => region.line !== void 0) && tracks.length === 0)
-          continue;
-        bottom = box.y + box.h;
-        for (const region of tracks) {
-          if (region.line !== void 0 && context.getVisualAxis(region.line, region.track) > context.getVisualAxis(target.layoutLine, owner))
-            owner = region.track;
-        }
+        const { richLine } = word;
+        const x = target.box.x + (lyric.tokens[index + 1] === null ? lyricLeftPortX(target) - word.prefixWidth : target.ports["lyric"].x - word.bodyWidth / 2 - word.prefixWidth);
+        slot.left = Math.min(slot.left, x);
+        slot.right = Math.max(slot.right, x + richLine.w);
+        add2(richLine, x, y, ast.lyricTokenSpan(row, index));
       }
-      if (bottom >= baseline.bottom)
-        baseline.owner = owner;
-      baseline.bottom = Math.max(baseline.bottom, bottom);
-      byTrack.set(target.track, baseline);
-    }
-    const style = lyricNameStyle(size, font);
-    const rowAdvance = style.fontSize + size * 0.25;
-    const baselineOffset = context.textMeasurer.measureText("M", style).baseline + size * 0.4;
-    const baselineOf = (bottom, row) => bottom + baselineOffset + row * rowAdvance;
-    if (this.frames.length)
-      for (const [line, byTrack] of baselines) {
-        if (byTrack.size < 2)
-          continue;
-        const rows = /* @__PURE__ */ new Map();
-        for (const [, baseline] of [...byTrack].sort(([left], [right]) => context.getVisualAxis(line, left) - context.getVisualAxis(line, right))) {
-          const row = rows.get(baseline.owner) ?? 0;
-          baseline.bottom += row * lyrics.length * rowAdvance;
-          rows.set(baseline.owner, row + 1);
-        }
-      }
-    const { box: labelBox, layoutLine: labelLine, track: labelTrack } = this.nameHost;
-    const labelBaseline = baselines.get(labelLine)?.get(labelTrack);
-    for (let row = 0; row < lyrics.length; row++) {
-      const lyric = lyrics[row];
-      for (let i = 0; i < lyric.tokens.length && i < targets.length; i++) {
-        const runs = lyric.tokens[i];
-        const target = targets[i];
-        const baseline = baselines.get(target.layoutLine)?.get(target.track);
-        if (!runs?.length || !baseline)
-          continue;
-        const { richLine: richLine2, prefixWidth, bodyWidth } = measureLyricToken(runs, style, context.textMeasurer);
-        const leftAligned = lyric.tokens[i + 1] === null;
-        const ast = this.nameHost.ast;
-        preparedText.push({
-          ...richLine2,
-          x: target.box.x + (leftAligned ? lyricLeftPortX(target) - prefixWidth : target.ports["lyric"].x - bodyWidth / 2 - prefixWidth),
-          y: baselineOf(baseline.bottom, row) - richLine2.baseline,
-          line: target.layoutLine,
-          track: baseline.owner,
-          get sourceSpan() {
-            return ast.lyricTokenSpan(row, i);
-          }
-        });
-      }
-      if (!lyric.name || !labelBox || !labelBaseline)
+      const name = names[row];
+      if (name && labelBox)
+        add2(name, labelBox.x + labelBox.anchor - name.w, y);
+    });
+    let baseline = -Infinity;
+    const lower = (span2) => {
+      const bottom = context.getRangeExtents(span2)?.bottom;
+      if (bottom !== void 0)
+        baseline = Math.max(baseline, bottom);
+    };
+    let span;
+    for (const { left, right } of own) {
+      if (span && left < span.right) {
+        span.left = Math.min(span.left, left);
+        span.right = Math.max(span.right, right);
         continue;
-      const richLine = prepareRichLine(lyric.name, style, context.textMeasurer);
-      preparedText.push({
-        ...richLine,
-        x: labelBox.x + labelBox.anchor - richLine.w,
-        y: baselineOf(labelBaseline.bottom, row) - richLine.baseline,
-        line: labelLine,
-        track: labelBaseline.owner
-      });
+      }
+      if (span)
+        lower(span);
+      span = { left, right };
     }
-    return preparedText;
+    if (span)
+      lower(span);
+    if (baseline === -Infinity)
+      baseline = context.getRangeExtents(void 0, nameHost.track)?.bottom ?? context.getVisualAxis(nameHost.track);
+    for (const region of regions)
+      region.y += baseline;
+    return { regions, texts };
   }
 };
 
 // node_modules/jpfun/dist/functions/voice/connections.js
-var CURVED_BRACE_COMMANDS = [
+var CURVED_BRACE_COMMANDS = deepFreeze([
   { op: "M", x: 2.98438, y: -165.5 },
   { op: "C", cx1: 8.9375, cy1: -171.781, cx2: 20.5156, cy2: -184.688, x: 20.5156, y: -208.531 },
   { op: "C", cx1: 20.5156, cy1: -238.641, cx2: 7.60938, cy2: -269.094, x: 7.60938, y: -287.969 },
@@ -14302,12 +15117,13 @@ var CURVED_BRACE_COMMANDS = [
   { op: "C", cx1: 7.60938, cy1: -61.8906, cx2: 20.5156, cy2: -92.3438, x: 20.5156, y: -122.469 },
   { op: "C", cx1: 20.5156, cy1: -146.625, cx2: 8.9375, cy2: -159.203, x: 2.98438, y: -165.5 },
   { op: "Z" }
-];
-var CURVED_BRACE_BOUNDS = pathBounds(CURVED_BRACE_COMMANDS);
+]);
+var CURVED_BRACE_BOUNDS = Object.freeze(pathBounds(CURVED_BRACE_COMMANDS));
 var BRACKET_HOOK_REACH = 2.33;
 var BRACKET_HOOK_DROP = 1.17;
+var BRACKET_HOOK_CORNER = 0.27;
 var BRACKET_HOOK_BASE = 0.34;
-var BRACKET_HOOK_COMMANDS = [
+var BRACKET_HOOK_COMMANDS = deepFreeze([
   { op: "M", x: 0, y: 0 },
   { op: "L", x: 0, y: -BRACKET_HOOK_BASE },
   {
@@ -14330,8 +15146,7 @@ var BRACKET_HOOK_COMMANDS = [
     y: 0
   },
   { op: "Z" }
-];
-var CONNECTION_RANGE_RE = /\s*([\[{])\s*(?:(?:(\d+)\s*)?-\s*(?:(\d+)\s*)?|(\d+)\s*)/y;
+]);
 var WHITESPACE_RE2 = /\s/;
 var FORBIDDEN_RAW_NAME_RE = /[\[\]{}:"\r\n]/;
 function invalidConnection(span) {
@@ -14339,18 +15154,19 @@ function invalidConnection(span) {
 }
 function parseConnections(value, span) {
   const source = value.trim();
+  const range2 = /\s*([\[{])\s*(?:(?:(\d+)\s*)?-\s*(?:(\d+)\s*)?|(\d+)\s*)/y;
   const result = [];
   for (let pos = 0; pos < source.length; pos++) {
-    CONNECTION_RANGE_RE.lastIndex = pos;
-    const match = CONNECTION_RANGE_RE.exec(source);
+    range2.lastIndex = pos;
+    const match = range2.exec(source);
     if (!match)
       throw invalidConnection(span);
-    pos = CONNECTION_RANGE_RE.lastIndex;
+    pos = range2.lastIndex;
     const close = match[1] === "[" ? "]" : "}";
     const fromText = match[4] ?? match[2];
-    const toText = match[4] ?? match[3];
+    const toText2 = match[4] ?? match[3];
     const from = fromText ? Number(fromText) : void 0;
-    const to = toText ? Number(toText) : void 0;
+    const to = toText2 ? Number(toText2) : void 0;
     for (const endpoint of [from, to]) {
       if (endpoint !== void 0 && (!Number.isSafeInteger(endpoint) || endpoint < 1)) {
         throw invalidConnection(span);
@@ -14410,21 +15226,53 @@ function serializeConnections(specs) {
 // node_modules/jpfun/dist/functions/voice/voices.js
 var MIN_CONNECTOR_STEM = 2.5;
 var CONNECTOR_LABEL_GAP_RATIO = 0.3;
+var connectorStem = (em) => Math.max(MIN_CONNECTOR_STEM, em * 0.19);
+var LINE_OFFSET = 1.33;
+var LINE_WIDTH = 0.33;
+function frameOf({ node, box }, em, context) {
+  const stem = connectorStem(em);
+  const staff = context.staffExtent(node.track);
+  if (!staff) {
+    const axis = box.y + box.visualAxis;
+    return {
+      top: axis - em * 0.5,
+      bottom: axis + em * 0.5,
+      line: Math.min(stem * 0.67, em * 0.25),
+      brace: 0
+    };
+  }
+  const over = stem * (LINE_OFFSET - LINE_WIDTH / 2 - 0.5 + BRACKET_HOOK_CORNER);
+  return {
+    top: staff.top - over,
+    bottom: staff.bottom + over,
+    line: over,
+    brace: over
+  };
+}
 var GROUP_NAME_GAP_RATIO = 0.5;
-function makeVoicesMeasure(size, gap, minGap) {
-  const measure = Object.assign((members) => {
-    const half = measure.size / 2;
-    const floor = Math.min(measure.gap, measure.minGap);
-    const extents = members.map((member) => member ? { top: Math.min(member.top, -half), bottom: Math.max(member.bottom, half) } : { top: -half, bottom: half });
-    const offsets = [];
+function makeVoicesMeasure({ size, gap, minGap }) {
+  const measure = Object.assign((members, host, scale = 1) => {
+    const half = measure.size * scale / 2;
+    const gap2 = measure.gap * scale;
+    const floor = Math.min(gap2, measure.minGap * scale);
+    let previousBottom = host && Math.max(host.bottom, half);
     let y = 0;
-    for (let i = 0; i < extents.length; i++) {
-      if (i > 0)
-        y += extents[i - 1].bottom + Math.max(measure.gap + half, floor - extents[i].top);
-      offsets.push(y);
+    const placements = members.map((member) => {
+      const extent = {
+        top: Math.min(member?.top ?? 0, -half),
+        bottom: Math.max(member?.bottom ?? 0, half)
+      };
+      if (previousBottom !== void 0)
+        y += previousBottom + Math.max(gap2 + half, floor - extent.top);
+      previousBottom = extent.bottom;
+      return { offset: y, extent };
+    });
+    if (!host) {
+      const center = y / 2;
+      for (const placement of placements)
+        placement.offset -= center;
     }
-    const center = (offsets[0] + offsets[offsets.length - 1]) / 2;
-    return offsets.map((offset, i) => ({ offset: offset - center, extent: extents[i] }));
+    return placements;
   }, { size, gap, minGap });
   return measure;
 }
@@ -14445,7 +15293,7 @@ function findClosingGroupName(source, start, end, open, close) {
   }
   return -1;
 }
-var VoicesFunction = class _VoicesFunction extends ASTFunctionNode {
+var VoicesNode = class _VoicesNode extends ASTFunctionNode {
   static def = {
     name: ["voices", "vs"],
     description: "\u591A\u4E2A\u58F0\u90E8",
@@ -14470,8 +15318,7 @@ N(\u5973\u9AD8): 6 6 5
 L: \u554A \u554A \u554A
 N(\u5973\u4F4E): 1 2 3
 ~~~`,
-    allowExtraArgs: true,
-    extraArgType: "content",
+    extraArgs: "content",
     args: [
       {
         name: "connect",
@@ -14484,14 +15331,14 @@ N(\u5973\u4F4E): 1 2 3
         name: "gap",
         namedOnly: true,
         type: "length",
-        default: { value: 0.75, unit: "em" },
+        default: { px: 0, em: 0.75 },
         description: "\u76F8\u90BB\u58F0\u90E8\u4E3B\u65CB\u5F8B\u4E4B\u95F4\u7684\u6807\u51C6\u95F4\u8DDD"
       },
       {
         name: "minGap",
         namedOnly: true,
         type: "length",
-        default: { value: 0.2, unit: "em" },
+        default: { px: 0, em: 0.2 },
         description: "\u4E0A\u65B9\u8BB0\u53F7\u501F\u7528\u95F4\u8DDD\u540E\u4FDD\u7559\u7684\u6700\u5C0F\u95F4\u8DDD"
       }
     ]
@@ -14504,8 +15351,9 @@ N(\u5973\u4F4E): 1 2 3
         next: start + 3,
         node: {
           kind: "sugar",
-          data: { class: _VoicesFunction, kind: "line" },
-          span: { start, end: start + 3 }
+          data: { kind: "line" },
+          span: { start, end: start + 3 },
+          relation: _VoicesNode.deSugarGroup
         }
       };
     }
@@ -14520,18 +15368,17 @@ N(\u5973\u4F4E): 1 2 3
       node: {
         kind: "sugar",
         data: {
-          class: _VoicesFunction,
           kind: open === "{" ? "brace" : "bracket",
           name: { start: start + 2, end: at }
         },
-        span: { start, end: at + 2 }
+        span: { start, end: at + 2 },
+        relation: _VoicesNode.deSugarGroup
       }
     };
   }
-  static deSugarRelation(ctx, nodes, at) {
+  /** `V|:`、`V{name}:`、`V[name]:` 的关系去糖；向后连续收集 V 声明及其 N/L 行 */
+  static deSugarGroup(ctx, nodes, at) {
     const first = nodes[at];
-    if (typeof first === "number" || first.kind !== "sugar" || first.data?.class !== _VoicesFunction)
-      return null;
     let previousIndex = ctx.nodes.length - 1;
     while (previousIndex >= 0 && ctx.nodes[previousIndex] instanceof ASTTextNode) {
       const { sourceSpan } = ctx.nodes[previousIndex];
@@ -14541,13 +15388,13 @@ N(\u5973\u4F4E): 1 2 3
       previousIndex--;
     }
     const previous = ctx.nodes[previousIndex];
-    const members = previous instanceof VoiceFunction ? [previous] : previous instanceof _VoicesFunction && previous.createdBySugar ? [...previous.voices] : [];
+    const members = previous instanceof VoiceNode ? [previous] : previous instanceof _VoicesNode && previous.createdBySugar ? [...previous.voices] : [];
     const mergePrevious = members.length > 0;
     const connections = [];
     let cursor = at;
     while (cursor < nodes.length) {
       const marker = nodes[cursor];
-      if (typeof marker === "number" || marker.kind !== "sugar" || marker.data?.class !== _VoicesFunction)
+      if (typeof marker === "number" || marker.kind !== "sugar" || marker.relation !== _VoicesNode.deSugarGroup)
         break;
       cursor++;
       const carriageReturn = nodes[cursor];
@@ -14560,15 +15407,15 @@ N(\u5973\u4F4E): 1 2 3
       const from = members.length + 1;
       while (cursor < nodes.length) {
         const node = nodes[cursor];
-        if (typeof node === "number" || node.kind !== "sugar" || node.data?.class !== VoiceFunction)
+        if (typeof node === "number" || node.kind !== "sugar" || node.relation !== VoiceNode.deSugarLine)
           break;
-        cursor = VoiceFunction.deSugarRelation(section, nodes, cursor, members);
+        cursor = VoiceNode.deSugarLine(section, nodes, cursor, members);
       }
       if (members.length < from) {
         throw new ErrorDiagnostic("E_VOICES_GROUP_EMPTY", "V \u58F0\u90E8\u5206\u7EC4\u5FC5\u987B\u81F3\u5C11\u5305\u542B\u4E00\u6761 N: \u58F0\u90E8\u58F0\u660E", marker.span);
       }
       if (marker.data.kind === "brace" || marker.data.kind === "bracket") {
-        const name = marker.data.name ? ctx.parseArgWithType(marker.data.name, "string") ?? "" : "";
+        const name = marker.data.name ? ctx.parseText(marker.data.name) ?? "" : "";
         connections.push({
           kind: marker.data.kind,
           from,
@@ -14580,7 +15427,7 @@ N(\u5973\u4F4E): 1 2 3
     const args = /* @__PURE__ */ new Map();
     members.forEach((member, index) => args.set(index, member));
     args.set("connect", serializeConnections(connections));
-    const voices = new _VoicesFunction({
+    const voices = new _VoicesNode({
       start: mergePrevious ? previous.sourceSpan.start : first.span.start,
       end: members.at(-1).sourceSpan.end
     }, args, ctx);
@@ -14604,7 +15451,10 @@ N(\u5973\u4F4E): 1 2 3
   connect;
   /** 声部名右侧为大括号预留的横向空间 */
   get braceSpace() {
-    return Math.max(this.size, (MIN_CONNECTOR_STEM * (BRACKET_HOOK_REACH + 0.5) + 0.5) / (1 - CONNECTOR_LABEL_GAP_RATIO));
+    return this.braceSpaceAt(1);
+  }
+  braceSpaceAt(scale) {
+    return Math.max(this.size * scale, (MIN_CONNECTOR_STEM * (BRACKET_HOOK_REACH + 0.5) + 0.5) / (1 - CONNECTOR_LABEL_GAP_RATIO));
   }
   // 收集阶段只冻结配置，避免提前校验随后会被 V 声明覆盖的默认值。
   get connectionSpecs() {
@@ -14621,7 +15471,7 @@ N(\u5973\u4F4E): 1 2 3
         laneKey: `voices/${this.voices.length}`,
         hostIndex: null,
         // 宿主不是成员：第一个 voice 也必须拥有独立轨道
-        measure: makeVoicesMeasure(this.size, this.gap, this.minGap)
+        measure: makeVoicesMeasure(this)
       }
     };
   }
@@ -14659,13 +15509,13 @@ N(\u5973\u4F4E): 1 2 3
     for (const [key, value] of args) {
       if (typeof key === "string")
         continue;
-      if (!(value instanceof VoiceFunction)) {
+      if (!(value instanceof VoiceNode)) {
         throw new ErrorDiagnostic("E_VOICES_INVALID_CHILD", "@voices \u7684\u53C2\u6570\u5FC5\u987B\u662F @voice \u51FD\u6570\uFF0C\u4F46\u53D1\u73B0\u4E86\u5176\u4ED6\u7C7B\u578B {actual}", value.sourceSpan, { actual: String(value?.constructor.name) });
       }
       this.addVoice(value);
     }
     if (this.voices.length === 0) {
-      throw new ErrorDiagnostic("E_VOICES_EMPTY", `@voices \u5FC5\u987B\u81F3\u5C11\u5305\u542B\u4E00\u4E2A @voice \u51FD\u6570`, span);
+      throw new ErrorDiagnostic("E_VOICES_EMPTY", "@voices \u5FC5\u987B\u81F3\u5C11\u5305\u542B\u4E00\u4E2A @voice", span);
     }
   }
   addVoice(v) {
@@ -14683,80 +15533,80 @@ ${parameters.join(",\n")}
   }
 };
 var VoicesBraceAttachment = class {
-  names;
+  endPoints;
   ast;
   connections;
   kind = "voices";
   layer = "background";
-  leftWidth = 0;
-  measuredLabels = [];
   get sourceSpan() {
     return this.ast.sourceSpan;
   }
-  constructor(names, ast, connections) {
-    this.names = names;
+  constructor(endPoints, ast, connections) {
+    this.endPoints = endPoints;
     this.ast = ast;
     this.connections = connections;
-    const first = names[0];
-    const last = names.at(-1);
-    const prepareLayout = last.prepareLayout;
-    last.prepareLayout = (context) => {
-      prepareLayout.call(last, context);
-      this.prepareLabels(context);
-    };
-    const prepareHorizontal = first.prepareHorizontal;
-    first.prepareHorizontal = (line) => {
-      prepareHorizontal?.call(first, line);
-      if (this.leftWidth <= 0)
-        return;
-      line.registerHorizontalLayoutHook(first, first, ({ columns, start }) => {
-        for (const element of columns[start]) {
-          element.WL = Math.max(element.WL, this.leftWidth);
-        }
-      });
-    };
   }
-  prepareLabels(context) {
-    const style = voiceNameStyle(this.ast.size, this.ast.font);
-    const gap = this.ast.size * GROUP_NAME_GAP_RATIO;
+  /**
+   * 在首个声部名占列的行里为组名留出左侧空间：声部名都已定宽，测量组名，只扩大首列在求解器中的左占用，各声部名自身的 box 与 anchor 保持原位
+   * 同时在首声部名上发布连谱号细竖线的位置：谱线、行首小节号以它为横向起点
+   */
+  prepareHorizontal(lines, context) {
+    const [first] = this.endPoints;
+    const line = lines[context.lineOf(first)];
+    if (!line || line.columnOf(first) < 0)
+      return;
+    const { box, ports } = context.hostOf(first);
+    const em = this.ast.size * first.track.scale;
+    const x = box.anchor + (box.w - box.anchor) * CONNECTOR_LABEL_GAP_RATIO + connectorStem(em) * (0.5 + LINE_OFFSET);
+    ports["system.left"] = { x, y: box.visualAxis };
+    const style = voiceNameStyle(em, this.ast.font);
+    const gap = em * GROUP_NAME_GAP_RATIO;
     let maxLeftWidth = 0;
-    this.measuredLabels = this.connections.map((connection) => {
+    const labels = this.connections.map((connection) => {
       if (!connection.name)
         return void 0;
       const richLine = prepareRichLine(connection.name, style, context.textMeasurer);
       let innerWidth = 0;
       for (let i = connection.from - 1; i < connection.to; i++) {
-        innerWidth = Math.max(innerWidth, this.names[i].box.anchor);
+        innerWidth = Math.max(innerWidth, context.hostOf(this.endPoints[i]).box.anchor);
       }
       const leftWidth = (innerWidth > 0 ? innerWidth + gap : 0) + richLine.w;
       maxLeftWidth = Math.max(maxLeftWidth, leftWidth);
       return { richLine, leftWidth };
     });
-    this.leftWidth = maxLeftWidth;
+    context.scratch(this, () => labels);
+    if (maxLeftWidth <= 0)
+      return;
+    line.registerHorizontalLayoutHook([first, first], (context2) => {
+      const { start } = context2;
+      reserveTree(context2, line, start, first.track.parent ?? first.track, "L", maxLeftWidth);
+      padSide(context2, start, first, "L", maxLeftWidth);
+      context2.ink(start, first, "L", maxLeftWidth);
+    });
   }
-  createGeometry() {
-    const first = this.names[0].box;
-    const em = this.ast.size;
-    const axisY = (index) => {
-      const { y, visualAxis } = this.names[index].box;
-      return y + visualAxis;
-    };
-    const top = axisY(0) - em * 0.5;
-    const bottom = axisY(this.names.length - 1) + em * 0.5;
+  createGeometry(context) {
+    const names = this.endPoints.map(context.hostOf);
+    const labelsOf = context.scratch(this, () => []);
+    const first = names[0].box;
+    const em = this.ast.size * this.endPoints[0].track.scale;
+    const frames = [];
+    for (const host of names)
+      frames.push(frameOf(host, em, context));
+    const { top, line: insetTop } = frames[0];
+    const { bottom, line: insetBottom } = frames[frames.length - 1];
     if (bottom - top < 1e-6)
       return { regions: [], paint() {
       } };
-    const stem = Math.max(MIN_CONNECTOR_STEM, em * 0.19);
+    const stem = connectorStem(em);
     const reach = stem * BRACKET_HOOK_REACH;
     const drop = stem * BRACKET_HOOK_DROP;
     const anchorX = first.x + first.anchor;
-    const x = anchorX + this.ast.braceSpace * CONNECTOR_LABEL_GAP_RATIO + stem / 2;
-    const inset = Math.min(stem * 0.67, em * 0.25);
+    const x = anchorX + (first.w - first.anchor) * CONNECTOR_LABEL_GAP_RATIO + stem / 2;
     const line = {
-      x: x + stem * 1.33 - stem * 0.165,
-      y: top + inset,
-      w: stem * 0.33,
-      h: bottom - top - inset * 2
+      x: x + stem * LINE_OFFSET - stem * LINE_WIDTH / 2,
+      y: top + insetTop,
+      w: stem * LINE_WIDTH,
+      h: bottom - top - (insetTop + insetBottom)
     };
     const bars = [];
     const paths = [];
@@ -14764,8 +15614,11 @@ var VoicesBraceAttachment = class {
     const regions = [line];
     for (let i = 0; i < this.connections.length; i++) {
       const connection = this.connections[i];
-      const groupTop = axisY(connection.from - 1) - em * 0.5;
-      const groupBottom = axisY(connection.to - 1) + em * 0.5;
+      const from = frames[connection.from - 1];
+      const to = frames[connection.to - 1];
+      const brace = connection.kind === "brace";
+      const groupTop = brace ? from.top + from.brace : from.top;
+      const groupBottom = brace ? to.bottom - to.brace : to.bottom;
       if (connection.kind === "bracket") {
         bars.push({ x: x - stem / 2, y: groupTop, w: stem, h: groupBottom - groupTop });
         paths.push({ commands: BRACKET_HOOK_COMMANDS, transform: { x, y: groupTop, scaleX: stem, scaleY: -stem } }, { commands: BRACKET_HOOK_COMMANDS, transform: { x, y: groupBottom, scaleX: stem, scaleY: stem } });
@@ -14791,7 +15644,7 @@ var VoicesBraceAttachment = class {
         });
         regions.push({ x: left, y: groupTop, w: width, h: groupBottom - groupTop });
       }
-      const label = this.measuredLabels[i];
+      const label = labelsOf[i];
       if (label) {
         labels.push({
           ...label.richLine,
@@ -14801,10 +15654,6 @@ var VoicesBraceAttachment = class {
       }
     }
     bars.push(line);
-    this.names[0].ports["bar.number"] = {
-      x: x + stem * 1.33 - first.x,
-      y: Math.min(top, ...regions.map((region) => region.y)) - first.y
-    };
     regions.push(...labels);
     return {
       regions,
@@ -14822,7 +15671,6 @@ var VoicesBraceAttachment = class {
     };
   }
 };
-var VoicesNode = VoicesFunction;
 
 // node_modules/jpfun/dist/functions/voice/voice.js
 var NAME_GAP_RATIO = 0.6;
@@ -14834,7 +15682,28 @@ function voiceNameStyle(size, fontFamily) {
     textAlign: "right"
   };
 }
-var VoiceFunction = class _VoiceFunction extends ASTFunctionNode {
+function lyricSourceMap(source, lyric, span) {
+  const { start, end } = trimRange(source, span.start, span.end);
+  const quoted = isQuotedString(source, start, end);
+  const base = start + (quoted ? 1 : 0), raw = source.slice(base, end - (quoted ? 1 : 0));
+  const literal = parseString(source.slice(start, end));
+  if (lyric !== (typeof literal === "string" ? literal : raw))
+    return { start, end };
+  const offsets = [];
+  let c = 0;
+  if (lyric !== raw || !raw.includes("\\u")) {
+    raw.replace(/\\(u[0-9a-fA-F]{4}|["\\])/g, (m, _, i) => {
+      while (c <= i)
+        offsets.push(base + c++);
+      c = i + m.length;
+      return "";
+    });
+  }
+  while (c <= raw.length)
+    offsets.push(base + c++);
+  return offsets;
+}
+var VoiceNode = class _VoiceNode extends ASTFunctionNode {
   static def = {
     name: ["voice", "v"],
     description: "\u58F0\u90E8",
@@ -14843,7 +15712,7 @@ var VoiceFunction = class _VoiceFunction extends ASTFunctionNode {
 ~~~
 - **\u989D\u5916\u53C2\u6570**\uFF1A\u6BCF\u9879\u4E3A\u4E00\u884C\u6B4C\u8BCD\uFF1B\u547D\u540D\u53C2\u6570\u540C\u65F6\u7ED9\u51FA\u6B4C\u8BCD\u884C\u540D\uFF0C\u4F4D\u7F6E\u53C2\u6570\u8868\u793A\u65E0\u884C\u540D\u3002\u7701\u7565\u58F0\u90E8\u540D\u4F46\u4ECD\u9700\u6B4C\u8BCD\u65F6\uFF0C\u4FDD\u7559\u7A7A\u4F4D\uFF0C\u5982 \`@voice({1 2 3}, , ha ha ha)\`\u3002
 
-\u6B4C\u8BCD\u53EF\u7528\u5F15\u53F7\u5305\u88F9\uFF1B\u8C03\u7528 \`@voice\` \u65F6\u6B4C\u8BCD\u82E5\u542B\u9017\u53F7\u987B\u52A0\u5F15\u53F7\u3002\u82F1\u6587\u7528\u7A7A\u683C\u6216\u8FDE\u5B57\u7B26 \`-\` \u5206\u8BCD\uFF0C\u7528 \`@\` \u7559\u7A7A\uFF1B\`{\u4F60\u597D}\` \u5408\u4E3A\u4E00\u4E2A\u97F3\u7B26\u69FD\uFF0C\u672B\u5C3E\u52A0 \`@\`\uFF08\u5982 \`{a@@}\`\uFF09\u53EF\u5DE6\u5BF9\u9F50\u5E76\u8986\u76D6\u591A\u4E2A\u97F3\u7B26\u69FD\u3002\u540D\u79F0\u4E0E\u6B4C\u8BCD\u5747\u652F\u6301 \`*\u659C\u4F53*\`\u3001\`**\u7C97\u4F53**\`\u3001\`_\u4E0B\u5212\u7EBF_\`\u3001\`^\u4E0A\u6807^\`\uFF08\u53EF\u8DE8\u591A\u4E2A\u97F3\u7B26\uFF0C\u5982 \`*\u6625\u7720\u4E0D\u89C9\u6653*\`\uFF09\u3002
+\u6B4C\u8BCD\u53EF\u7528\u5F15\u53F7\u5305\u88F9\uFF1B\u8C03\u7528 \`@voice\` \u65F6\u6B4C\u8BCD\u662F\u666E\u901A\u6587\u5B57\u53C2\u6570\uFF0C\u53EF\u4EE5\u5199\u8868\u8FBE\u5F0F\uFF0C\u82E5\u542B\u9017\u53F7\u6216\u4EE5 \`@\u82F1\u6587\u8BCD\` \u5F00\u5934\uFF08\u4F1A\u88AB\u5F53\u4F5C\u53D8\u91CF\uFF09\u987B\u52A0\u5F15\u53F7\uFF0C\u5982 \`"@Hold me"\`\u3002\u82F1\u6587\u7528\u7A7A\u683C\u6216\u8FDE\u5B57\u7B26 \`-\` \u5206\u8BCD\uFF0C\u7528 \`@\` \u7559\u7A7A\uFF1B\`{\u4F60\u597D}\` \u5408\u4E3A\u4E00\u4E2A\u97F3\u7B26\u69FD\uFF0C\u672B\u5C3E\u52A0 \`@\`\uFF08\u5982 \`{a@@}\`\uFF09\u53EF\u5DE6\u5BF9\u9F50\u5E76\u8986\u76D6\u591A\u4E2A\u97F3\u7B26\u69FD\u3002\u540D\u79F0\u4E0E\u6B4C\u8BCD\u5747\u652F\u6301 \`*\u659C\u4F53*\`\u3001\`**\u7C97\u4F53**\`\u3001\`_\u4E0B\u5212\u7EBF_\`\u3001\`^\u4E0A\u6807^\`\uFF08\u53EF\u8DE8\u591A\u4E2A\u97F3\u7B26\uFF0C\u5982 \`*\u6625\u7720\u4E0D\u89C9\u6653*\`\uFF09\u3002
 
 **\u7B80\u5199**\uFF1A\`N\` \u58F0\u660E\u97F3\u7B26\u884C\uFF0C\`L\` \u58F0\u660E\u6B4C\u8BCD\u884C\uFF0C\u62EC\u53F7\u5185\u7684\u540D\u79F0\u53EF\u7701\u7565\uFF1A
 ~~~jpfun
@@ -14852,8 +15721,7 @@ L(\u7537): ha ha ha
 L: la la la
 ~~~
 \u6362\u884C\u7ED3\u675F\u5F53\u524D\u884C\uFF0C\u884C\u672B\u52A0 \`\\\` \u53EF\u7EED\u884C\uFF1B\`L:\` \u4E2D\u53EF\u76F4\u63A5\u4F7F\u7528\u9017\u53F7\u3002`,
-    allowExtraArgs: true,
-    extraArgType: "string",
+    extraArgs: "string",
     args: [
       {
         type: "content",
@@ -14865,8 +15733,22 @@ L: la la la
         description: "\u663E\u793A\u5728\u5DE6\u4FA7\u7684\u58F0\u90E8\u540D\u79F0\uFF0C\u7A7A\u503C\u9690\u85CF\u540D\u79F0",
         type: "string",
         default: ""
+      },
+      {
+        name: "lyricGap",
+        namedOnly: true,
+        type: "length",
+        default: { px: 0, em: 0.4 },
+        description: "\u65CB\u5F8B\u4E0B\u6CBF\u5230\u9996\u884C\u6B4C\u8BCD\u7684\u989D\u5916\u95F4\u8DDD\uFF0C\u9996\u884C\u57FA\u7EBF\u53E6\u52A0\u6B4C\u8BCD\u5B57\u4F53\u7684\u57FA\u7EBF\u9AD8\u5EA6\uFF1B\u53EF\u4E3A\u8D1F\u503C"
+      },
+      {
+        name: "lyricRowGap",
+        namedOnly: true,
+        type: "length",
+        default: { px: 0, em: 0.25 },
+        description: "\u76F8\u90BB\u6B4C\u8BCD\u884C\u7684\u989D\u5916\u95F4\u8DDD\uFF0C\u884C\u63A8\u8FDB\u91CF\u4E3A\u6B4C\u8BCD\u5B57\u53F7\u52A0\u8BE5\u503C\uFF1B\u53EF\u4E3A\u8D1F\u503C"
       }
-      // 之后的参数都当作歌词参数
+      // 之后的位置参数和未声明的命名参数都当作歌词参数
     ]
   };
   // 去糖第一阶段识别两个标签 这里先不消费换行符，因为 br 可能需要
@@ -14887,49 +15769,38 @@ L: la la la
     if (source[start] === "N") {
       const node2 = {
         kind: "sugar",
-        data: {
-          class: _VoiceFunction,
-          name
-        },
-        span: { start, end: pos }
+        data: { name },
+        span: { start, end: pos },
+        relation: _VoiceNode.deSugarLine
       };
       return { next: pos, node: node2 };
     }
     const from = skipSpaces(source, pos, end);
     if (from >= end)
       return null;
-    let lyric;
-    if (source[from] === '"') {
-      const close = findClosingQuote(source, from, end);
-      if (close < 0)
-        return null;
-      lyric = { start: from, end: close + 1 };
-    } else {
-      let close = from;
-      while (close < end && source[close] !== "\n")
-        close++;
-      lyric = { start: from, end: close };
-    }
+    const close = source[from] === '"' ? findClosingQuote(source, from, end) : -1;
+    const after = close >= 0 ? skipSpaces(source, close + 1, end) : -1;
+    let lyricEnd = close >= 0 && (after >= end || source[after] === "\n") ? close + 1 : from;
+    if (lyricEnd === from)
+      while (lyricEnd < end && source[lyricEnd] !== "\n")
+        lyricEnd++;
+    const lyric = { start: from, end: lyricEnd };
     const node = {
       kind: "sugar",
-      data: {
-        class: _VoiceFunction,
-        lyric,
-        name
-      },
+      data: { lyric, name },
       span: { start, end: lyric.end },
       syntaxKind: [
         { kind: "operator", span: { start, end: pos } },
         { kind: "string", span: lyric }
-      ]
+      ],
+      relation: _VoiceNode.deSugarLine
     };
     return { next: lyric.end, node };
   }
-  static deSugarRelation(ctx, nodes, at, members) {
+  /** `N:` / `L:` 的关系去糖；V 声明分组时直接调用并传入 members 收集成员 */
+  static deSugarLine(ctx, nodes, at, members) {
     const n = nodes[at++];
-    if (n.data?.class !== _VoiceFunction)
-      return null;
-    const parseStr = (span2) => ctx.parseArgWithType(span2, "string") ?? "";
+    const parseStr = (span2) => ctx.parseText(span2) ?? "";
     if (n.data?.lyric !== void 0) {
       let voiceNode = null;
       let voiceNodeAt = ctx.nodes.length - 1;
@@ -14940,9 +15811,9 @@ L: la la la
             continue;
           throw new ErrorDiagnostic("E_LYRICS_WITHOUT_VOICE_NOTES", `strict \u6A21\u5F0F\u4E0B\uFF0C\u8BED\u6CD5\u7CD6 'L:' \u6216 'L(name)' \u5FC5\u987B\u8DDF\u5728 @voice \u7684\u97F3\u7B26\u4E4B\u540E\uFF0C\u4F46\u5728\u5176\u524D\u9762\u53D1\u73B0\u4E86\u672A\u77E5\u6587\u672C`, n2.sourceSpan);
         }
-        if (n2 instanceof _VoiceFunction)
+        if (n2 instanceof _VoiceNode)
           voiceNode = n2;
-        else if (n2 instanceof VoicesFunction)
+        else if (n2 instanceof VoicesNode)
           voiceNode = n2.voices.at(-1) ?? null;
         break;
       }
@@ -14965,7 +15836,7 @@ L: la la la
           endWithBr = 1;
           break;
         }
-      } else if (n2.kind === "sugar" && (n2.data?.class === _VoiceFunction || n2.data?.class === VoicesFunction))
+      } else if (n2.kind === "sugar" && (n2.relation === _VoiceNode.deSugarLine || n2.relation === VoicesNode.deSugarGroup))
         break;
     }
     const newCtx = new ParserContext(ctx);
@@ -14973,7 +15844,7 @@ L: la la la
     breakAt += endWithBr;
     newCtx.makeNodes(slicedNodes);
     if (newCtx.nodes.length === 0) {
-      throw Diagnostic.error.EmptyContent("voice", "content", n.span);
+      throw Diagnostic.error.EmptyContent("voice", 0, n.span);
     }
     const span = { start: n.span.start, end: newCtx.nodes.at(-1).sourceSpan.end };
     const argMap = /* @__PURE__ */ new Map();
@@ -14982,7 +15853,7 @@ L: la la la
     else
       argMap.set(0, new ASTBraceNode({ ...span }, newCtx.nodes));
     argMap.set("name", name);
-    const newVoice = new _VoiceFunction(span, argMap, ctx, null);
+    const newVoice = new _VoiceNode(span, argMap, ctx, null);
     if (members) {
       ctx.pushNode(newVoice);
       members.push(newVoice);
@@ -15003,14 +15874,14 @@ L: la la la
         textBetween = n2;
         continue;
       }
-      if (n2 instanceof VoicesFunction) {
+      if (n2 instanceof VoicesNode) {
         if (!n2.createdBySugar)
           break;
         voicesNode = n2;
-      } else if (n2 instanceof _VoiceFunction) {
+      } else if (n2 instanceof _VoiceNode) {
         const args = /* @__PURE__ */ new Map();
         args.set(0, n2);
-        voicesNode = new VoicesFunction({
+        voicesNode = new VoicesNode({
           start: n2.sourceSpan.start,
           end: n2.sourceSpan.end
         }, args, ctx, null);
@@ -15036,35 +15907,18 @@ L: la la la
   size;
   // 声部的字体大小
   font;
+  lyricGap;
+  // 旋律下沿到首行歌词的额外间距
+  lyricRowGap;
+  // 相邻歌词行的额外间距
   lyrics;
-  lyricSources = [];
-  cachedLyricSpans;
+  /** 与 lyrics 逐行对应的词元源码区间，随歌词一并解析得出；没有源码的行为 undefined */
+  lyricSpans = [];
   get children() {
     return [this.content];
   }
-  /** 仅在导航定位读取时按需计算词元源码区间，正常编译渲染零开销 */
   lyricTokenSpan(row, index) {
-    this.cachedLyricSpans ??= this.lyricSources.map(({ source, lyric, span }) => {
-      const { start, end } = trimRange(source, span.start, span.end);
-      const quoted = end - start >= 2 && source[start] === '"' && source[end - 1] === '"';
-      const base = start + (quoted ? 1 : 0), raw = source.slice(base, end - (quoted ? 1 : 0));
-      const offsets = [];
-      let c = 0;
-      if (lyric !== raw || !raw.includes("\\u")) {
-        raw.replace(/\\(u[0-9a-fA-F]{4}|["\\])/g, (m, _, i) => {
-          while (c <= i)
-            offsets.push(base + c++);
-          c = i + m.length;
-          return "";
-        });
-      }
-      while (c <= raw.length)
-        offsets.push(base + c++);
-      const tokenSpans = [];
-      parseLyric(lyric, offsets, tokenSpans);
-      return tokenSpans;
-    });
-    return this.cachedLyricSpans[row]?.[index];
+    return this.lyricSpans[row]?.[index];
   }
   /**
    * voice 的音符内容仍按普通 sequence 进入全局时间列
@@ -15072,15 +15926,15 @@ L: la la la
    */
   loweringEnter(ctx) {
     const parent = this.parent;
-    const braceSpace = parent instanceof VoicesFunction && parent.voices.length > 1 ? parent.braceSpace : 0;
-    const nameHost = new VoiceNameTemporal(this, braceSpace);
+    const nameHost = new VoiceNameTemporal(this, parent instanceof VoicesNode && parent.voices.length > 1 ? parent : 0);
     if (this.lyrics.length > 0) {
       const group = {
         nameHost,
         nodes: [],
         frames: [],
+        // 歌词只配给本声部所在轨：@stack 分支与嵌套 @voices 不抢占歌词槽
         onTemporal(node) {
-          if (isVisualTemporalNode(node))
+          if (node !== nameHost && node.visual && node.track === nameHost.track)
             group.nodes.push(node);
         },
         onAttachment(attachment) {
@@ -15094,44 +15948,55 @@ L: la la la
   }
   loweringExit(ctx) {
     if (this.lyrics.length > 0) {
-      const { nodes, nameHost, frames } = ctx.endLoweringGroup(this);
-      ctx.addAttachment(new VoiceLyricsAttachment(nodes, nameHost, frames));
+      const { nameHost, nodes, frames } = ctx.endLoweringGroup(this);
+      if (nodes.length) {
+        const own = frames.filter((frame) => frame.endPoints?.some((node) => node.track === nameHost.track));
+        ctx.addAttachment(new VoiceLyricsAttachment(nameHost, nodes, own));
+      }
     }
     return [];
   }
-  constructor(span, args, ctx, parent = null) {
+  constructor(span, args, ctx, parent = null, call) {
     super(span, parent);
     this.size = ctx.variables.fontsize;
-    [this.content, this.name] = this.getArgValue(args, ctx);
+    let lyricGap, lyricRowGap;
+    [this.content, this.name, lyricGap, lyricRowGap] = this.getArgValue(args, ctx);
     this.content.parent = this;
     this.font = ctx.variables.font;
+    this.lyricGap = ctx.length2px(lyricGap);
+    this.lyricRowGap = ctx.length2px(lyricRowGap);
     args.delete(0);
     args.delete("name");
     args.delete(1);
+    args.delete("lyricgap");
+    args.delete("lyricrowgap");
     this.lyrics = [];
     for (const [key, value] of args) {
       if (typeof value === "string") {
-        this.addLyric(key, value, ctx.callNode?.args[key]?.valueSpan ?? null, ctx);
+        this.addLyric(key, value, call?.args[key]?.valueSpan ?? null, ctx);
         continue;
       }
       const arg = value;
-      const v = ctx.parseArgWithType(arg.valueSpan, "string", span.start);
-      if (v === null) {
-        ctx.diagnostics.push(new WarningDiagnostic("W_VOICE_INVALID_LYRIC", "@voice \u7684\u6B4C\u8BCD\u53C2\u6570\u503C\u89E3\u6790\u5931\u8D25, \u53C2\u6570[{key}]\u5C06\u88AB\u5FFD\u7565", arg.valueSpan, { key }));
+      const name = arg.nameSpan ? ctx.source.slice(arg.nameSpan.start, arg.nameSpan.end) : key;
+      const before = ctx.diagnostics.length;
+      const lyric = ctx.parseArgWithType(arg.valueSpan, "string");
+      if (lyric === null) {
+        if (ctx.diagnostics.length === before)
+          ctx.diagnostics.push(new WarningDiagnostic("W_VOICE_INVALID_LYRIC", typeof name === "string" ? '@voice \u7684\u6B4C\u8BCD "{name}" \u89E3\u6790\u5931\u8D25\uFF0C\u5C06\u88AB\u5FFD\u7565' : "@voice \u7684\u6B4C\u8BCD\u89E3\u6790\u5931\u8D25\uFF0C\u5C06\u88AB\u5FFD\u7565", arg.valueSpan, { name }));
       } else
-        this.addLyric(key, v, arg.valueSpan, ctx);
+        this.addLyric(name, lyric, arg.valueSpan, ctx);
     }
   }
   addLyric(name, lyric, span = null, ctx = null) {
     if (typeof name === "number")
       name = "";
-    const tokens = parseLyric(lyric);
+    const sourceMap = ctx && span ? lyricSourceMap(ctx.source, lyric, span) : void 0;
+    const spans = [];
+    const tokens = parseLyric(lyric, Array.isArray(sourceMap) ? sourceMap : void 0, spans);
     if (tokens.length === 0 && ctx && span) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_EMPTY_LYRIC", "@voice\u7684\u6B4C\u8BCD{name}\u662F\u7A7A\u7684", span, { name }));
+      ctx.diagnostics.push(new WarningDiagnostic("W_EMPTY_LYRIC", name ? '@voice \u7684\u6B4C\u8BCD "{name}" \u662F\u7A7A\u7684' : "@voice \u7684\u6B4C\u8BCD\u662F\u7A7A\u7684", span, { name }));
     }
-    this.cachedLyricSpans = void 0;
-    if (ctx && span)
-      this.lyricSources[this.lyrics.length] = { source: ctx.source, lyric, span };
+    this.lyricSpans[this.lyrics.length] = sourceMap && (Array.isArray(sourceMap) ? spans : tokens.map(() => ({ ...sourceMap })));
     this.lyrics.push({ name, tokens });
     if (span) {
       for (let node = this; node; node = node.parent) {
@@ -15146,49 +16011,53 @@ L: la la la
       const text = serializeLyric(lyric.tokens);
       parameters.push(lyric.name ? `${lyric.name}=${text}` : text);
     }
+    if (this.lyrics.length > 0)
+      parameters.push(`lyricGap=${this.lyricGap}px`, `lyricRowGap=${this.lyricRowGap}px`);
     return `@voice(
 	${parameters.join(",\n	")}
 )`;
   }
 };
 var VoiceNameTemporal = class extends TemporalNodeBase {
-  /** 名称右侧为大括号预留的横向空间，0 表示不需要 */
-  braceSpace;
-  preparedName = null;
-  constructor(ast, braceSpace) {
+  ast;
+  brace;
+  /** 名称右侧为大括号预留的空间，由声部组随字号计算或直接指定宽度，0 表示不需要 */
+  constructor(ast, brace) {
     super();
     this.ast = ast;
-    this.braceSpace = braceSpace;
+    this.brace = brace;
     this.mergeKey = -2;
-    if (ast.name || braceSpace > 0 || ast.lyrics.some((lyric) => lyric.name))
-      this.initLayoutBox();
-  }
-  prepareLayout(context) {
-    this.preparedName = this.ast.name ? prepareRichLine(this.ast.name, voiceNameStyle(this.ast.size, this.ast.font), context.textMeasurer) : null;
-    let labelWidth = this.preparedName?.w ?? 0;
-    const lyricStyle = lyricNameStyle(this.ast.size, this.ast.font);
-    for (const lyric of this.ast.lyrics) {
-      if (!lyric.name)
-        continue;
-      labelWidth = Math.max(labelWidth, prepareRichLine(lyric.name, lyricStyle, context.textMeasurer).w);
+    if (!ast.name && typeof brace === "number" && brace <= 0 && !ast.lyrics.some((lyric) => lyric.name)) {
+      this.prepareLayout = void 0;
     }
-    const rightSpace = this.braceSpace > 0 ? this.braceSpace : labelWidth > 0 ? this.ast.size * NAME_GAP_RATIO : 0;
-    this.box.w = labelWidth + rightSpace;
-    this.box.h = this.preparedName?.h ?? 0;
-    this.box.anchor = labelWidth;
-    this.box.visualAxis = this.box.h / 2;
-    this.springConfig.alpha_R = 0.45;
   }
-  paint(painter) {
-    if (!this.preparedName)
-      return;
-    paintRichLine(painter, this.preparedName, this.box.x + this.box.anchor, this.box.y + this.preparedName.baseline);
+  prepareLayout(host, context) {
+    const { box } = host;
+    const size = sizeOf(this);
+    const name = host.data = this.ast.name ? prepareRichLine(this.ast.name, voiceNameStyle(size, this.ast.font), context.textMeasurer) : null;
+    let labelWidth = name?.w ?? 0;
+    if (this.ast.lyrics.length) {
+      for (const label of lyricLabels(this, context).names) {
+        if (label)
+          labelWidth = Math.max(labelWidth, label.w);
+      }
+    }
+    const braceSpace = typeof this.brace === "number" ? this.brace : this.brace.braceSpaceAt(this.track.scale);
+    const rightSpace = braceSpace > 0 ? braceSpace : labelWidth > 0 ? size * NAME_GAP_RATIO : 0;
+    box.w = labelWidth + rightSpace;
+    box.h = name?.h ?? 0;
+    box.anchor = labelWidth;
+    box.visualAxis = box.h / 2;
+    host.springConfig.alpha_R = 0.45;
+  }
+  paint({ box, data: name }, painter) {
+    if (name)
+      paintRichLine(painter, name, box.x + box.anchor, box.y + name.baseline);
   }
 };
-var VoiceNode = VoiceFunction;
 
 // node_modules/jpfun/dist/functions/default.js
-var defaultFunctions = [
+var defaultFunctions = Object.freeze([
   NoteNode,
   DashNode,
   RestNode,
@@ -15202,11 +16071,9 @@ var defaultFunctions = [
   VoicesNode,
   // 歌词和声部
   BrNode,
-  PageBreakNode,
-  // 排版
   PageNode,
   HeadNode,
-  // 文档页面与谱头
+  // 换行、页面与谱头
   StackNode,
   // 时间同步
   UpNode,
@@ -15219,6 +16086,7 @@ var defaultFunctions = [
   BeamNode,
   GlissNode,
   DynNode,
+  TempoCurveNode,
   BoxNode,
   VoltaNode,
   OttavaNode,
@@ -15228,28 +16096,28 @@ var defaultFunctions = [
   KeyNode,
   MeterNode,
   TempoNode,
-  RitNode,
-  AccelNode,
-  TempoCurveNode,
   ProgramNode,
   // 设置
+  FunFunction,
+  IfFunction,
+  // 函数与条件
   TextNode,
   SymbolNode
-];
+]);
+for (const fn of defaultFunctions) {
+  deepFreeze(fn.def);
+  Object.freeze(fn);
+}
 
 // node_modules/jpfun/dist/layout/default.js
-function createLayoutPrepareContext(functionClasses, options = {}) {
+function createLayoutResources(functionClasses, options = {}) {
   const handlers = /* @__PURE__ */ new Map();
   const uniqueClasses = new Set(functionClasses);
   for (const functionClass of uniqueClasses) {
     const handler = functionClass.layoutDecorationHandler;
-    if (!handler)
-      continue;
-    const names = functionClass.def?.name;
-    if (!names)
-      continue;
-    const primaryName2 = Array.isArray(names) ? names[0] : names;
-    handlers.set(functionAddonKey(primaryName2), handler);
+    const def = functionClass.def;
+    if (handler && def)
+      handlers.set(functionAddonKey(primaryName(def)), handler);
   }
   return {
     textMeasurer: options.textMeasurer ?? defaultTextMeasurer,
@@ -15257,470 +16125,1111 @@ function createLayoutPrepareContext(functionClasses, options = {}) {
   };
 }
 
-// node_modules/jpfun/dist/lowering/loweringContext.js
-var LoweringContext = class _LoweringContext {
-  activeFinalizers = /* @__PURE__ */ new Map();
-  cnt = 0;
-  // 生成唯一id的计数器
-  usedTracks = /* @__PURE__ */ new Set();
-  /** 不推进时间的附属对象 */
-  attachments = [];
-  /** 当前完整文档的页面配置 */
-  page;
-  /**
-   * 一个 AST 节点可能不产生 temporal，也可能产生多个 temporal
-   * 不包含子节点的 TemporalNode
-   */
-  astToTemporal = /* @__PURE__ */ new Map();
-  /**
-   * 当前递归路径上正在收集成员的作用域 的栈
-   * 使用 beginLoweringGroup/endLoweringGroup 维护
-   */
-  activeLoweringGroups = [];
-  /** 收集本轮 lowering 产生的诊断信息 */
-  diagnostics = [];
-  /** 供 page 函数调用 */
-  setPageConfig(page) {
-    this.page = page;
+// node_modules/jpfun/dist/render/translate.js
+var TranslatingPainter = class {
+  target;
+  dx;
+  dy;
+  constructor(target, dx, dy) {
+    this.target = target;
+    this.dx = dx;
+    this.dy = dy;
   }
-  /**
-   * 完整 lowering 入口
-   *
-   * 每次调用都会重置本轮产生的数据，可以复用同一个 LoweringContext
-   */
-  lowerDocument(node, diagnostics = []) {
-    this.cnt = 0;
-    this.usedTracks.clear();
-    this.activeFinalizers.clear();
-    this.attachments = [];
-    this.page = void 0;
-    this.astToTemporal = /* @__PURE__ */ new Map();
-    this.activeLoweringGroups = [];
-    this.diagnostics = diagnostics;
-    const rootTrack = new Track();
-    const duration = new Fraction();
-    const columns = this.trackedEvents(node, duration, rootTrack);
-    this.solidifyColumns(columns, duration);
-    return this.postprocessResult({
-      diagnostics: this.diagnostics,
-      columns,
-      attachments: this.attachments,
-      astToTemporal: this.astToTemporal,
-      duration,
-      rootTrack,
-      tracks: [...this.usedTracks],
-      page: this.page
+  beginGroup(group) {
+    this.target.beginGroup?.(group);
+  }
+  endGroup() {
+    this.target.endGroup?.();
+  }
+  drawText(text, x, y, style) {
+    this.target.drawText(text, x + this.dx, y + this.dy, style);
+  }
+  drawLine(x1, y1, x2, y2, style) {
+    this.target.drawLine(x1 + this.dx, y1 + this.dy, x2 + this.dx, y2 + this.dy, style);
+  }
+  drawRect(x, y, w, h, style) {
+    this.target.drawRect(x + this.dx, y + this.dy, w, h, style);
+  }
+  drawCircle(cx, cy, r, style) {
+    this.target.drawCircle(cx + this.dx, cy + this.dy, r, style);
+  }
+  drawPath(commands, style, transform) {
+    this.target.drawPath(commands, style, {
+      x: (transform?.x ?? 0) + this.dx,
+      y: (transform?.y ?? 0) + this.dy,
+      scaleX: transform?.scaleX ?? 1,
+      scaleY: transform?.scaleY ?? 1
     });
-  }
-  /**
-   * 固化谱面行号、时间状态和最终时长
-   */
-  solidifyColumns(columns, duration) {
-    let line = 0;
-    for (const column of columns) {
-      let offset = 0;
-      for (const node of column) {
-        const requested = node.addon?.breakBefore ?? 0;
-        if (requested > offset)
-          offset = requested;
-      }
-      line += offset;
-      column.layoutLine = line;
-    }
-    const state = {
-      bpm: DEFAULT_BPM,
-      velocity: DEFAULT_VELOCITY,
-      keySignature: DEFAULT_TONALITY,
-      program: DEFAULT_PROGRAM
-    };
-    const velocities = /* @__PURE__ */ new Map();
-    const programs = /* @__PURE__ */ new Map();
-    const velocityOf = (track) => velocities.get(track) ?? (track.parent ? velocityOf(track.parent) : DEFAULT_VELOCITY);
-    const programOf = (track) => programs.get(track) ?? (track.parent ? programOf(track.parent) : DEFAULT_PROGRAM);
-    const timeOffset = new Fraction();
-    for (const column of columns) {
-      if (!timeOffset.isZero())
-        column.shiftTime(timeOffset);
-      let insertion;
-      for (const node of column) {
-        state.velocity = velocityOf(node.track);
-        state.program = programOf(node.track);
-        const offset = node.onTimeState?.(state);
-        if (offset && !offset.isZero() && (!insertion || offset.compare(insertion) > 0)) {
-          (insertion ??= new Fraction()).copyFrom(offset);
-        }
-        velocities.set(node.track, state.velocity);
-        programs.set(node.track, state.program);
-      }
-      if (insertion)
-        timeOffset.add(insertion);
-    }
-    if (timeOffset.isZero())
-      return;
-    const tracks = new Set(programs.keys());
-    const end = new Fraction();
-    duration.set(0);
-    for (let i = columns.length - 1; i >= 0 && tracks.size > 0; i--) {
-      const column = columns[i];
-      for (let j = column.length - 1; j >= 0; j--) {
-        const node = column[j];
-        if (!tracks.delete(node.track))
-          continue;
-        const T = node.T;
-        end.copyFrom(node.t);
-        if (!T.isZero())
-          end.add(T);
-        if (end.compare(duration) > 0)
-          duration.copyFrom(end);
-      }
-    }
-  }
-  /**
-   * 开始一个 lowering 分组作用域
-   * group 可以观察当前子树产生的 TemporalNode 和 attachment
-   */
-  beginLoweringGroup(owner, group) {
-    this.activeLoweringGroups.push({ owner, group });
-  }
-  /**
-   * 结束最近的分组并返回它
-   * 调用方可在退出分组后按需注册自身 attachment，天然实现由内向外计算边界
-   */
-  endLoweringGroup(owner) {
-    const active = this.activeLoweringGroups.pop();
-    if (!active)
-      throw new Error("No active lowering group to end");
-    if (active.owner !== owner)
-      throw new Error("Lowering groups must end in reverse order");
-    return active.group;
-  }
-  /** 按显式 order 升序执行本轮登记的收尾回调 */
-  postprocessResult(result) {
-    if (this.activeLoweringGroups.length > 0)
-      throw new Error("Lowering groups must be closed before post-processing");
-    const size = this.activeFinalizers.size;
-    if (size === 0)
-      return result;
-    if (size === 1) {
-      this.activeFinalizers.keys().next().value(result);
-      return result;
-    }
-    const scheduled = [...this.activeFinalizers.entries()].sort((left, right) => left[1] - right[1]);
-    for (const [finalize] of scheduled)
-      finalize(result);
-    return result;
-  }
-  /** 登记本轮需要执行的收尾回调；order 越小越先执行，默认 0 */
-  deferFinalize(finalize, order = 0) {
-    const current = this.activeFinalizers.get(finalize);
-    if (current === void 0 || order < current) {
-      this.activeFinalizers.set(finalize, order);
-    }
-  }
-  /**
-   * 注册不推进时间的排版对象
-   * 被 tie、beam、box 等函数使用
-   */
-  addAttachment(attachment) {
-    this.attachments.push(attachment);
-    for (let i = this.activeLoweringGroups.length - 1; i >= 0; i--) {
-      this.activeLoweringGroups[i].group.onAttachment?.(attachment);
-    }
-  }
-  /** 查询 AST 自己产生的 temporal；是否沿 foldedInto 投影由调用者决定 */
-  getTemporalNodes(ast) {
-    return this.astToTemporal.get(ast) ?? [];
-  }
-  /**
-   * 展开内容，但外层分组看不见它们
-   *
-   * 复合节点把子树折叠成一个符号时，成员不是外层分组的成员，宿主才是。
-   * 否则 voice 的歌词按下标配对时，一个和弦会占掉成员数加一个槽位，
-   * 而这些槽位都在同一个 x 上，后面的音符全部对不上歌词。
-   */
-  isolateFromLoweringGroups(run) {
-    const outer = this.activeLoweringGroups;
-    this.activeLoweringGroups = [];
-    try {
-      return run();
-    } finally {
-      this.activeLoweringGroups = outer;
-    }
-  }
-  /**
-   * 原地补全 hook: loweringEnter / loweringExit 返回的事件
-   */
-  initEvent(event, owner, timeOffset, track) {
-    event.t.add(timeOffset);
-    this.usedTracks.add(track);
-    event.track = track;
-    event.ast ??= owner;
-    event.order = this.cnt++;
-    event.mergeKey ??= event.order;
-  }
-  /**
-   * 递归展开一棵子树，得到它的时间列与结束时间
-   * @param timeOffset 当前节点的时间偏移量（单位QN） 由父节点传入，会被原地修改
-   * @param track 当前所在的纵向音轨
-   * @param columns 当前时间列数组，会被原地修改
-   */
-  trackedEvents(node, timeOffset, track, columns = []) {
-    this.appendEvents(node.loweringEnter(this, track), node, timeOffset, track, columns);
-    const model = node.timeFlowModel(this);
-    if (model) {
-      switch (model.mode) {
-        case "sequence":
-          {
-            for (const c of model.children) {
-              this.trackedEvents(c, timeOffset, track, columns);
-            }
-          }
-          break;
-        case "parallel":
-          {
-            const spec = model.tracks;
-            const children = model.children;
-            const hostIndex = spec.hostIndex === void 0 ? 0 : spec.hostIndex;
-            const group = track.group(spec, hostIndex === null ? children.length : children.length - 1);
-            const branches = [];
-            for (let i = 0; i < children.length; i++) {
-              const c = children[i];
-              const branchTrack = i === hostIndex ? track : group.members[hostIndex === null || i < hostIndex ? i : i - 1];
-              const branchTime = timeOffset.clone();
-              const branch = this.trackedEvents(c, branchTime, branchTrack);
-              if (branch.length === 0) {
-                this.diagnostics.push(Diagnostic.warning.ZeroTimeTrack(c.sourceSpan, i + 1));
-              }
-              branches.push(branch);
-            }
-            const mergeStart = columns.length;
-            for (const column of _LoweringContext.anchorAlign(branches))
-              columns.push(column);
-            const eventEnd = new Fraction();
-            for (let i = mergeStart; i < columns.length; i++) {
-              for (const node2 of columns[i]) {
-                eventEnd.copyFrom(node2.t).add(node2.T);
-                if (eventEnd.compare(timeOffset) > 0)
-                  timeOffset.copyFrom(eventEnd);
-              }
-            }
-          }
-          break;
-      }
-    }
-    this.appendEvents(node.loweringExit(this, track, timeOffset), node, timeOffset, track, columns);
-    return columns;
-  }
-  /**
-   * 将 hook 返回的事件规范化、加入索引与分组，再追加到时间列
-   * 原地修改 timeOffset
-   */
-  appendEvents(events, owner, timeOffset, track, columns) {
-    let eventEnd;
-    for (const event of events) {
-      this.initEvent(event, owner, timeOffset, track);
-      this.indexTemporal(event);
-      for (let i = this.activeLoweringGroups.length - 1; i >= 0; i--) {
-        this.activeLoweringGroups[i].group.onTemporal?.(event);
-      }
-      const end = (eventEnd ??= new Fraction()).copyFrom(event.t).add(event.T);
-      if (end.compare(timeOffset) > 0)
-        timeOffset.copyFrom(end);
-      columns.push(new TimeColumn(event));
-    }
-  }
-  /** 记录 AST->TemporalNode 的映射 */
-  indexTemporal(node) {
-    const existing = this.astToTemporal.get(node.ast);
-    if (existing)
-      existing.push(node);
-    else
-      this.astToTemporal.set(node.ast, [node]);
-  }
-  /**
-   * 多轨时间上的 ANCHOR 对齐形成列，被 trackedEvents 在中间使用。会修改时间
-   * @param tracks 多个 trackedEvents 的结果
-   * @returns 锚点对齐后的 tracks，多轨道相同时间的会被合并为一个列
-   */
-  static anchorAlign(tracks) {
-    for (let i = tracks.length - 1; i >= 0; i--) {
-      if (tracks[i].length === 0)
-        tracks.splice(i, 1);
-    }
-    const l = tracks.length;
-    if (l === 0)
-      return [];
-    if (l === 1)
-      return tracks[0];
-    const result = [];
-    const p = new Uint32Array(l);
-    const dt = Array.from({ length: l }, () => new Fraction());
-    const anchorBuffer = [];
-    const heap = new HeapSort(l);
-    for (let i = 0; i < l; i++)
-      heap.push({ e: tracks[i][0], i });
-    const fetchNext = (i) => {
-      const e = tracks[i][++p[i]];
-      if (e) {
-        if (!dt[i].isZero())
-          e.shiftTime(dt[i]);
-        heap.push({ e, i });
-      }
-    };
-    while (true) {
-      const front = heap.pop();
-      if (front === void 0) {
-        if (anchorBuffer.length === 0)
-          break;
-        const first = anchorBuffer[0];
-        const container = first.e;
-        let maxT = container.t;
-        for (let j = 1; j < anchorBuffer.length; j++) {
-          if (anchorBuffer[j].e.t.compare(maxT) > 0)
-            maxT = anchorBuffer[j].e.t;
-        }
-        dt[first.i].add(maxT).sub(container.t);
-        fetchNext(first.i);
-        for (let j = 1; j < anchorBuffer.length; j++) {
-          const item = anchorBuffer[j];
-          container.push(...item.e);
-          dt[item.i].add(maxT).sub(item.e.t);
-          fetchNext(item.i);
-        }
-        anchorBuffer.length = 0;
-        container.t = maxT;
-        container.sort((a, b) => a.order - b.order);
-        result.push(container);
-        continue;
-      }
-      if (front.e.mergeKey === ANCHOR_KEY) {
-        anchorBuffer.push(front);
-        continue;
-      }
-      const consumed = [front.i];
-      while (true) {
-        const f = heap.front();
-        if (!f || !f.e.t.equals(front.e.t) || f.e.mergeKey !== front.e.mergeKey)
-          break;
-        heap.pop();
-        front.e.push(...f.e);
-        consumed.push(f.i);
-      }
-      result.push(front.e);
-      for (const i of consumed)
-        fetchNext(i);
-    }
-    return result;
-  }
-};
-var TimeColumn = class extends Array {
-  // map/filter/slice 默认会用本类重建，而构造器会把长度当事件用；统一退回普通数组
-  static get [Symbol.species]() {
-    return Array;
-  }
-  mergeKey;
-  constructor(n) {
-    super(1);
-    this.mergeKey = n.mergeKey;
-    this[0] = n;
-  }
-  get t() {
-    return this[0].t;
-  }
-  set t(value) {
-    for (const node of this)
-      node.t.copyFrom(value);
-  }
-  shiftTime(offset) {
-    for (const node of this)
-      node.t.add(offset);
-  }
-  /** 将当前列所有事件的行号固化为 lowering 后的实际行号 */
-  set layoutLine(value) {
-    for (const node of this)
-      node.layoutLine = value;
-  }
-};
-function heapItemCmp(a, b) {
-  const timeOrder = a.e.t.compare(b.e.t);
-  if (timeOrder !== 0)
-    return timeOrder;
-  if (a.e.mergeKey !== b.e.mergeKey)
-    return a.e.mergeKey < b.e.mergeKey ? -1 : 1;
-  return a.i - b.i;
-}
-var HeapSort = class extends Array {
-  validLen = 0;
-  constructor(n) {
-    super(n);
-  }
-  front() {
-    if (this.validLen === 0)
-      return void 0;
-    return this[0];
-  }
-  push(item) {
-    this[this.validLen] = item;
-    this.up(this.validLen++);
-    return this.validLen;
-  }
-  pop() {
-    if (this.validLen === 0)
-      return void 0;
-    const item = this[0];
-    this[0] = this[--this.validLen];
-    this[this.validLen] = void 0;
-    this.down(0);
-    return item;
-  }
-  up(i) {
-    const item = this[i];
-    while (i > 0) {
-      const parent = i - 1 >> 1;
-      if (heapItemCmp(item, this[parent]) >= 0)
-        break;
-      this[i] = this[parent];
-      i = parent;
-    }
-    this[i] = item;
-  }
-  down(i) {
-    const item = this[i];
-    while (true) {
-      let left = (i << 1) + 1;
-      let right = left + 1;
-      if (left >= this.validLen)
-        break;
-      let minChild = left;
-      if (right < this.validLen && heapItemCmp(this[right], this[left]) < 0)
-        minChild = right;
-      if (heapItemCmp(this[minChild], item) >= 0)
-        break;
-      this[i] = this[minChild];
-      i = minChild;
-    }
-    this[i] = item;
   }
 };
 
+// node_modules/jpfun/dist/layout/motion.js
+var motionOf = (fragment) => fragment.motion ??= { x: void 0, y: void 0, bent: false };
+function accept(fragment, x, y) {
+  const motion = motionOf(fragment);
+  if (x !== void 0 && motion.x !== void 0 && x !== motion.x || y !== void 0 && motion.y !== void 0 && y !== motion.y)
+    motion.bent = true;
+  if (x !== void 0)
+    motion.x = nearest(motion.x, x);
+  if (y !== void 0)
+    motion.y = nearest(motion.y, y);
+}
+function bend(fragment) {
+  motionOf(fragment).bent = true;
+}
+function draw(fragment) {
+  const { binding, line, track, motion } = fragment;
+  const { domain } = binding.plan;
+  const x = motion?.x ?? 0, y = motion?.y ?? 0;
+  fragment.geometry = motion?.bent ? translateGeometry(domain.measure(fragment, { x, y }), 0, 0, line) : translateGeometry(fragment.geometry, domain.left() + x, domain.axisOf(line, track) + y, line);
+}
+function delivered({ binding, line, geometry }) {
+  const { x, y } = offsetOf(binding.attachment);
+  return x || y ? translateGeometry(geometry, x, y, line) : geometry;
+}
+function displace(hosts) {
+  const depth = ({ node }) => {
+    let depth2 = 0;
+    for (let at = node.foldedInto; at; at = at.foldedInto)
+      depth2++;
+    return depth2;
+  };
+  for (const host of hosts.length > 1 ? [...hosts].sort((a, b) => depth(a) - depth(b)) : hosts) {
+    const { x, y } = offsetOf(host.node);
+    host.box.x += x;
+    host.box.y += y;
+    placeMembers(host);
+  }
+}
+function shiftRegions(regions, dx, dy) {
+  return dx || dy ? regions.map((region) => shifted(region, dx, dy, region.line)) : regions;
+}
+function displacementOf(node, until) {
+  let x = 0, y = 0;
+  for (let at = node; at && at !== until; at = at.foldedInto) {
+    if (!at.visual)
+      continue;
+    const offset = offsetOf(at);
+    x += offset.x;
+    y += offset.y;
+  }
+  return { x, y };
+}
+var nearest = (a, b) => a === void 0 ? b : a > 0 && b > 0 ? Math.min(a, b) : a < 0 && b < 0 ? Math.max(a, b) : 0;
+function shifted({ x, y, w, h, sourceSpan }, dx, dy, line) {
+  const region = { x: x + dx, y: y + dy, w, h };
+  if (line !== void 0)
+    region.line = line;
+  if (sourceSpan)
+    region.sourceSpan = sourceSpan;
+  return region;
+}
+function translateGeometry(geometry, dx, dy, line) {
+  return {
+    regions: geometry.regions.map((region) => shifted(region, dx, dy, line)),
+    // attachment 的绘制大多用闭包保存几何，只能代理 painter
+    paint: dx || dy ? (painter) => geometry.paint(new TranslatingPainter(painter, dx, dy)) : geometry.paint.bind(geometry)
+  };
+}
+
+// node_modules/jpfun/dist/layout/vertical.js
+function includeExtent(extent, top, bottom) {
+  if (!extent)
+    return { top, bottom };
+  extent.top = Math.min(extent.top, top);
+  extent.bottom = Math.max(extent.bottom, bottom);
+  return extent;
+}
+var Row = class {
+  hosts = [];
+  cols = [];
+  lefts = [];
+  spans = false;
+  start;
+  end = -Infinity;
+  top = Infinity;
+  bottom = -Infinity;
+  local = [];
+  group = [];
+  occupied = [];
+  /** 展开显式依赖后，最后一份贯穿本行的谱表所在的位置 */
+  through;
+  /** 同一横区间复用相对行轴的上下沿，cut 之前的占用已计入 */
+  cached;
+  reach;
+  /** 横排定稿后记下各主体的原位，后置平移只影响绘制 */
+  index() {
+    for (const host of this.hosts) {
+      const { box, node } = host;
+      const { x, y, h } = localBounds(host);
+      const top = y - box.visualAxis;
+      includeExtent(this, top, top + h);
+      if (!node.T.isZero())
+        this.start = Math.min(this.start ?? Infinity, box.x);
+      this.end = Math.max(this.end, box.x + box.w);
+      this.lefts.push(box.x + x);
+    }
+  }
+  /** 按右沿前缀最大、左沿后缀最小二分出可能相交的主体，只在横向查询时建立 */
+  reachOf() {
+    if (this.reach)
+      return this.reach;
+    const { hosts, lefts } = this;
+    const rightmost = new Float64Array(hosts.length), leftmost = new Float64Array(hosts.length);
+    for (let at = 0, max = -Infinity; at < hosts.length; at++)
+      rightmost[at] = max = Math.max(max, lefts[at] + localBounds(hosts[at]).w);
+    for (let at = hosts.length - 1, min = Infinity; at >= 0; at--)
+      leftmost[at] = min = Math.min(min, lefts[at]);
+    return this.reach = { rightmost, leftmost };
+  }
+};
+function solveVerticalAxes(rows, rootTrack, rowOf, axes, measure) {
+  const offsets = /* @__PURE__ */ new Map();
+  const sides = [];
+  const solveTrack = (track) => {
+    const solved = track.groups.map((group) => {
+      const first = sides.length;
+      const members = group.members.map(solveTrack);
+      return { group, members, first, end: sides.length };
+    });
+    const row = rows.get(track);
+    let extent2 = row?.hosts.length ? { top: row.top, bottom: row.bottom } : null;
+    if (row?.local.length)
+      extent2 = measure(row.local, row, extent2);
+    if (row?.through !== void 0)
+      extent2 = includeExtent(extent2, 0, 0);
+    if (solved.length)
+      extent2 = arrange(solved, row, extent2, track.scale);
+    if (row?.group.length) {
+      project2(track, 0, true);
+      extent2 = measure(row.group, row, extent2);
+    }
+    if (row && (row.hosts.length || row.occupied.length))
+      sides.push(row);
+    return extent2;
+  };
+  const arrange = (solved, own, extent2, scale) => {
+    const centered = own ? [own] : [];
+    const spanned = own?.spans || own?.through !== void 0;
+    const yields = (first, end) => {
+      if (spanned)
+        return true;
+      for (let at = first; at < end; at++)
+        if (centered.some((side) => clash(side, sides[at])))
+          return true;
+      for (let at = first; at < end; at++)
+        centered.push(sides[at]);
+      return false;
+    };
+    const apply = ({ group, members }, host) => {
+      group.measure(members, host, scale).forEach((placement, i) => {
+        if (!placement)
+          return;
+        const { offset, extent: { top, bottom } } = placement;
+        offsets.set(group.members[i], offset);
+        extent2 = includeExtent(extent2 ?? { top: 0, bottom: 0 }, offset + top, offset + bottom);
+      });
+    };
+    const outside = [];
+    for (const item of solved) {
+      if (item.members.every((member) => member === null))
+        continue;
+      if (item.group.outside || yields(item.first, item.end))
+        outside.push(item);
+      else
+        apply(item);
+    }
+    for (const item of outside)
+      apply(item, extent2 ?? { top: 0, bottom: 0 });
+    return extent2;
+  };
+  const project2 = (track, base, sync) => {
+    const row = rowOf(track);
+    const axis = row === track ? base : axes.get(row) ?? base;
+    if (sync && axis !== (axes.get(track) ?? 0))
+      rows.get(track)?.hosts.forEach((host) => placeHost(host, axis));
+    axes.set(track, axis);
+    for (const group of track.groups) {
+      for (const member of group.members)
+        project2(member, base + (offsets.get(member) ?? 0), sync);
+    }
+  };
+  const extent = solveTrack(rootTrack);
+  if (extent)
+    project2(rootTrack, -extent.top, false);
+  return { axes, height: extent ? extent.bottom - extent.top : 0 };
+}
+var clash = (a, b) => a.occupied.some((region) => hits(b, region.x, region.x + region.w) || b.occupied.some((other) => crosses(region.x, region.x + region.w, other.x, other.x + other.w))) || b.occupied.some((region) => hits(a, region.x, region.x + region.w));
+var crosses = (left, right, from, to) => Math.min(right, to) - Math.max(left, from) > TOUCH;
+var TOUCH = 1e-6;
+function hits(row, left, right) {
+  const { hosts, lefts } = row;
+  if (!hosts.length)
+    return false;
+  const { rightmost, leftmost } = row.reachOf();
+  const end = bound(leftmost, right, false);
+  for (let at = bound(rightmost, left, true); at < end; at++) {
+    if (crosses(lefts[at], lefts[at] + localBounds(hosts[at]).w, left, right))
+      return true;
+  }
+  return false;
+}
+function bound(values, value, above) {
+  let low = 0;
+  let high = values.length;
+  while (low < high) {
+    const middle = low + high >> 1;
+    if (above ? values[middle] > value : values[middle] >= value)
+      high = middle;
+    else
+      low = middle + 1;
+  }
+  return low;
+}
+
+// node_modules/jpfun/dist/layout/measure.js
+var ROW = 0;
+var TREE = 1;
+var LINE = 2;
+var NONE = Object.freeze([]);
+function createMeasurement(query, notation, displaced, horizontalOnly) {
+  const { lineOf } = query;
+  const rowOf = notation.rowOf ?? ((track) => track);
+  const bindings = /* @__PURE__ */ new Map();
+  const reserves = /* @__PURE__ */ new Map();
+  const folded = /* @__PURE__ */ new Map();
+  const add2 = (index, node, binding) => {
+    const list = index.get(node);
+    if (!list)
+      index.set(node, [binding]);
+    else if (list[list.length - 1] !== binding)
+      list.push(binding);
+  };
+  notation.eachAttachment((attachment, painter) => {
+    if (bindings.has(attachment))
+      throw new Error("Layout attachment is registered twice");
+    const binding = { attachment, index: bindings.size, painter, constrained: false };
+    bindings.set(attachment, binding);
+    const ends = attachment.endPoints ?? NONE;
+    if (painter.reserve)
+      for (const node of ends)
+        add2(reserves, node, binding);
+    for (let owner = ends[0]?.foldedInto; owner; owner = owner.foldedInto)
+      add2(folded, owner, binding);
+  });
+  const sequence = [];
+  const painterOn = (attachment, line) => {
+    const binding = bindings.get(attachment);
+    if (!binding?.painter.createGeometry || binding.plan && !binding.plan.fragments.has(line))
+      return;
+    return binding.painter;
+  };
+  function prepareDomain(spec, declared = NONE) {
+    const { lines, root, block } = spec;
+    const owner = block?.node;
+    const views = [];
+    for (const view of lines) {
+      views[view.index] = view;
+      for (const column of view.columns)
+        for (const host of column)
+          completeSpringConfig(host.springConfig);
+    }
+    const laneOf = liftInto(root);
+    const moving = displaced.length > 0;
+    let current;
+    let lift;
+    const contains = (node) => {
+      if (!laneOf(node.track))
+        return false;
+      for (let host = node.foldedInto; host; host = host.foldedInto)
+        if (host === owner)
+          return true;
+      return false;
+    };
+    const viewOf = (line) => {
+      const view = views[line];
+      if (!view)
+        throw new RangeError("Layout attachment reads a line outside its domain");
+      return view;
+    };
+    const rows = [];
+    const mark = (map, raw) => {
+      for (let lane = laneOf(raw); lane && !map.has(lane); lane = lane.parent) {
+        const group = lane.part === lane && lane.parent.groups.find((group2) => group2.members.includes(lane));
+        for (const member of group ? group.members : [lane]) {
+          if (!map.has(member) && rowOf(member) === member)
+            map.set(member, new Row());
+        }
+      }
+    };
+    const rowsOf = (line) => {
+      if (rows[line])
+        return rows[line];
+      const view = viewOf(line);
+      const map = rows[line] = /* @__PURE__ */ new Map([[root, new Row()]]);
+      for (const track of view.trackRuns.keys())
+        mark(map, track);
+      for (let c = 0; c < view.columns.length; c++)
+        for (const host of view.columns[c]) {
+          const track = host.node.track, key = rowOf(track);
+          const row = map.get(key);
+          row.spans ||= key !== track;
+          row.hosts.push(host);
+          row.cols.push(c);
+        }
+      return map;
+    };
+    const rowOn = (line, track) => {
+      const map = rowsOf(line);
+      if (map.has(track))
+        return track;
+      let lane = laneOf(track);
+      if (!lane)
+        throw new Error("Layout attachment reads a track outside its domain");
+      while (!map.has(lane))
+        lane = lane.parent;
+      return lane;
+    };
+    const container = (line, track) => {
+      if (!track.groups.length)
+        return false;
+      const row = rows[line].get(track);
+      if (row.through !== void 0 || row.hosts.some((host) => localBounds(host, true).h > 0))
+        return false;
+      for (const child of rows[line].keys())
+        if (child !== track && child.within(track))
+          return true;
+      return false;
+    };
+    const axes = [];
+    let tops = [];
+    const axisOf = (line, track) => (block ? block.box.y : tops[line] ?? 0) + (axes[line]?.get(track) ?? 0);
+    const left = () => block?.box.x ?? 0;
+    const visible = (row) => {
+      const { track, tier } = current;
+      return tier === ROW ? row === track : row.within(track);
+    };
+    const check = (track) => {
+      const row = rowOn(current.line, track);
+      if (!visible(row))
+        throw new Error("Layout attachment reads a track outside its declared reads");
+      return row;
+    };
+    const outside = () => new Error("Layout attachment depends on an attachment outside its frame");
+    function rangeExtents(line, range2, track) {
+      const reader = current;
+      const view = views[line];
+      const scope = track ? check(track) : reader?.track ?? root;
+      const exact = (track ? !reader?.containers?.includes(scope) : reader?.tier === ROW) ? scope : void 0;
+      const shift = (lift?.x ?? 0) + left();
+      const horizontal2 = range2 && "left" in range2 ? range2 : void 0;
+      if (horizontal2 && horizontal2.left >= horizontal2.right)
+        return void 0;
+      const shown = (row) => exact ? row === exact : row.within(scope);
+      const limitOf = (row, track2) => track2 === reader?.track ? reader.cut : row.occupied.length;
+      const columns = range2 && !horizontal2 ? resolveRange(view, lineOf, range2) : void 0;
+      let first = horizontal2 ? horizontal2.left - shift : Infinity;
+      let last = horizontal2 ? horizontal2.right - shift : -Infinity;
+      let extent;
+      const scan = (indexed, row) => {
+        const { hosts, cols, lefts } = indexed;
+        const show = shown(row);
+        if (!show && !columns)
+          return;
+        const cached = !columns && indexed.cached;
+        if (cached && cached.left === first && cached.right === last && cached.cut <= limitOf(indexed, row))
+          return;
+        let top = Infinity, bottom = -Infinity;
+        const reach = horizontal2 && hosts.length && indexed.reachOf();
+        const start = columns ? bound(cols, columns.start, false) : reach ? bound(reach.rightmost, first, true) : 0;
+        const end = columns ? bound(cols, columns.end, true) : reach ? bound(reach.leftmost, last, false) : hosts.length;
+        for (let at = start; at < end; at++) {
+          const host = hosts[at], x = lefts[at], { w } = localBounds(host);
+          if (horizontal2 && !crosses(x, x + w, first, last))
+            continue;
+          if (columns) {
+            if (x < first)
+              first = x;
+            if (x + w > last)
+              last = x + w;
+          }
+          if (!show)
+            continue;
+          const { y, h } = localBounds(host, true);
+          const offset = y - host.box.visualAxis;
+          top = Math.min(top, offset);
+          bottom = Math.max(bottom, offset + h);
+        }
+        if (!columns)
+          indexed.cached = { left: first, right: last, top, bottom, cut: 0 };
+        else if (top < Infinity) {
+          const axis = axisOf(line, row);
+          extent = includeExtent(extent, axis + top, axis + bottom);
+        }
+      };
+      const occupy = (row, track2) => {
+        if (!shown(track2))
+          return;
+        const limit = limitOf(row, track2);
+        const cached = columns ? void 0 : row.cached;
+        let local = cached;
+        for (let at = cached?.cut ?? 0; at < limit; at++) {
+          const region = row.occupied[at];
+          if (range2 && !crosses(region.x, region.x + region.w, first, last))
+            continue;
+          local = includeExtent(local, region.y, region.y + region.h);
+        }
+        if (cached)
+          cached.cut = limit;
+        if (local && local.top < Infinity) {
+          const axis = axisOf(line, track2);
+          extent = includeExtent(extent, axis + local.top, axis + local.bottom);
+        }
+      };
+      const map = rows[line];
+      if (exact && !columns)
+        scan(map.get(exact), exact);
+      else
+        map.forEach(scan);
+      if (exact)
+        occupy(map.get(exact), exact);
+      else
+        map.forEach(occupy);
+      return extent && lift?.y ? { top: extent.top + lift.y, bottom: extent.bottom + lift.y } : extent;
+    }
+    const context = {
+      ...query,
+      pageOfLine(line) {
+        viewOf(line);
+        return spec.pageOfLine(line);
+      },
+      lines: views,
+      rowOf: (track, line = current.line) => rowOn(line, track),
+      line: -1,
+      getVisualAxis: (track) => axisOf(current.line, check(track)) + (lift?.y ?? 0),
+      staffExtent(track) {
+        check(track);
+        const extent = notation.staffExtent(track, context);
+        if (extent && moving && !lift)
+          accept(current, void 0, 0);
+        return extent;
+      },
+      getRangeExtents: (range2, track) => rangeExtents(current.line, range2, track),
+      lineSpan(line, track) {
+        const page = context.pageOfLine(line);
+        const row = rowOn(line, track);
+        if (!views[line].columns.length)
+          return { left: page.marginLeft, right: page.width - page.marginRight };
+        const own = rows[line].get(row);
+        const group = !own.hosts.length && row.parent?.groups.find((group2) => group2.members.includes(row));
+        let first = Infinity, right = -Infinity, slot = Infinity, prefix = -Infinity;
+        for (const [lane, hosts] of rows[line]) {
+          first = Math.min(first, hosts.start ?? Infinity);
+          right = Math.max(right, hosts.end);
+          if (group && group.members.some((member) => lane.within(member))) {
+            slot = Math.min(slot, hosts.start ?? Infinity);
+            prefix = Math.max(prefix, hosts.end);
+          }
+        }
+        const x = own.hosts.length ? own.start ?? own.end : slot < Infinity ? slot : prefix > -Infinity ? prefix : first < Infinity ? first : right;
+        const origin = left();
+        return { left: origin + x, right: Math.max(page.marginLeft, origin + right) };
+      },
+      regionsOf(dependency) {
+        const reader = current;
+        const binding = bindings.get(dependency);
+        if (!binding)
+          throw outside();
+        const { plan } = binding;
+        if (!plan) {
+          if (owner && binding.painter.createGeometry)
+            throw outside();
+          return void 0;
+        }
+        const at = plan.domain;
+        if (at !== domain && owner && !(at.owner && contains(at.owner)))
+          throw outside();
+        const fragment = plan.fragments.get(reader.line);
+        if (!fragment)
+          return void 0;
+        if (!(at === domain ? inside(fragment, reader) : visible(rowOn(reader.line, at.owner.track))))
+          throw outside();
+        if (fragment.order >= reader.order) {
+          throw new Error("Layout attachment reads an attachment measured after it; declare it in reads");
+        }
+        const { regions } = fragment.geometry;
+        const theirs = offsetOf(dependency), mine = offsetOf(reader.binding.attachment);
+        const dx = theirs.x - mine.x, dy = theirs.y - mine.y;
+        if (lift)
+          return shiftRegions(regions, dx, dy);
+        if (moving || dx || dy || fragment.motion?.bent)
+          bend(reader);
+        return shiftRegions(regions, at.left(), at.axisOf(fragment.line, fragment.track));
+      }
+    };
+    const domain = {
+      owner,
+      left,
+      axisOf,
+      measure(fragment, shift) {
+        current = fragment;
+        lift = shift;
+        context.line = fragment.line;
+        try {
+          return fragment.binding.painter.createGeometry(context);
+        } finally {
+          current = lift = void 0;
+        }
+      }
+    };
+    const horizontal = [];
+    let fresh = bindings.values();
+    if (owner) {
+      const picked = /* @__PURE__ */ new Set();
+      const pick = (binding) => {
+        if (binding && (binding.attachment.endPoints ?? NONE).every(contains))
+          picked.add(binding);
+      };
+      for (const attachment of declared)
+        pick(bindings.get(attachment));
+      for (const binding of folded.get(owner) ?? NONE)
+        pick(binding);
+      fresh = [...picked].sort((a, b) => a.index - b.index);
+    }
+    const pending = /* @__PURE__ */ new Map();
+    for (const binding of fresh) {
+      const { attachment, painter } = binding;
+      if (painter.prepareHorizontal && !binding.constrained) {
+        horizontal.push(binding);
+        binding.constrained = true;
+      }
+      if (!binding.plan && painter.createGeometry && (owner || !horizontalOnly)) {
+        pending.set(binding, painter.reads?.(views, query) ?? attachment.endPoints ?? NONE);
+      }
+    }
+    const order = [];
+    const isView = (item) => views[item.index] === item;
+    const claim = (binding) => {
+      const claimed = binding.plan?.domain;
+      if (claimed)
+        return claimed === domain || !owner || !!claimed.owner && contains(claimed.owner);
+      const items = pending.get(binding);
+      if (items === null)
+        throw new Error("Layout attachments read each other");
+      if (!items)
+        return false;
+      if (binding.painter.reads) {
+        let local = true;
+        let spans;
+        pending.set(binding, null);
+        for (const item of items) {
+          if (!item || isView(item))
+            continue;
+          if (item instanceof TemporalNodeBase) {
+            if (owner && !contains(item))
+              local = false;
+          } else if (isLayoutAttachment(item)) {
+            const dep = bindings.get(item);
+            if (!dep || dep.painter.createGeometry && !claim(dep))
+              local = false;
+          } else if (!Number.isInteger(item.line) || !(item.track instanceof Track) || !laneOf(item.track))
+            local = false;
+          else if (!views[item.line])
+            local &&= !owner && item.line === views.length;
+          else if (item.through)
+            (spans ??= []).push(item);
+        }
+        pending.set(binding, local && items);
+        if (!local && !owner)
+          throw new Error("Layout attachment reads an object outside the layout");
+        if (!local)
+          return false;
+        for (const { line, track } of spans ?? NONE) {
+          mark(rowsOf(line), track);
+          rows[line].get(rowOn(line, track)).through = order.length;
+        }
+      }
+      binding.plan = { domain, fragments: /* @__PURE__ */ new Map() };
+      order.push(binding);
+      return true;
+    };
+    for (const binding of pending.keys())
+      claim(binding);
+    const whole = [];
+    for (let i = 0; i < order.length; i++) {
+      const binding = order[i];
+      project2(binding, i);
+      for (const part of binding.plan.fragments.values()) {
+        if (part.tier === LINE)
+          whole.push(part);
+        else {
+          const row = rows[part.line].get(part.track);
+          (part.tier === ROW ? row.local : row.group).push(part);
+        }
+      }
+    }
+    for (const part of whole)
+      rows[part.line].get(root).group.push(part);
+    prepareHorizontal(spec.window, lines, views, query, horizontal, painterOn);
+    function project2(binding, position) {
+      const items = pending.get(binding);
+      const { fragments } = binding.plan;
+      const at = (line, row, tier = ROW) => {
+        let part = fragments.get(line);
+        if (!part) {
+          part = { binding, line, track: row, tier, order: Infinity, cut: 0 };
+          fragments.set(line, part);
+        } else {
+          if (row !== part.track) {
+            part.track = rowOf(common(part.track, row));
+            tier = Math.max(tier, TREE);
+          }
+          part.tier = Math.max(part.tier, tier);
+        }
+        return part;
+      };
+      let previous, last = -1;
+      for (const item of items) {
+        if (!item)
+          continue;
+        if (item instanceof TemporalNodeBase) {
+          const line = lineOf(item);
+          if (views[line]) {
+            const part = at(line, rowOn(line, item.track));
+            if (moving && item.visual) {
+              const { x, y } = displacementOf(item, owner);
+              accept(part, x, y);
+            }
+          }
+          if (binding.painter.reads)
+            continue;
+          if (previous && line !== last) {
+            const start = Math.min(line, last), end = Math.max(line, last);
+            const track = (line < last ? item : previous).track;
+            if (moving) {
+              if (views[start])
+                accept(fragments.get(start), 0, void 0);
+              if (views[end])
+                accept(fragments.get(end), 0, void 0);
+            }
+            for (let i = start + 1; i < end; i++) {
+              const row = rowOn(i, track), group = container(i, row);
+              const part = at(i, row, group ? TREE : ROW);
+              if (group)
+                (part.containers ??= []).push(row);
+              if (moving)
+                accept(part, 0, void 0);
+            }
+          }
+          previous = item;
+          last = line;
+        } else if (isLayoutAttachment(item)) {
+          const dep = bindings.get(item).plan;
+          if (!dep)
+            continue;
+          for (const part of dep.fragments.values()) {
+            if (dep.domain === domain)
+              at(part.line, part.track, part.tier);
+            else
+              at(part.line, rowOn(part.line, dep.domain.owner.track));
+          }
+        } else if (isView(item)) {
+          const line = item.index;
+          const map = rowsOf(line);
+          const wait = (map.get(root).through ?? -1) > position;
+          at(line, root, wait ? LINE : map.size > 1 ? TREE : ROW);
+        } else if (views[item.line]) {
+          const part = at(item.line, rowOn(item.line, item.track));
+          if (moving)
+            accept(part, 0, item.through ? 0 : void 0);
+        }
+      }
+    }
+    function sizeAll(queue, frame, extent) {
+      for (const fragment of queue) {
+        fragment.cut = frame.occupied.length;
+        fragment.order = sequence.length;
+        const { occupancy, regions } = fragment.geometry = domain.measure(fragment);
+        sequence.push(fragment);
+        for (const region of occupancy ?? regions) {
+          frame.occupied.push(region);
+          extent = includeExtent(extent, region.y, region.y + region.h);
+        }
+      }
+      return extent;
+    }
+    function size() {
+      const solutions = [];
+      for (const { index } of lines)
+        for (const row of rowsOf(index).values())
+          row.index();
+      for (const { index } of lines) {
+        axes[index] = /* @__PURE__ */ new Map();
+        solutions[index] = solveVerticalAxes(rows[index], root, rowOf, axes[index], sizeAll);
+      }
+      return {
+        solutions,
+        blockContent: block && rangeExtents(lines[0].index),
+        /** 按各行行顶放置主体，复合体带动成员与子域块 */
+        place(lineTops) {
+          tops = lineTops;
+          for (const { index, trackRuns } of lines)
+            for (const [track, run] of trackRuns) {
+              const axis = axisOf(index, track);
+              for (const host of run)
+                placeHost(host, axis);
+            }
+        }
+      };
+    }
+    return size;
+  }
+  return {
+    /** 准备主体（见 LayoutPrepareContext.prepareHost）：以它为端点的附件按登记顺序为它预留 */
+    prepareHost: (host, context, inColumn) => prepareLayoutHost(host, context, query, reserves.get(host.node), inColumn),
+    prepareDomain,
+    /** 放置之后：施加后置平移，按完成顺序得出每段的最终几何，按登记顺序交付成品；之后不得再放置，否则复合体会把成员同步回布局位置 */
+    finish() {
+      displace(displaced);
+      for (const fragment of sequence)
+        draw(fragment);
+      return Array.from(bindings.values(), deliver);
+    }
+  };
+}
+function deliver({ attachment, plan }) {
+  const { kind, layer, sourceSpan } = attachment;
+  if (plan?.fragments.size === 1) {
+    const { regions, paint } = delivered(plan.fragments.values().next().value);
+    return { kind, layer, sourceSpan, regions, paint };
+  }
+  const drawn = plan ? [...plan.fragments.values()].sort((a, b) => a.line - b.line).map(delivered) : [];
+  return {
+    kind,
+    layer,
+    sourceSpan,
+    regions: drawn.flatMap((geometry) => geometry.regions),
+    paint(painter) {
+      for (const geometry of drawn)
+        geometry.paint(painter);
+    }
+  };
+}
+function common(left, right) {
+  let lane = left;
+  while (!right.within(lane))
+    lane = lane.parent;
+  return lane;
+}
+var inside = (inner, outer) => outer.tier === ROW ? inner.tier === ROW && inner.track === outer.track : inner.track.within(outer.track);
+
+// node_modules/jpfun/dist/layout/notation.js
+function bindNotation(lowering, context, factory) {
+  const notation = factory?.(lowering, context) ?? {};
+  const { sameRow } = notation;
+  const rows = sameRow ? /* @__PURE__ */ new Map() : void 0;
+  const rowOf = (track) => {
+    let row = rows.get(track);
+    if (!row) {
+      const { parent } = track;
+      const merged = parent?.groups.some((group) => group.members.includes(track)) && sameRow(track);
+      rows.set(track, row = merged ? rowOf(parent) : track);
+    }
+    return row;
+  };
+  return {
+    staffExtent: (track, context2) => notation.staffExtent?.(track, context2),
+    /** 横纵排共用的同行归并。缺省各轨各成一行，横排可跳过包络轨 */
+    rowOf: sameRow ? rowOf : void 0,
+    /** 依登记顺序给出本轮要测量的附件与画法：记谱法自有的、文档的、叠在上方的 */
+    eachAttachment(visit) {
+      for (const attachment of notation.attachments ?? [])
+        visit(attachment, attachment);
+      for (const attachment of lowering.attachments) {
+        if (isLayoutAttachment(attachment))
+          visit(attachment, notation.relation?.(attachment) ?? attachment);
+      }
+      for (const attachment of notation.overlays ?? [])
+        visit(attachment, attachment);
+    },
+    /** 只为可见节点建主体，它们都实现了 prepareLayout；null 见 Notation.host */
+    hostPainter: (node) => {
+      const painter = notation.host?.(node);
+      return painter === void 0 ? node : painter;
+    }
+  };
+}
+
+// node_modules/jpfun/dist/layout/subdomain.js
+var BLOCK = Object.freeze({ prepareLayout() {
+} });
+function createSubdomains(notation, measurement, prepare, solver) {
+  return function layout(context, owner, columns, root, declared) {
+    const members = columns.flat();
+    const window = {};
+    const line = prepareHorizontalLine(columns, context.lineOf(members[0].node), notation.rowOf, window, true);
+    const { view } = line;
+    for (const member of members)
+      prepare(member, true);
+    const block = createHost(owner, BLOCK);
+    const pageOfLine = () => ({ ...DEFAULT_PAGE_CONFIG, width: block.box.x + block.box.w, marginLeft: block.box.x, marginRight: 0 });
+    const size = measurement.prepareDomain({ lines: [view], window, root, block, pageOfLine }, declared);
+    const solved = line.layout(Infinity, solver);
+    let left = Infinity;
+    let right = -Infinity;
+    for (const column of solved) {
+      for (const { box, WL, WR } of column) {
+        left = Math.min(left, box.x + box.anchor - WL);
+        right = Math.max(right, box.x + box.anchor + WR);
+      }
+    }
+    left -= solved.walls.left;
+    right += solved.walls.right;
+    for (const member of members)
+      member.box.x -= left;
+    for (const then of solved.finish)
+      then();
+    for (const member of members)
+      placeHost(member, 0);
+    block.box.w = right - left;
+    const { solutions, blockContent } = size();
+    const { axes, height } = solutions[view.index];
+    block.box.h = height;
+    block.box.visualAxis = axes.get(root);
+    block.members = members.map((host) => ({ host, x: host.box.x, y: axes.get(host.node.track) - host.box.visualAxis }));
+    settleBox(block, blockContent);
+    return block;
+  };
+}
+
+// node_modules/jpfun/dist/layout/engine.js
+function settleAt({ box }, to) {
+  box.x = to.box.x + to.box.anchor;
+  box.y = to.box.y + to.box.visualAxis;
+}
+function layoutDocument(result, resources, options = {}) {
+  const { lines, lineOf } = splitLayoutLines(result);
+  const hosts = /* @__PURE__ */ new Map();
+  const diagnostics = [...result.diagnostics];
+  const query = {
+    textMeasurer: resources.textMeasurer,
+    decorationHandlers: resources.decorationHandlers,
+    lineOf,
+    hostOf(node) {
+      const host = hosts.get(node);
+      if (!host || !isSettled(host))
+        throw new Error(`Layout host requested for unprepared node "${node.kind}"`);
+      return host;
+    },
+    scratch: createScratch()
+  };
+  const notation = bindNotation(result, query, options.notation);
+  const { hostPainter, rowOf } = notation;
+  const displaced = [];
+  const absent = [];
+  const create = (node) => {
+    const host = createHost(node, hostPainter(node) ?? ABSENT);
+    hosts.set(node, host);
+    if (host.painter === ABSENT)
+      absent.push(host);
+    else {
+      const { x, y } = offsetOf(node);
+      if (x || y)
+        displaced.push(host);
+    }
+    return host;
+  };
+  const placed = (host) => host.painter !== ABSENT;
+  const adopted = [];
+  const adopt = (node) => {
+    if (!node.visual)
+      throw new Error(`Layout host requested for invisible node "${node.kind}"`);
+    lineOf(node);
+    const host = create(node);
+    adopted.push(host);
+    return host;
+  };
+  const prepare = (host, inColumn) => {
+    if (hosts.get(host.node) !== host)
+      throw new Error("Layout host is not created by this layout");
+    return measurement.prepareHost(host, context, inColumn);
+  };
+  const context = {
+    ...query,
+    hostOf: (node) => hosts.get(node) ?? adopt(node),
+    prepareHost: (host) => prepare(host),
+    layoutSubdomain: (owner, columns, root, attachments2) => subdomain(context, owner, columns, root, attachments2)
+  };
+  const measurement = createMeasurement(query, notation, displaced, !!options.horizontalOnly);
+  const subdomain = createSubdomains(notation, measurement, prepare, options.solver);
+  const lineColumns = lines.map((line) => line.columns.map((column) => column.map(create)));
+  if (absent.length)
+    for (const [i, columns] of lineColumns.entries())
+      lineColumns[i] = columns.map((column) => column.filter(placed)).filter((column) => column.length);
+  for (const host of absent)
+    measurement.prepareHost(host, context);
+  const window = {};
+  const horizontal = lineColumns.map((columns, index) => prepareHorizontalLine(columns, index, rowOf, window));
+  const views = horizontal.map((line) => line.view);
+  const lineHosts = [];
+  const visible = [];
+  for (const view of views) {
+    const hosts2 = [];
+    for (const column of view.columns) {
+      for (const host of column) {
+        measurement.prepareHost(host, context, true);
+        hosts2.push(host);
+        visible.push(host);
+      }
+    }
+    lineHosts.push(hosts2);
+  }
+  for (const host of adopted)
+    if (!isSettled(host))
+      hosts.delete(host.node);
+  const size = measurement.prepareDomain({ lines: views, window, root: result.rootTrack, pageOfLine: (i) => lines[i].config });
+  const finish = [];
+  if (options.horizontalOnly === "natural") {
+    for (const line of horizontal)
+      finish.push(...line.layout(Infinity, options.solver).finish);
+  } else {
+    for (let start = 0, end; start < lines.length; start = end) {
+      for (end = start + 1; end < lines.length && !lines[end].pageStart; end++)
+        ;
+      const page = lines[start].config;
+      const width = page.width - page.marginLeft - page.marginRight;
+      const regions = horizontal.slice(start, end).map((line) => line.layout(width, options.solver, page.fillRatio));
+      alignHorizontalBars(views.slice(start, end), regions, width);
+      for (let i = start; i < end; i++) {
+        for (const host of lineHosts[i])
+          host.box.x += page.marginLeft;
+      }
+      for (const region of regions)
+        finish.push(...region.finish);
+    }
+  }
+  for (const then of finish)
+    then();
+  for (const host of visible)
+    placeHost(host, 0);
+  const follow = () => absent.length && lines.forEach((line) => {
+    let pending = [], last;
+    for (const host of line.columns.flat().map((node) => hosts.get(node))) {
+      if (!placed(host))
+        pending.push(host);
+      else {
+        for (const absent2 of pending)
+          settleAt(absent2, host);
+        pending = [];
+        last = host;
+      }
+    }
+    if (last)
+      for (const absent2 of pending)
+        settleAt(absent2, last);
+  });
+  follow();
+  if (options.horizontalOnly) {
+    return {
+      diagnostics,
+      hostOf: hosts.get.bind(hosts),
+      hosts: visible,
+      attachments: [],
+      bounds: { x: 0, y: 0, w: 0, h: 0 },
+      lineCount: lines.length,
+      lineOf,
+      pages: []
+    };
+  }
+  const gapOf = (i, { axes }) => {
+    let top2 = Infinity;
+    for (const [track, run] of views[i].trackRuns) {
+      const axis = axes.get(track) ?? 0;
+      for (const { node } of run)
+        top2 = Math.min(top2, axis - sizeOf(node) / 2);
+    }
+    const { gap = 0, minGap = 0 } = lines[i].breakBefore ?? {};
+    return Math.max(gap - (top2 < Infinity ? Math.max(0, top2) : 0), Math.min(gap, minGap));
+  };
+  const { solutions, place } = size();
+  let paginated;
+  try {
+    paginated = paginateLayoutLines(lines, (i) => ({ height: solutions[i].height, gap: gapOf(i, solutions[i]) }));
+  } catch (error) {
+    if (!(error instanceof PageLayoutError))
+      throw error;
+    let start = Infinity;
+    let end = -Infinity;
+    for (const { node } of lineHosts[error.line] ?? []) {
+      start = Math.min(start, node.ast.sourceSpan.start);
+      end = Math.max(end, node.ast.sourceSpan.end);
+    }
+    const span = Number.isFinite(start) ? { start, end } : lines[error.line].pageStart?.sourceSpan ?? result.columns.find((column) => lineOf(column[0]) === error.line)[0].ast.sourceSpan;
+    throw Diagnostic.error.PageOverflow(error.requiredHeight, error.availableHeight, span);
+  }
+  const { pages, lineTops } = paginated;
+  place(lineTops);
+  const attachments = measurement.finish();
+  follow();
+  const pageNumbers = placePageNumbers(lines, pages, resources.textMeasurer);
+  if (pageNumbers)
+    attachments.push(pageNumbers);
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  const include = (x, y, w, h) => {
+    if (x < left)
+      left = x;
+    if (y < top)
+      top = y;
+    if (x + w > right)
+      right = x + w;
+    if (y + h > bottom)
+      bottom = y + h;
+  };
+  for (const { bounds: { x, y, w, h } } of pages)
+    include(x, y, w, h);
+  for (const host of visible) {
+    const { x, y, w, h } = localBounds(host);
+    include(host.box.x + x, host.box.y + y, w, h);
+  }
+  for (const attachment of attachments)
+    for (const { x, y, w, h } of attachment.regions)
+      include(x, y, w, h);
+  const bounds = left < Infinity ? { x: left, y: top, w: right - left, h: bottom - top } : { x: 0, y: 0, w: 0, h: 0 };
+  return {
+    diagnostics,
+    hostOf: hosts.get.bind(hosts),
+    hosts: visible,
+    attachments,
+    bounds,
+    lineCount: lines.length,
+    lineOf,
+    pages
+  };
+}
+
 // node_modules/jpfun/dist/pipeline.js
-function compileScore(source, options = {}) {
-  const { functions = defaultFunctions, textMeasurer, variables, ...layoutOptions } = options;
+function lowerScore(source, { functions = defaultFunctions, variables } = {}) {
   const { maskedSource, lineStarts } = preprocessSource(source);
   const parser = new ParserContext({ source: maskedSource, variables });
   parser.registerFunctions(functions);
-  const ast = new ASTBraceNode({ start: 0, end: source.length }, parser.parse());
-  const loweringContext = new LoweringContext();
-  const lowering = loweringContext.lowerDocument(ast, parser.diagnostics);
-  const layoutContext = createLayoutPrepareContext(functions, { textMeasurer });
-  const layout = layoutDocument(lowering, layoutContext, layoutOptions);
+  const span = { start: 0, end: source.length };
+  return Diagnostic.capture(parser.diagnostics, () => {
+    const ast = new ASTBraceNode(span, parser.parse());
+    return {
+      lineStarts,
+      maskedSource,
+      diagnostics: parser.diagnostics,
+      ast,
+      lowering: new LoweringContext().lowerDocument(ast, parser.diagnostics)
+    };
+  }, span);
+}
+function compileScore(source, { functions = defaultFunctions, variables, textMeasurer, ...layoutOptions } = {}) {
+  const result = lowerScore(source, { functions, variables });
+  const context = createLayoutResources(functions, { textMeasurer });
   return {
-    lineStarts,
-    maskedSource,
-    diagnostics: parser.diagnostics,
-    ast,
-    lowering,
-    layout
+    ...result,
+    layout: Diagnostic.capture(result.diagnostics, () => layoutDocument(result.lowering, context, layoutOptions), result.ast.sourceSpan)
   };
 }
 
@@ -15730,330 +17239,443 @@ function isPlaybackRelation(attachment) {
 }
 
 // node_modules/jpfun/dist/playback/time.js
-var tempoTimelineCache = /* @__PURE__ */ new WeakMap();
-function rampElapsed(x, duration, b0, b1) {
-  if (x <= 0 || duration <= 0)
-    return 0;
-  if (Math.abs(b1 - b0) < 1e-9)
-    return x * 60 / b0;
-  const slope = (b1 - b0) / duration;
-  const bx = b0 + slope * x;
-  return 60 / slope * Math.log(bx / b0);
+function tempoPoint(at, value, sourceSpan) {
+  const point2 = { at, value, sourceSpan };
+  sampleTempo(point2, 0);
+  return point2;
 }
-function rampBpmAt(ramp, at) {
-  if (at <= ramp.start)
-    return ramp.from;
-  if (at >= ramp.end)
-    return ramp.to;
-  return ramp.from + (ramp.to - ramp.from) * ((at - ramp.start) / (ramp.end - ramp.start));
+function sampleTempo({ value, sourceSpan }, qn) {
+  const sample = typeof value === "number" ? { bpm: value, seconds: qn * 60 / value } : value(qn);
+  if (!Number.isFinite(sample.bpm) || sample.bpm <= 0 || !Number.isFinite(sample.seconds) || (qn === 0 ? sample.seconds !== 0 : sample.seconds <= 0)) {
+    throw new ErrorDiagnostic("E_PLAYBACK_BPM", "\u65F6\u949F\u987B\u8FD4\u56DE\u6709\u9650\u6B63\u901F\u5EA6\u548C\u4ECE\u96F6\u9012\u589E\u7684\u7D2F\u8BA1\u79D2\u6570", sourceSpan);
+  }
+  return sample;
 }
-function tempoTimelineOf(events) {
-  let timeline2 = tempoTimelineCache.get(events);
-  if (timeline2)
-    return timeline2;
-  const pieces = [];
-  let position = 0;
-  let seconds = 0;
-  let bpm = DEFAULT_BPM;
-  let active;
-  let queued = [];
-  function advance(target) {
-    if (!(target > position + 1e-12))
+var initial = { at: new Fraction(), value: DEFAULT_BPM, sourceSpan: { start: 0, end: 0 } };
+function project(points, route, end, visit) {
+  for (const [index, { performance, score }] of route.entries()) {
+    const stop = route[index + 1]?.performance ?? end;
+    const shift = performance.clone().sub(score);
+    let next = nextIndex(points, score);
+    visit(points[next - 1], performance, shift);
+    for (; next < points.length; next++) {
+      const point2 = points[next];
+      const at = point2.at.clone().add(shift);
+      if (stop && at.compare(stop) >= 0)
+        break;
+      visit(point2, at);
+    }
+  }
+}
+function emitChanges(score, route, end, trackIds, events) {
+  let signature2;
+  project(score.signatures.points, route, end, (point2, at) => {
+    const value = point2?.value;
+    if (!value || signature2?.numerator === value.numerator && signature2.denominator === value.denominator)
       return;
-    while (position < target - 1e-12) {
-      if (active) {
-        if (active.end <= position + 1e-12) {
-          active = queued.shift();
-          if (active)
-            bpm = active.from;
-          continue;
-        }
-        const until = Math.min(target, active.end);
-        const duration2 = until - position;
-        const startBpm = rampBpmAt(active, position);
-        const endBpm = rampBpmAt(active, until);
-        const elapsed2 = rampElapsed(duration2, duration2, startBpm, endBpm);
-        pieces.push({
-          start: position,
-          end: until,
-          startSeconds: seconds,
-          endSeconds: seconds + elapsed2,
-          startBpm,
-          endBpm
-        });
-        seconds += elapsed2;
-        position = until;
-        bpm = endBpm;
-        if (position >= active.end - 1e-12) {
-          active = queued.shift();
-          if (active)
-            bpm = active.from;
-        }
-        continue;
-      }
-      const duration = target - position;
-      const elapsed = duration * 60 / bpm;
-      pieces.push({
-        start: position,
-        end: target,
-        startSeconds: seconds,
-        endSeconds: seconds + elapsed,
-        startBpm: bpm,
-        endBpm: bpm
-      });
-      seconds += elapsed;
-      position = target;
-    }
-    if (target > position)
-      position = target;
-  }
-  for (const event of events) {
-    if (event.kind !== "tempo" && event.kind !== "tempo-ramp" && event.kind !== "tempo-curve")
-      continue;
-    const at = Math.max(0, event.at.toNumber());
-    if (!Number.isFinite(at))
-      continue;
-    if (at > position)
-      advance(at);
-    active = void 0;
-    queued = [];
-    if (event.kind === "tempo") {
-      if (Number.isFinite(event.bpm) && event.bpm > 0) {
-        bpm = event.bpm;
-      }
-      continue;
-    }
-    if (event.kind === "tempo-ramp") {
-      const fromBpm = Number.isFinite(event.fromBpm) && event.fromBpm > 0 ? event.fromBpm : bpm;
-      const toBpm = event.toBpm;
-      const end = event.endAt.toNumber();
-      if (Number.isFinite(end) && end > position && Number.isFinite(toBpm) && toBpm > 0) {
-        active = { start: position, end, from: fromBpm, to: toBpm };
-        bpm = fromBpm;
-      }
-      continue;
-    }
-    const segments = [];
-    for (let i = 0; i + 1 < event.points.length; i++) {
-      const fromPoint = event.points[i];
-      const toPoint = event.points[i + 1];
-      const start = Math.max(position, fromPoint.at.toNumber());
-      const end = toPoint.at.toNumber();
-      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start)
-        continue;
-      if (!Number.isFinite(fromPoint.bpm) || fromPoint.bpm <= 0 || !Number.isFinite(toPoint.bpm) || toPoint.bpm <= 0)
-        continue;
-      segments.push({ start, end, from: fromPoint.bpm, to: toPoint.bpm });
-    }
-    if (segments.length > 0) {
-      active = segments[0];
-      queued = segments.slice(1);
-      bpm = active.from;
-    } else if (event.points.length > 0) {
-      const last = event.points[event.points.length - 1].bpm;
-      if (Number.isFinite(last) && last > 0)
-        bpm = last;
-    }
-  }
-  const rampEnd = queued.length > 0 ? queued[queued.length - 1].end : active?.end;
-  if (rampEnd !== void 0)
-    advance(rampEnd);
-  timeline2 = {
-    pieces,
-    tailAt: position,
-    tailSeconds: seconds,
-    tailBpm: bpm
-  };
-  tempoTimelineCache.set(events, timeline2);
-  return timeline2;
-}
-function stepAt(items, target, valueOf) {
-  let low = 0;
-  let high = items.length;
-  while (low < high) {
-    const middle = low + high >>> 1;
-    if (valueOf(items[middle]) <= target)
-      low = middle + 1;
-    else
-      high = middle;
-  }
-  return items[Math.max(0, low - 1)];
-}
-function performanceTimeToSeconds(events, performanceTime) {
-  const target = Math.max(0, performanceTime);
-  const timeline2 = tempoTimelineOf(events);
-  const { pieces, tailAt, tailSeconds, tailBpm } = timeline2;
-  if (pieces.length === 0 || target >= tailAt) {
-    return tailSeconds + Math.max(0, target - tailAt) * 60 / tailBpm;
-  }
-  const piece = stepAt(pieces, target, (item) => item.start);
-  const within = Math.min(target, piece.end) - piece.start;
-  const duration = piece.end - piece.start;
-  return piece.startSeconds + rampElapsed(within, duration, piece.startBpm, piece.endBpm);
-}
-
-// node_modules/jpfun/dist/playback/event.js
-var EVENT_PRIORITY = {
-  tempo: 0,
-  "tempo-ramp": 1,
-  "tempo-curve": 2,
-  "time-signature": 3,
-  "program-change": 4,
-  "note-off": 5,
-  "note-on": 6
-};
-function comparePlaybackDraftEvents(left, right) {
-  const byTime = left.at.compare(right.at);
-  return byTime || EVENT_PRIORITY[left.kind] - EVENT_PRIORITY[right.kind] || left.order - right.order;
-}
-function finalizePlaybackEvents(events, trackOrder, audible) {
-  const trackIds = /* @__PURE__ */ new Map();
-  for (const track of trackOrder) {
-    if (audible.has(track))
-      trackIds.set(track, trackIds.size);
-  }
-  for (const track of audible) {
-    if (!trackIds.has(track))
-      trackIds.set(track, trackIds.size);
-  }
-  const output = [];
-  for (const event of events) {
-    if (event.kind === "tempo") {
-      output.push({ kind: "tempo", at: event.at, bpm: event.bpm });
-      continue;
-    }
-    if (event.kind === "tempo-ramp") {
-      output.push({
-        kind: "tempo-ramp",
-        at: event.at,
-        endAt: event.endAt,
-        fromBpm: event.fromBpm,
-        toBpm: event.toBpm
-      });
-      continue;
-    }
-    if (event.kind === "tempo-curve") {
-      output.push({
-        kind: "tempo-curve",
-        at: event.at,
-        endAt: event.endAt,
-        points: event.points.map((point) => ({ at: point.at, bpm: point.bpm }))
-      });
-      continue;
-    }
-    if (event.kind === "time-signature") {
-      output.push({
-        kind: "time-signature",
-        at: event.at,
-        numerator: event.numerator,
-        denominator: event.denominator
-      });
-      continue;
-    }
-    const track = trackIds.get(event.track);
-    if (track === void 0)
-      continue;
-    if (event.kind === "program-change") {
-      output.push({
-        kind: "program-change",
-        at: event.at,
-        track,
-        program: event.program
-      });
-      continue;
-    }
-    if (event.kind === "note-on") {
-      output.push({
-        kind: "note-on",
-        at: event.at,
-        noteId: event.noteId,
-        track,
-        midi: event.midi,
-        velocity: event.velocity,
-        ...event.percussion ? { percussion: true } : {},
-        sourceSpans: event.sourceSpans
-      });
-      continue;
-    }
-    output.push({
-      kind: "note-off",
-      at: event.at,
-      noteId: event.noteId,
-      track,
-      midi: event.midi
+    signature2 = value;
+    events.push({ kind: "time-signature", at: at.clone(), ...value });
+  });
+  for (const [track, id] of trackIds) {
+    let program;
+    project(score.lane(track).programs.points, route, end, (point2, at) => {
+      if (!point2 || point2.value === program)
+        return;
+      program = point2.value;
+      events.push({ kind: "program-change", at: at.clone(), track: id, program });
     });
   }
-  return { events: output, tracks: [...trackIds.keys()] };
+}
+function projectTempo(points, route, end, edits) {
+  const line = new Timeline();
+  const groups = [];
+  project(points, route, end, (point2 = initial, at, shift) => {
+    const segment = { at, value: point2.value, sourceSpan: point2.sourceSpan, origin: shift && point2.at.clone().add(shift) };
+    if (!edits.length)
+      return line.set(segment);
+    if (shift || !point2.continuation)
+      groups.push([]);
+    groups.at(-1).push(segment);
+  });
+  for (const group of [...groups, ...edits].sort((a, b) => a[0].at.compare(b[0].at))) {
+    for (const point2 of group) {
+      if (end && !point2.at.isZero() && point2.at.compare(end) >= 0)
+        break;
+      line.set(point2);
+    }
+  }
+  const last = line.points.at(-1);
+  if (end && typeof last.value === "function")
+    line.set({ at: end, value: tempoAt(last, end).bpm, sourceSpan: last.sourceSpan });
+  return line.points;
+}
+function tempoAt(segment = initial, at, scale) {
+  if (typeof segment.value === "number")
+    return { bpm: segment.value * (scale ?? 1) };
+  const offset = at.clone().sub(segment.origin ?? segment.at).toNumber();
+  const start = sampleTempo(segment, offset);
+  if (scale === void 0)
+    return start;
+  return {
+    bpm: start.bpm * scale,
+    clock(qn) {
+      const point2 = sampleTempo(segment, offset + qn);
+      return { bpm: point2.bpm * scale, seconds: (point2.seconds - start.seconds) / scale };
+    }
+  };
+}
+function compileTempo(scoreTempo, route, flowEnd, edits = [], scales = []) {
+  const bases = projectTempo(scoreTempo, route, flowEnd, edits);
+  const boundaries = scales.length ? [...bases, ...scales].sort((a, b) => a.at.compare(b.at)) : bases;
+  const tempoMap = [];
+  const states = [];
+  const active = /* @__PURE__ */ new Map();
+  const scale = new Fraction(1);
+  let base = initial;
+  let lastAt = new Fraction();
+  for (const [i, change] of boundaries.entries()) {
+    const { at } = change;
+    if ("value" in change)
+      base = change;
+    else {
+      const before = active.get(change.factor) ?? 0;
+      const after = before + change.delta;
+      active.set(change.factor, after);
+      if (before === 0 && after > 0)
+        scale.mul(change.factor);
+      else if (before > 0 && after === 0)
+        scale.div(change.factor);
+    }
+    if (boundaries[i + 1]?.at.equals(at))
+      continue;
+    const previous = states.at(-1);
+    if (previous?.base === base && scale.equals(previous.factor))
+      continue;
+    states.push({ at, base, factor: scale.equals(1) ? Fraction.ONE : scale.clone() });
+    const last = tempoMap.at(-1);
+    const segment = tempoAt(base, at, scale.toNumber());
+    if (!Number.isFinite(segment.bpm) || segment.bpm <= 0) {
+      throw new ErrorDiagnostic("E_PLAYBACK_BPM", "\u6709\u6548\u901F\u5EA6\u5FC5\u987B\u4E3A\u6709\u9650\u6B63\u6570", base.sourceSpan);
+    }
+    if (last && !last.clock && !segment.clock && last.bpm === segment.bpm)
+      continue;
+    const seconds = last ? read(last, at.clone().sub(lastAt).toNumber()).seconds : 0;
+    if (last && (!Number.isFinite(seconds) || seconds <= last.seconds)) {
+      throw new ErrorDiagnostic("E_PLAYBACK_BPM", "\u65F6\u949F\u7684\u7D2F\u8BA1\u79D2\u6570\u5FC5\u987B\u4E25\u683C\u9012\u589E", previous.base.sourceSpan);
+    }
+    tempoMap.push({ performance: at.toNumber(), seconds, ...segment });
+    lastAt = at;
+  }
+  function stateAt(time) {
+    const at = time.compare(0) < 0 ? new Fraction() : time;
+    const { base: base2, factor } = states[nextIndex(states, at) - 1];
+    const { bpm } = tempoAt(base2, at);
+    return {
+      bpm,
+      get bpmScale() {
+        return factor.clone();
+      },
+      effectiveBpm: bpm * factor.toNumber()
+    };
+  }
+  return { tempoMap, stateAt };
+}
+var DEFAULT_TEMPO = Object.freeze({ performance: 0, seconds: 0, bpm: DEFAULT_BPM });
+function clockFrom(points, at) {
+  const { tempoMap } = compileTempo(points, [{ performance: new Fraction(), score: at }]);
+  return (qn) => readAt2(tempoMap, qn);
+}
+function read(point2, qn) {
+  const sample = point2.clock?.(qn);
+  return {
+    bpm: sample?.bpm ?? point2.bpm,
+    seconds: point2.seconds + (sample?.seconds ?? qn * 60 / point2.bpm)
+  };
+}
+function readAt2(tempoMap, performanceTime) {
+  const target = Math.max(0, performanceTime);
+  const point2 = stepAt(tempoMap, (item) => item.performance <= target) ?? DEFAULT_TEMPO;
+  return read(point2, target - point2.performance);
+}
+function performanceTimeToSeconds(tempoMap, performanceTime) {
+  return readAt2(tempoMap, performanceTime).seconds;
 }
 
-// node_modules/jpfun/dist/playback/compile.js
-function linearizeColumns(lowering, diagnostics, maxFlowSteps) {
-  const columns = lowering.columns;
-  let columnOf2;
-  const resolveColumn = (node, edge) => {
-    if (!columnOf2) {
-      columnOf2 = /* @__PURE__ */ new Map();
-      for (let index2 = 0; index2 < columns.length; index2++) {
-        for (const item of columns[index2])
-          columnOf2.set(item, index2);
+// node_modules/jpfun/dist/playback/state.js
+var TrackState = class {
+  parent;
+  velocities = new Timeline();
+  programs = new Timeline();
+  shifts = new Timeline();
+  constructor(parent) {
+    this.parent = parent;
+  }
+  velocity(at) {
+    const value = this.velocities.at(at)?.value ?? this.parent?.velocity(at) ?? DEFAULT_VELOCITY;
+    return typeof value === "number" ? value : value(at.clone());
+  }
+  program(at) {
+    return this.programs.at(at)?.value ?? this.parent?.program(at) ?? DEFAULT_PROGRAM;
+  }
+};
+var ScoreTimelines = class {
+  root;
+  tempo = new Timeline();
+  signatures = new Timeline();
+  tracks = /* @__PURE__ */ new Map();
+  edit;
+  #elapsed;
+  constructor(root) {
+    this.root = root;
+    this.fork(root, new Fraction());
+  }
+  lane(track) {
+    let lane = this.tracks.get(track);
+    if (!lane) {
+      lane = new TrackState(track.parent ? this.lane(track.parent) : void 0);
+      this.tracks.set(track, lane);
+    }
+    return lane;
+  }
+  /** 只继承分叉处的实际值，保留已为子轨预写的点 */
+  fork(track, at) {
+    const lane = this.lane(track);
+    lane.velocities.start({ at, value: lane.velocity(at) });
+    lane.programs.start({ at, value: lane.program(at) });
+  }
+  /** 先按谱面建立状态，再由各次演奏访问读取 */
+  resolve(lowering, diagnostics, visit) {
+    const after = /* @__PURE__ */ new Map();
+    const absolute = [];
+    function edit(anchor, apply, span) {
+      if (anchor instanceof Fraction) {
+        span ??= { start: 0, end: 0 };
+        absolute.push({ t: checkWriteTime(anchor, span).clone(), apply, span });
+        return;
       }
+      const edits = after.get(anchor) ?? [];
+      edits.push({ apply, span: span ?? anchor.ast.sourceSpan });
+      after.set(anchor, edits);
     }
-    for (let at = node; at; at = at.foldedInto) {
-      const index2 = columnOf2.get(at);
-      if (index2 === void 0)
+    const { timeOrder, forks, attachments } = lowering;
+    const time = { edit, diagnostics };
+    const setups = new Set(attachments.map((item) => item.playbackSetup));
+    for (const setup of setups)
+      setup?.(lowering, time);
+    const velocities = [];
+    const resolveNode = (node) => {
+      const children = forks.get(node);
+      if (children)
+        for (const child of children)
+          this.fork(child, node.t);
+      const { track } = node.rootHost;
+      node.onPlaybackState?.(this.bind(node.t, track, node.ast.sourceSpan));
+      velocities[node.order] = this.lane(track).velocity(node.t);
+      const edits = after.get(node);
+      if (edits)
+        for (const { apply, span } of edits)
+          apply(this.bind(node.t, track, span));
+      visit(node);
+    };
+    let index = 0;
+    for (const { t, apply, span } of absolute.sort((a, b) => a.t.compare(b.t))) {
+      while (index < timeOrder.length && timeOrder[index].t.compare(t) <= 0)
+        resolveNode(timeOrder[index++]);
+      apply(this.bind(t, this.root, span));
+    }
+    for (; index < timeOrder.length; index++)
+      resolveNode(timeOrder[index]);
+    const hasClock = this.tempo.points.some((point2) => typeof point2.value === "function");
+    return (node) => {
+      const velocity = velocities[node.order];
+      const state = new PlaybackState(this, node.t, node.rootHost.track);
+      if (hasClock || velocity === void 0)
+        return this.read(state, velocity);
+      const { bpm, seconds } = this.sampleClock(node.t);
+      const { timeSignature, program, pitchShift } = state;
+      return Object.freeze({ bpm, seconds, timeSignature, velocity, program, pitchShift });
+    };
+  }
+  bind(at, track, span) {
+    this.edit = { at, span };
+    return new PlaybackState(this, at, track);
+  }
+  writeTime(at) {
+    return checkWriteTime(at, this.edit.span, this.edit.at);
+  }
+  setBpm(at, value) {
+    const { span, firstBpm } = this.edit;
+    const point2 = tempoPoint(this.writeTime(at), value, span);
+    const continuation = !!firstBpm && at.compare(firstBpm) > 0;
+    this.tempo.set({ ...point2, continuation });
+    this.#elapsed = void 0;
+    if (!continuation)
+      this.edit.firstBpm = at;
+  }
+  /** 读取累计秒数时构建谱面时钟，连续查询共用同一份积分 */
+  sampleClock(at) {
+    this.#elapsed ??= clockFrom(this.tempo.points, new Fraction());
+    return this.#elapsed(at.toNumber());
+  }
+  /** 同一轨道的原始折点，供区间叠加和播放路线投影使用 */
+  timeline(track = this.root) {
+    const lane = this.lane(track);
+    return {
+      bpm: this.tempo.points,
+      timeSignature: this.signatures.points,
+      velocity: lane.velocities.points,
+      program: lane.programs.points,
+      pitchShift: lane.shifts.points
+    };
+  }
+  stateAt(time, track = this.root) {
+    return this.read(new PlaybackState(this, time.clone(), track));
+  }
+  /** 只读查询按需取值，读移调时无需执行力度函数或时钟 */
+  read(state, onsetVelocity) {
+    return {
+      get bpm() {
+        return state.bpm;
+      },
+      get seconds() {
+        return state.seconds;
+      },
+      get timeSignature() {
+        return state.timeSignature;
+      },
+      get velocity() {
+        return onsetVelocity ?? state.velocity;
+      },
+      get program() {
+        return state.program;
+      },
+      get pitchShift() {
+        return state.pitchShift;
+      }
+    };
+  }
+};
+var PlaybackState = class _PlaybackState {
+  score;
+  at;
+  track;
+  lane;
+  constructor(score, at, track) {
+    this.score = score;
+    this.at = at;
+    this.track = track;
+    this.lane = score.lane(track);
+  }
+  get time() {
+    return this.at.clone();
+  }
+  get timeline() {
+    return this.score.timeline(this.track);
+  }
+  stateAt(time, track = this.track) {
+    return new _PlaybackState(this.score, time.clone(), track);
+  }
+  get seconds() {
+    return this.score.sampleClock(this.at).seconds;
+  }
+  get clock() {
+    return clockFrom(this.score.tempo.points, this.at);
+  }
+  get bpm() {
+    return tempoAt(this.score.tempo.at(this.at), this.at).bpm;
+  }
+  set bpm(value) {
+    this.score.setBpm(this.at, value);
+  }
+  /** 当前可输出的拍号；尚无显式拍号或散板时为 undefined */
+  get timeSignature() {
+    return this.score.signatures.at(this.at)?.value;
+  }
+  set timeSignature(value) {
+    const signature2 = value && Object.freeze({ numerator: value.numerator, denominator: value.denominator });
+    this.score.signatures.set({ at: this.score.writeTime(this.at), value: signature2 });
+  }
+  get velocity() {
+    return this.lane.velocity(this.at);
+  }
+  set velocity(value) {
+    this.lane.velocities.set({ at: this.score.writeTime(this.at), value });
+  }
+  get program() {
+    return this.lane.program(this.at);
+  }
+  set program(value) {
+    this.lane.programs.set({ at: this.score.writeTime(this.at), value });
+  }
+  get pitchShift() {
+    return this.lane.shifts.at(this.at)?.value ?? 0;
+  }
+  set pitchShift(value) {
+    this.lane.shifts.set({ at: this.score.writeTime(this.at), value });
+  }
+};
+
+// node_modules/jpfun/dist/playback/compile.js
+function preparePlayback(lowering, diagnostics, maxFlowSteps) {
+  const { columns, attachments, rootTrack } = lowering;
+  if (!Number.isSafeInteger(maxFlowSteps) || maxFlowSteps <= 0) {
+    throw new ErrorDiagnostic("E_PLAYBACK_FLOW_LIMIT", "maxFlowSteps \u5FC5\u987B\u662F\u6B63\u6574\u6570", columns[0]?.[0]?.ast.sourceSpan ?? { start: 0, end: 0 });
+  }
+  const runs = [];
+  const resolveColumn = (node, edge) => {
+    const host = node.rootHost;
+    const first = boundaryIndex(columns, (column) => column.t.compare(host.t) < 0);
+    for (let index2 = first; index2 < columns.length && columns[index2].t.equals(host.t); index2++) {
+      if (!columns[index2].includes(host))
         continue;
-      if (edge !== "end" || at.T.compare(0) <= 0)
+      if (edge !== "end" || host.T.isZero())
         return index2;
-      const finish = at.t.clone().add(at.T);
-      let end = index2;
-      while (end + 1 < columns.length && columns[end + 1][0].t.compare(finish) < 0)
-        end++;
-      return end;
+      const finish = host.t.clone().add(host.T);
+      return boundaryIndex(columns, (column) => column.t.compare(finish) < 0) - 1;
     }
-    return void 0;
   };
   const marked = /* @__PURE__ */ new Map();
-  const hooksByColumn = /* @__PURE__ */ new Map();
+  const hooksByColumn = [];
+  const validColumn = (index2) => Number.isSafeInteger(index2) && index2 >= 0 && index2 < columns.length;
   const addHook = (owner, sourceSpan) => {
     const hook = owner.playbackFlow?.(resolveColumn);
     if (!hook)
       return;
     const [from, to] = hook.range ?? [0, columns.length - 1];
-    if (hook.range && (!Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from < 0 || to < from || to >= columns.length)) {
+    if (hook.range && (!validColumn(from) || !validColumn(to) || from > to)) {
       throw new ErrorDiagnostic("E_PLAYBACK_FLOW_RANGE", "\u64AD\u653E\u63A7\u5236\u6D41\u8303\u56F4 [{from}, {to}] \u8D85\u51FA\u65F6\u95F4\u5217\u8FB9\u754C", sourceSpan, { from, to });
     }
     const registered = { hook, sourceSpan };
     for (let at = from; at <= to; at++) {
-      const list = hooksByColumn.get(at);
-      if (list)
-        list.push(registered);
-      else
-        hooksByColumn.set(at, [registered]);
+      (hooksByColumn[at] ??= []).push(registered);
     }
   };
-  for (const nodes of lowering.astToTemporal.values()) {
-    for (const node of nodes) {
-      addHook(node, node.ast.sourceSpan);
-      const marks = node.playbackMarks?.();
-      if (!marks?.length)
-        continue;
-      const at = resolveColumn(node);
-      if (at === void 0)
-        continue;
-      for (const mark of marks) {
-        const list = marked.get(mark);
-        if (list)
-          list.push(at);
-        else
-          marked.set(mark, [at]);
-      }
+  const score = new ScoreTimelines(rootTrack);
+  const stateOf = score.resolve(lowering, diagnostics, (node) => {
+    addHook(node, node.ast.sourceSpan);
+    const marks = node.playbackMarks?.();
+    if (!marks?.length)
+      return;
+    const at = resolveColumn(node);
+    if (at === void 0)
+      return;
+    for (const mark of marks) {
+      const list = marked.get(mark);
+      if (list)
+        list.push(at);
+      else
+        marked.set(mark, [at]);
     }
-  }
-  for (const attach of lowering.attachments) {
+  });
+  for (const attach of attachments) {
     addHook(attach, attach.sourceSpan ?? { start: 0, end: 0 });
   }
-  if (hooksByColumn.size === 0)
-    return columns.map((_, index2) => index2);
+  const result = { score, stateOf, runs };
+  if (!hooksByColumn.length) {
+    if (columns.length)
+      runs.push([0, columns.length]);
+    return result;
+  }
   for (const list of marked.values())
     list.sort((a, b) => a - b);
   const visits = new Array(columns.length).fill(0);
@@ -16069,14 +17691,11 @@ function linearizeColumns(lowering, diagnostics, maxFlowSteps) {
       if (!list)
         return void 0;
       if (direction > 0)
-        return list.find((column) => column > from);
-      for (let i = list.length - 1; i >= 0; i--)
-        if (list[i] < from)
-          return list[i];
-      return void 0;
+        return list[boundaryIndex(list, (column) => column <= from)];
+      return list[boundaryIndex(list, (column) => column < from) - 1];
     }
   };
-  const order = [];
+  const played = new Uint8Array(columns.length);
   let steps = 0;
   while (index < columns.length) {
     if (++steps > maxFlowSteps) {
@@ -16084,245 +17703,157 @@ function linearizeColumns(lowering, diagnostics, maxFlowSteps) {
     }
     visits[index]++;
     let jumpTo;
-    for (const registered of hooksByColumn.get(index) ?? []) {
-      const hook = registered.hook;
+    for (const { hook, sourceSpan } of hooksByColumn[index] ?? []) {
       const action = hook.run(cursor);
       if (!action)
         continue;
       if (action.kind === "stop")
-        return order;
-      if (!Number.isSafeInteger(action.column) || action.column < 0 || action.column > columns.length) {
-        throw new ErrorDiagnostic("E_PLAYBACK_FLOW_JUMP", "\u64AD\u653E\u63A7\u5236\u6D41\u8DF3\u8F6C\u76EE\u6807 {column} \u8D85\u51FA\u65F6\u95F4\u5217\u8FB9\u754C", registered.sourceSpan, { column: action.column });
+        return result;
+      if (action.column !== columns.length && !validColumn(action.column)) {
+        throw new ErrorDiagnostic("E_PLAYBACK_FLOW_JUMP", "\u64AD\u653E\u63A7\u5236\u6D41\u8DF3\u8F6C\u76EE\u6807 {column} \u8D85\u51FA\u65F6\u95F4\u5217\u8FB9\u754C", sourceSpan, { column: action.column });
       }
       jumpTo = Math.min(jumpTo ?? Infinity, action.column);
     }
-    if (jumpTo !== void 0)
+    if (jumpTo !== void 0) {
       index = jumpTo;
-    else {
-      order.push(index);
-      index++;
+      continue;
     }
+    played[index] = 1;
+    const last = runs.at(-1);
+    if (last?.[1] === index)
+      last[1]++;
+    else
+      runs.push([index, index + 1]);
+    index++;
   }
-  const played = new Set(order);
   let previousMissing = false;
   for (let index2 = 0; index2 < columns.length; index2++) {
-    const missing = !played.has(index2) && columns[index2].some((node) => !node.T.isZero());
+    const missing = !played[index2] && columns[index2].some((node) => !node.T.isZero());
     if (missing && !previousMissing) {
       diagnostics.push(new WarningDiagnostic("W_PLAYBACK_COLUMN_NEVER_PLAYED", "\u8FD9\u91CC\u5728\u4EFB\u4F55\u4E00\u904D\u91CC\u90FD\u4E0D\u4F1A\u6F14\u594F", columns[index2][0].ast.sourceSpan));
     }
     previousMissing = missing;
   }
-  return order;
+  return result;
 }
-function compilePlayback(lowering, options) {
-  const maxFlowSteps = options?.maxFlowSteps ?? 1 << 16;
-  if (!Number.isSafeInteger(maxFlowSteps) || maxFlowSteps <= 0) {
-    throw new ErrorDiagnostic("E_PLAYBACK_FLOW_LIMIT", "maxFlowSteps \u5FC5\u987B\u662F\u6B63\u5B89\u5168\u6574\u6570", lowering.columns[0]?.[0]?.ast.sourceSpan ?? { start: 0, end: 0 });
-  }
-  const diagnostics = [];
-  const events = [];
+function playRoute(lowering, diagnostics, maxFlowSteps) {
+  const { score, stateOf, runs } = preparePlayback(lowering, diagnostics, maxFlowSteps);
   const spans = [];
   const notes = [];
-  const transforms = /* @__PURE__ */ new Map();
-  const activePrograms = /* @__PURE__ */ new Map();
-  let nextEventOrder = 0;
-  let nextNoteId = 0;
-  const changes = [{ kind: "initial", at: new Fraction(), origins: [] }];
+  const tempoEdits = [];
   const factors = /* @__PURE__ */ new Map();
-  const spanScales = /* @__PURE__ */ new Map();
-  const structureContext = {
-    spans,
-    notes,
-    diagnostics,
-    transform(note, transform) {
-      if (notes.lastIndexOf(note) < 0) {
-        throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_TARGET", "\u58F0\u97F3\u53D8\u6362\u76EE\u6807\u5FC5\u987B\u5C5E\u4E8E\u5F53\u524D\u8BA1\u5212\u7684\u5DF2\u53D1\u5E03\u97F3\u6BB5", note.sourceSpans?.[0] ?? { start: 0, end: 0 });
-      }
-      const list = transforms.get(note);
-      transforms.set(note, list ? [...list, transform] : [transform]);
+  const effects = /* @__PURE__ */ new Map();
+  const noTransforms = [];
+  function transform(note, apply) {
+    const entry = effects.get(note);
+    if (!entry?.transforms) {
+      throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_TARGET", "\u58F0\u97F3\u53D8\u6362\u76EE\u6807\u5FC5\u987B\u5C5E\u4E8E\u5F53\u524D\u8BA1\u5212\u7684\u5DF2\u53D1\u5E03\u97F3\u6BB5", note.sourceSpans?.[0] ?? { start: 0, end: 0 });
     }
-  };
-  const scheduleControl = (at, origins, apply) => {
-    if (!Number.isFinite(at.toNumber()) || at.compare(0) < 0) {
-      throw new ErrorDiagnostic("E_PLAYBACK_CONTROL_TIME", "\u7CFB\u7EDF\u63A7\u5236\u65F6\u523B\u5FC5\u987B\u662F\u975E\u8D1F\u6709\u9650\u503C", origins.at(-1).node.ast.sourceSpan);
-    }
-    changes.push({ kind: "control", at: at.clone(), origins, apply });
-  };
-  const performedRamps = [];
-  function play(node, activeTransforms, activeScales, start, duration, ancestors = [], track = node.track) {
-    if (!node.playbackState && !node.emitPlayback)
+    entry.transforms = [...entry.transforms, apply];
+  }
+  function play(node, following = {}, ancestors = []) {
+    if (!node.emitPlayback)
       return;
-    const lineage = [...ancestors, { node }];
-    const inheritedTransforms = activeTransforms.length ? [...activeTransforms] : void 0;
-    const inheritedScales = activeScales.length ? [...activeScales] : void 0;
-    let childTransforms;
-    let childScales;
-    let deferred;
-    function publishSpan(input) {
+    const host = node.rootHost;
+    const track = host.track;
+    const { sourceSpan } = node.ast;
+    const start = node.t.clone().add(shift);
+    const duration = node.playDuration ?? host.T;
+    const lineage = Object.freeze([...ancestors, Object.freeze({ node })]);
+    const { transforms: inheritedTransforms = noTransforms, scales: scales2 } = following;
+    let children;
+    let tempo;
+    function publishSpan(input, transforms) {
       const span = {
         ...input,
         start: input.start.clone(),
         end: input.end.clone(),
         track,
         origins: lineage,
-        sourceSpans: [{ ...node.ast.sourceSpan }]
+        sourceSpans: Object.freeze([Object.freeze({ ...sourceSpan })])
       };
       spans.push(span);
-      if (inheritedScales)
-        spanScales.set(span, inheritedScales);
+      effects.set(span, { transforms, scales: scales2 });
       return span;
     }
-    const program = node.playbackState?.program;
-    if (program !== void 0 && activePrograms.get(track) !== program) {
-      activePrograms.set(track, program);
-      events.push({ kind: "program-change", at: start.clone(), order: nextEventOrder++, track, program });
-    }
-    const startNumber = start.toNumber();
-    const bpmRamp = node.playbackState?.bpmRamp;
-    const bpmCurve = node.playbackState?.bpmCurve;
-    if (bpmRamp) {
-      const endAt = start.clone().add(bpmRamp.span);
-      if (!Number.isFinite(bpmRamp.fromBpm) || bpmRamp.fromBpm <= 0 || !Number.isFinite(bpmRamp.toBpm) || bpmRamp.toBpm <= 0 || !Number.isFinite(endAt.toNumber()) || endAt.compare(start) <= 0) {
-        throw new ErrorDiagnostic("E_PLAYBACK_TEMPO_RAMP", "\u6E10\u53D8\u901F\u5EA6\u5FC5\u987B\u5177\u6709\u6709\u6548 BPM \u548C\u6B63\u65F6\u503C\u8DE8\u5EA6", node.ast.sourceSpan);
-      }
-      events.push({
-        kind: "tempo-ramp",
-        at: start.clone(),
-        endAt: endAt.clone(),
-        fromBpm: bpmRamp.fromBpm,
-        toBpm: bpmRamp.toBpm,
-        order: nextEventOrder++
-      });
-      performedRamps.push({ start: startNumber, end: endAt.toNumber() });
-      scheduleControl(endAt, lineage, (state) => {
-        state.bpm = bpmRamp.toBpm;
-      });
-    } else if (bpmCurve) {
-      const endAt = start.clone().add(bpmCurve.span);
-      const points = bpmCurve.points;
-      let valid = Number.isFinite(endAt.toNumber()) && endAt.compare(start) > 0 && points.length >= 2;
-      if (valid) {
-        valid = points[0].offset.equals(0) && points[points.length - 1].offset.equals(bpmCurve.span);
-        for (let i = 0; valid && i < points.length; i++) {
-          if (!Number.isFinite(points[i].bpm) || points[i].bpm <= 0)
-            valid = false;
-          if (i > 0 && points[i].offset.compare(points[i - 1].offset) <= 0)
-            valid = false;
-        }
-      }
-      if (!valid) {
-        throw new ErrorDiagnostic("E_PLAYBACK_TEMPO_CURVE", "\u591A\u70B9\u901F\u5EA6\u66F2\u7EBF\u5FC5\u987B\u5177\u6709\u9012\u589E\u7684\u6709\u6548\u951A\u70B9\u3001\u6B63 BPM \u548C\u6B63\u65F6\u503C\u8DE8\u5EA6", node.ast.sourceSpan);
-      }
-      const lastBpm = points[points.length - 1].bpm;
-      events.push({
-        kind: "tempo-curve",
-        at: start.clone(),
-        endAt: endAt.clone(),
-        points: points.map((point) => ({ at: start.clone().add(point.offset), bpm: point.bpm })),
-        order: nextEventOrder++
-      });
-      performedRamps.push({ start: startNumber, end: endAt.toNumber() });
-      scheduleControl(endAt, lineage, (state) => {
-        state.bpm = lastBpm;
-      });
-    } else {
-      const bpm = node.playbackState?.bpm;
-      const insideRamp = bpm !== void 0 && !node.playbackState?.bpmAuthority && performedRamps.some((ramp) => startNumber >= ramp.start && startNumber < ramp.end);
-      if (bpm !== void 0 && !insideRamp)
-        scheduleControl(start, lineage, (state) => {
-          state.bpm = bpm;
-        });
-    }
-    node.emitPlayback?.({
+    node.emitPlayback({
+      spans,
+      notes,
+      diagnostics,
+      transform,
       start,
       end: start.clone().add(duration),
       track,
+      stateAt: (target = node, lane) => target instanceof Fraction ? score.stateAt(target, lane ?? track) : stateOf(target),
       span(input) {
         publishSpan(input);
       },
       /** 有声目标沿用已发布的区间对象，只额外登记声音变换 */
       note(input) {
-        const note = publishSpan(input);
-        notes.push(note);
-        if (inheritedTransforms)
-          transforms.set(note, inheritedTransforms);
+        notes.push(publishSpan(input, inheritedTransforms));
       },
       /** 延长原区间，并把当前访问携带的效果定位到新增部分 */
       extend(span) {
-        if (spans.lastIndexOf(span) < 0 || !span.end.equals(start) || duration.compare(0) <= 0) {
-          throw new ErrorDiagnostic("E_PLAYBACK_EXTEND_RANGE", "\u6269\u5C55\u5FC5\u987B\u63A5\u7EED\u5F53\u524D\u8BA1\u5212\u5185\u7684\u533A\u95F4\u4E14\u65F6\u503C\u4E3A\u6B63", node.ast.sourceSpan);
+        const entry = effects.get(span);
+        if (!entry || !span.end.equals(start) || duration.compare(0) <= 0) {
+          throw new ErrorDiagnostic("E_PLAYBACK_EXTEND_RANGE", "\u6269\u5C55\u5FC5\u987B\u63A5\u7EED\u5F53\u524D\u8BA1\u5212\u5185\u7684\u533A\u95F4\u4E14\u65F6\u503C\u4E3A\u6B63", sourceSpan);
         }
-        const previousDuration = span.end.clone().sub(span.start);
-        const extendedDuration = previousDuration.clone().add(duration);
-        const scales = (spanScales.get(span) ?? []).map((scale) => scale.startRatio ? { ...scale, startRatio: scale.startRatio.clone().mul(previousDuration).div(extendedDuration) } : scale);
-        if (inheritedScales) {
-          for (const scale of inheritedScales) {
-            scales.push({ ...scale, startRatio: previousDuration.clone().div(extendedDuration) });
-          }
-        }
-        if (scales.length)
-          spanScales.set(span, scales);
         span.end.add(duration);
+        if (!entry.scales && !scales2)
+          return;
+        const ratio = start.clone().sub(span.start).div(span.end.clone().sub(span.start));
+        const extended = (entry.scales ?? []).map((scale) => scale.startRatio ? { ...scale, startRatio: scale.startRatio.clone().mul(ratio) } : scale);
+        for (const scale of scales2 ?? [])
+          extended.push({ ...scale, startRatio: ratio });
+        entry.scales = extended;
       },
-      emit: (event) => events.push({ ...event, at: event.at.clone(), order: nextEventOrder++ }),
-      control: (at, apply) => scheduleControl(at, lineage, apply),
+      setTempo(at, value) {
+        const point2 = tempoPoint(checkWriteTime(at, sourceSpan, start), value, sourceSpan);
+        if (!tempo) {
+          tempo = new Timeline();
+          tempoEdits.push(tempo.points);
+        }
+        tempo.set(point2);
+      },
       /** 只登记效果身份和比例，范围等结构与连接确定后再计算 */
-      scaleFollowingBpm(key, numerator, denominator = 1, options2) {
+      scaleFollowingBpm(key, numerator, denominator = 1, options) {
         if (!Number.isSafeInteger(numerator) || !Number.isSafeInteger(denominator) || numerator <= 0 || denominator <= 0) {
-          throw new ErrorDiagnostic("E_PLAYBACK_BPM_SCALE", "\u901F\u5EA6\u6BD4\u4F8B\u5FC5\u987B\u662F\u6B63\u6709\u7406\u6570", node.ast.sourceSpan);
+          throw new ErrorDiagnostic("E_PLAYBACK_BPM_SCALE", "\u901F\u5EA6\u6BD4\u4F8B\u5FC5\u987B\u662F\u6B63\u6709\u7406\u6570", sourceSpan);
         }
-        const factor = new Fraction(numerator, denominator);
-        const previous = factors.get(key);
-        if (previous && !previous.equals(factor)) {
-          throw new ErrorDiagnostic("E_PLAYBACK_BPM_SCALE", "\u540C\u4E00\u901F\u5EA6\u6548\u679C key \u5FC5\u987B\u4F7F\u7528\u56FA\u5B9A\u6BD4\u4F8B", node.ast.sourceSpan);
+        let factor = factors.get(key);
+        if (!factor) {
+          factor = new Fraction(numerator, denominator);
+          factors.set(key, factor);
+        } else if (!factor.equals(numerator, denominator)) {
+          throw new ErrorDiagnostic("E_PLAYBACK_BPM_SCALE", "\u540C\u4E00\u901F\u5EA6\u6548\u679C key \u5FC5\u987B\u4F7F\u7528\u56FA\u5B9A\u6BD4\u4F8B", sourceSpan);
         }
-        factors.set(key, factor);
-        activeScales.push({
-          key,
-          factor,
-          followConnections: options2?.followConnections ?? false,
-          origins: lineage
-        });
+        const scale = { factor, followConnections: options?.followConnections ?? false };
+        following.scales = [...following.scales ?? [], scale];
       },
-      affectFollowing: (transform) => activeTransforms.push(transform),
-      defer: (hook) => (deferred ??= []).push(hook),
-      play: (child, childStart, childDuration) => play(child, childTransforms ??= [...activeTransforms], childScales ??= [...activeScales], childStart ?? start, childDuration ?? duration, lineage, track)
+      affectFollowing(transform2) {
+        following.transforms = [...following.transforms ?? [], transform2];
+      },
+      play: (child) => play(child, children ??= { ...following }, lineage)
     });
-    if (deferred)
-      for (const hook of deferred)
-        hook(structureContext);
   }
-  const order = linearizeColumns(lowering, diagnostics, maxFlowSteps);
-  const firstScore = lowering.columns[order[0]]?.[0]?.t.clone() ?? new Fraction();
-  const scoreMap = [{
-    performance: new Fraction(),
-    // 演奏时间0
-    score: firstScore
-    // 记谱时间0
-  }];
-  const shift = new Fraction().sub(firstScore);
-  const performanceEnd = new Fraction();
-  for (let step = 0; step < order.length; step++) {
-    const index = order[step];
-    for (const node of lowering.columns[index]) {
-      if (!node.playbackState && !node.emitPlayback)
-        continue;
-      play(node, [], [], node.t.clone().add(shift), node.T.clone());
+  const scoreMap = [];
+  const flowEnd = new Fraction();
+  const shift = new Fraction();
+  for (const [first, stop] of runs) {
+    const start = lowering.columns[first].t;
+    const boundary = lowering.columns[stop]?.t ?? lowering.duration;
+    shift.copyFrom(flowEnd).sub(start);
+    if (!boundary.equals(start))
+      scoreMap.push({ performance: flowEnd.clone(), score: start.clone() });
+    for (let i = first; i < stop; i++) {
+      for (const node of lowering.columns[i])
+        play(node);
     }
-    const boundary = lowering.columns[index + 1]?.[0]?.t ?? lowering.duration;
-    performanceEnd.copyFrom(boundary).add(shift);
-    const next = order[step + 1];
-    if (next === void 0 || next === index + 1)
-      continue;
-    const resume = lowering.columns[next][0]?.t.clone() ?? new Fraction();
-    shift.add(boundary).sub(resume);
-    const point = { performance: performanceEnd.clone(), score: resume };
-    const previous = scoreMap[scoreMap.length - 1];
-    if (previous.performance.equals(point.performance))
-      scoreMap[scoreMap.length - 1] = point;
-    else
-      scoreMap.push(point);
+    flowEnd.copyFrom(boundary).add(shift);
   }
+  if (!scoreMap.length)
+    scoreMap.push({ performance: new Fraction(), score: new Fraction().sub(shift) });
+  const performanceEnd = flowEnd.clone();
   for (const span of spans) {
     if (!Number.isFinite(span.start.toNumber()) || !Number.isFinite(span.end.toNumber()) || span.start.compare(0) < 0 || span.end.compare(span.start) <= 0) {
       throw new ErrorDiagnostic("E_PLAYBACK_NOTE_RANGE", "\u97F3\u6BB5\u5FC5\u987B\u5177\u6709\u975E\u8D1F\u8D77\u70B9\u548C\u6B63\u65F6\u503C", span.sourceSpans[0]);
@@ -16331,235 +17862,68 @@ function compilePlayback(lowering, options) {
       performanceEnd.copyFrom(span.end);
     Object.freeze(span.start);
     Object.freeze(span.end);
-    for (const origin of span.origins)
-      Object.freeze(origin);
-    for (const sourceSpan of span.sourceSpans)
-      Object.freeze(sourceSpan);
-    Object.freeze(span.origins);
-    Object.freeze(span.sourceSpans);
     Object.freeze(span);
   }
-  let noteSet;
-  const connections = /* @__PURE__ */ new Map();
-  const predecessors = /* @__PURE__ */ new Map();
-  const relationContext = {
-    notes,
-    diagnostics,
-    /** 只建立一进一出的逻辑连接，保留两个音段各自的边界和修饰 */
-    connect(from, to) {
-      noteSet ??= new Set(notes);
-      if (!noteSet.has(from) || !noteSet.has(to) || !from.end.equals(to.start)) {
-        throw new ErrorDiagnostic("E_PLAYBACK_CONNECTION", "\u97F3\u6BB5\u8FDE\u63A5\u5FC5\u987B\u5C5E\u4E8E\u5F53\u524D\u8BA1\u5212\u4E14\u65F6\u95F4\u76F8\u63A5", from.sourceSpans[0]);
-      }
-      if (connections.has(from) && connections.get(from) !== to || predecessors.has(to) && predecessors.get(to) !== from)
-        return false;
-      connections.set(from, to);
-      predecessors.set(to, from);
-      return true;
+  function connect(from, to) {
+    const left = effects.get(from);
+    const right = effects.get(to);
+    if (!left?.transforms || !right?.transforms || !from.end.equals(to.start)) {
+      throw new ErrorDiagnostic("E_PLAYBACK_CONNECTION", "\u97F3\u6BB5\u8FDE\u63A5\u5FC5\u987B\u5C5E\u4E8E\u5F53\u524D\u8BA1\u5212\u4E14\u65F6\u95F4\u76F8\u63A5", from.sourceSpans[0]);
     }
-  };
+    if (left.next)
+      return left.next === to;
+    if (right.previous)
+      return false;
+    left.next = to;
+    right.previous = from;
+    return true;
+  }
+  const relationContext = { notes, diagnostics, connect };
   for (const attachment of lowering.attachments) {
     if (isPlaybackRelation(attachment))
       attachment.applyPlayback(relationContext);
   }
-  for (const [span, scales] of spanScales) {
-    let tail = span;
-    if (scales.some((scale) => scale.followConnections)) {
-      while (connections.has(tail))
-        tail = connections.get(tail);
-    }
-    for (const scale of scales) {
-      const start = scale.startRatio ? span.start.clone().add(span.end.clone().sub(span.start).mul(scale.startRatio)) : span.start;
-      changes.push({ kind: "scale", at: start, origins: scale.origins, scale, delta: 1 }, {
-        kind: "scale",
-        at: scale.followConnections ? tail.end : span.end,
-        origins: scale.origins,
-        scale,
-        delta: -1
-      });
+  const scales = factors.size ? collectScales(effects) : [];
+  return { score, scoreMap, flowEnd, performanceEnd, notes, effects, tempoEdits, scales };
+}
+function collectScales(effects) {
+  const scaleChanges = [];
+  for (const [tail, entry] of effects) {
+    if (entry.next || !entry.scales && !entry.previous)
+      continue;
+    let span = tail;
+    while (span) {
+      const effect = effects.get(span);
+      for (const { startRatio, factor, followConnections } of effect.scales ?? []) {
+        const start = startRatio ? span.start.clone().add(span.end.clone().sub(span.start).mul(startRatio)) : span.start;
+        const end = followConnections ? tail.end : span.end;
+        scaleChanges.push({ at: start, factor, delta: 1 }, { at: end, factor, delta: -1 });
+      }
+      span = effect.previous;
     }
   }
-  const system = {
-    bpm: DEFAULT_BPM,
-    bpmScale: new Fraction(1)
-  };
-  const activeCounts = /* @__PURE__ */ new Map();
-  const activeScale = new Fraction(1);
-  const statePoints = [];
-  changes.sort((left, right) => left.at.compare(right.at));
-  let changeIndex = 0;
-  let emittedBpm;
-  while (changeIndex < changes.length) {
-    const at = changes[changeIndex].at;
-    let lastOrigin;
-    while (changeIndex < changes.length && changes[changeIndex].at.equals(at)) {
-      const change = changes[changeIndex++];
-      lastOrigin = change.origins.at(-1) ?? lastOrigin;
-      if (change.kind === "control")
-        change.apply(system);
-      else if (change.kind === "scale") {
-        const { key, factor } = change.scale;
-        const before = activeCounts.get(key) ?? 0;
-        const after = before + change.delta;
-        activeCounts.set(key, after);
-        if (before === 0 && after > 0)
-          activeScale.mul(factor);
-        else if (before > 0 && after === 0)
-          activeScale.div(factor);
-      }
-    }
-    const bpmScale = system.bpmScale.clone().mul(activeScale);
-    const snapshot = {
-      bpm: system.bpm,
-      bpmScale,
-      effectiveBpm: system.bpm * bpmScale.toNumber()
+  return scaleChanges;
+}
+function compilePlayback(lowering, options) {
+  const diagnostics = [];
+  return Diagnostic.capture(diagnostics, () => {
+    const route = playRoute(lowering, diagnostics, options?.maxFlowSteps ?? 1 << 16);
+    const { score, scoreMap, flowEnd, performanceEnd } = route;
+    const { tempoMap, stateAt } = compileTempo(score.tempo.points, scoreMap, flowEnd, route.tempoEdits, route.scales);
+    const { events, tracks, trackIds } = emitNotes(lowering.tracks, route.notes, route.effects, { diagnostics, stateAt });
+    emitChanges(score, scoreMap, flowEnd, trackIds, events);
+    return {
+      score,
+      events: events.sort(comparePlaybackEvents),
+      scoreMap,
+      tempoMap,
+      tracks,
+      performanceDuration: performanceEnd,
+      flowEnd,
+      durationSeconds: performanceTimeToSeconds(tempoMap, performanceEnd.toNumber()),
+      diagnostics
     };
-    if (!Number.isFinite(snapshot.effectiveBpm) || snapshot.effectiveBpm <= 0) {
-      throw new ErrorDiagnostic("E_PLAYBACK_BPM", "\u7CFB\u7EDF\u63A7\u5236\u4EA7\u751F\u4E86\u65E0\u6548\u901F\u5EA6", lastOrigin?.node.ast.sourceSpan ?? { start: 0, end: 0 });
-    }
-    const previous = statePoints.at(-1)?.state;
-    if (!previous || previous.bpm !== snapshot.bpm || !previous.bpmScale.equals(bpmScale)) {
-      statePoints.push({ at: at.clone(), state: snapshot });
-    }
-    if (emittedBpm !== snapshot.effectiveBpm) {
-      emittedBpm = snapshot.effectiveBpm;
-      events.push({
-        kind: "tempo",
-        at: at.clone(),
-        bpm: snapshot.effectiveBpm,
-        order: nextEventOrder++
-      });
-    }
-  }
-  const transformContext = {
-    diagnostics,
-    /** 查询不晚于指定演奏时刻的最后一份最终状态，并隔离可变的比例对象 */
-    stateAt(time) {
-      let left = 0;
-      let right = statePoints.length;
-      while (left < right) {
-        const middle = left + right >>> 1;
-        if (statePoints[middle].at.compare(time) <= 0)
-          left = middle + 1;
-        else
-          right = middle;
-      }
-      const snapshot = statePoints[Math.max(0, left - 1)].state;
-      return { ...snapshot, bpmScale: snapshot.bpmScale.clone() };
-    }
-  };
-  const canAbsorb = (from, to) => !transforms.has(to) && from.track === to.track && from.midi === to.midi && from.percussion === to.percussion;
-  const audible = /* @__PURE__ */ new Set();
-  const realized = /* @__PURE__ */ new Map();
-  for (const note of notes) {
-    const previous = predecessors.get(note);
-    if (previous && canAbsorb(previous, note))
-      continue;
-    let tail = note;
-    let next = connections.get(tail);
-    let mergedSpans;
-    while (next && canAbsorb(tail, next)) {
-      connections.delete(tail);
-      mergedSpans ??= [...note.sourceSpans];
-      mergedSpans.push(...next.sourceSpans);
-      tail = next;
-      next = connections.get(tail);
-    }
-    if (tail !== note) {
-      connections.delete(tail);
-      if (next)
-        connections.set(note, next);
-    }
-    const segmentEnd = tail.end;
-    const segmentSpans = mergedSpans ? Object.freeze(mergedSpans) : note.sourceSpans;
-    const noteTransforms = transforms.get(note);
-    let owned;
-    if (noteTransforms) {
-      owned = [{ ...note, start: note.start.clone(), end: segmentEnd.clone(), sourceSpans: segmentSpans }];
-      for (const transform of noteTransforms) {
-        owned = transform(transformContext, owned) ?? owned;
-      }
-      let first;
-      for (const sound of owned) {
-        if (!Number.isFinite(sound.start.toNumber()) || !Number.isFinite(sound.end.toNumber()) || sound.start.compare(note.start) < 0 || sound.end.compare(segmentEnd) > 0 || sound.end.compare(sound.start) <= 0) {
-          throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4F4D\u4E8E\u539F\u97F3\u6BB5\u533A\u95F4\u5185\u4E14\u65F6\u503C\u4E3A\u6B63", note.sourceSpans[0]);
-        }
-        if (!first || sound.start.compare(first) < 0)
-          first = sound.start;
-      }
-      if (!first?.equals(note.start)) {
-        throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4FDD\u6301\u539F\u97F3\u6BB5\u7684\u8D77\u70B9", note.sourceSpans[0]);
-      }
-    } else {
-      owned = [tail === note ? note : { ...note, end: segmentEnd, sourceSpans: segmentSpans }];
-    }
-    const pairs = next !== void 0 || previous !== void 0 ? [] : void 0;
-    for (const sound of owned) {
-      const { start, end, track, midi, velocity, percussion, sourceSpans } = sound;
-      const noteId = nextNoteId++;
-      const on = {
-        kind: "note-on",
-        at: start.clone(),
-        noteId,
-        order: nextEventOrder++,
-        track,
-        midi,
-        velocity,
-        percussion,
-        sourceSpans: [...sourceSpans]
-      };
-      const off = {
-        kind: "note-off",
-        at: end.clone(),
-        noteId,
-        order: nextEventOrder++,
-        track,
-        midi
-      };
-      audible.add(track);
-      events.push(on, off);
-      pairs?.push({ on, off });
-    }
-    if (pairs)
-      realized.set(note, pairs);
-  }
-  const removed = /* @__PURE__ */ new Set();
-  const joinedSources = /* @__PURE__ */ new Map();
-  const connectedNotes = connections.size > 1 ? [...connections.keys()].sort((left, right) => right.start.compare(left.start)) : connections.keys();
-  for (const note of connectedNotes) {
-    const next = connections.get(note);
-    for (const tail of realized.get(note)) {
-      if (!tail.off.at.equals(next.start))
-        continue;
-      const head = realized.get(next).find((pair) => !removed.has(pair.on) && pair.on.at.equals(next.start) && pair.on.track === tail.on.track && pair.on.midi === tail.on.midi && pair.on.percussion === tail.on.percussion);
-      if (!head)
-        continue;
-      tail.off.at.copyFrom(head.off.at);
-      joinedSources.set(tail.on, head.on);
-      removed.add(head.on);
-      removed.add(head.off);
-    }
-  }
-  for (const on of joinedSources.keys()) {
-    if (removed.has(on))
-      continue;
-    for (let next = joinedSources.get(on); next; next = joinedSources.get(next)) {
-      on.sourceSpans.push(...next.sourceSpans);
-    }
-  }
-  const finalEvents = (removed.size ? events.filter((event) => !removed.has(event)) : events).sort(comparePlaybackDraftEvents);
-  const output = finalizePlaybackEvents(finalEvents, lowering.tracks, audible);
-  const eventEnd = finalEvents.at(-1)?.at;
-  if (eventEnd && eventEnd.compare(performanceEnd) > 0)
-    performanceEnd.copyFrom(eventEnd);
-  return {
-    events: output.events,
-    scoreMap,
-    tracks: output.tracks,
-    performanceDuration: performanceEnd,
-    durationSeconds: performanceTimeToSeconds(output.events, performanceEnd.toNumber()),
-    diagnostics
-  };
+  });
 }
 
 // node_modules/jpfun/dist/render/svg.js
@@ -16575,28 +17939,27 @@ function escapeXml(value) {
   return value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 var DEFAULT_SVG_FONT_ATTR = escapeXml(JIANPU_NUMBER_FONT);
+function point(x, y, transform) {
+  if (transform) {
+    x = transform.x + x * transform.scaleX;
+    y = transform.y + y * transform.scaleY;
+  }
+  return `${number(x)} ${number(y)}`;
+}
 function pathCommandsToSvg(commands, transform) {
-  const parts = [];
-  const x = transform ? (value) => number(transform.x + value * transform.scaleX) : number;
-  const y = transform ? (value) => number(transform.y + value * transform.scaleY) : number;
-  for (const command of commands) {
-    switch (command.op) {
-      case "M":
-      case "L":
-        parts.push(`${command.op}${x(command.x)} ${y(command.y)}`);
-        break;
-      case "Q":
-        parts.push(`Q${x(command.cx)} ${y(command.cy)} ${x(command.x)} ${y(command.y)}`);
-        break;
-      case "C":
-        parts.push(`C${x(command.cx1)} ${y(command.cy1)} ${x(command.cx2)} ${y(command.cy2)} ${x(command.x)} ${y(command.y)}`);
-        break;
-      case "Z":
-        parts.push("Z");
-        break;
-      default:
-        command;
+  const parts = new Array(commands.length);
+  for (let i = 0; i < commands.length; i++) {
+    const command = commands[i];
+    let segment = command.op;
+    if (command.op === "Q") {
+      segment += point(command.cx, command.cy, transform) + " ";
+    } else if (command.op === "C") {
+      segment += point(command.cx1, command.cy1, transform) + " ";
+      segment += point(command.cx2, command.cy2, transform) + " ";
     }
+    if (command.op !== "Z")
+      segment += point(command.x, command.y, transform);
+    parts[i] = segment;
   }
   return parts.join(" ");
 }
@@ -16962,8 +18325,8 @@ function findBuiltin(name) {
   if (!found) throw new Error(`jpFun \u5185\u7F6E\u51FD\u6570\u8868\u91CC\u627E\u4E0D\u5230\u300C${name}\u300D`);
   return found;
 }
-var TextFunction2 = findBuiltin("text");
-var sizeDefault = TextFunction2.def.args[1]?.default;
+var TextFunction = findBuiltin("text");
+var sizeDefault = TextFunction.def.args[1]?.default;
 var usesValueUnitLength = Boolean(sizeDefault && "value" in sizeDefault && "unit" in sizeDefault);
 function parseSize(size) {
   const m = /^([\d.]+)(\w+)$/.exec(size);
@@ -16974,12 +18337,12 @@ function parseSize(size) {
   return unit === "px" ? { px: num, em: 0 } : { px: 0, em: num };
 }
 function makeSugar(def) {
-  const args = TextFunction2.def.args.map(
+  const args = TextFunction.def.args.map(
     (arg, index) => index === 1 ? { ...arg, default: parseSize(def.size), description: `${def.label}\u5B57\u53F7` } : arg
   );
-  return class extends TextFunction2 {
+  return class extends TextFunction {
     static def = {
-      ...TextFunction2.def,
+      ...TextFunction.def,
       name: [...def.names],
       description: def.label,
       details: `~~~jpfun
@@ -16990,10 +18353,43 @@ function makeSugar(def) {
     };
   };
 }
+var KeyFunction = findBuiltin("key");
+var KeyNode2 = class extends KeyFunction {
+  positiveLength(ctx, value, name = "size") {
+    if (name === "size" && ctx.length2px(value) === 0) return 0;
+    return super.positiveLength(ctx, value, name);
+  }
+};
 var pluginFunctions = [
-  ...defaultFunctions,
+  ...defaultFunctions.map(
+    (fn) => fn === KeyFunction ? KeyNode2 : fn
+  ),
   ...SUGARS.map((s) => makeSugar(s))
 ];
+
+// src/jpfun-layout.ts
+function layoutNodes(compiled) {
+  const layout = compiled?.layout;
+  const hosts = layout?.hosts;
+  if (!Array.isArray(hosts)) return [];
+  return hosts.map((host) => {
+    const node = host?.node ?? {};
+    return {
+      node,
+      host,
+      ast: node.ast,
+      t: node.t,
+      T: node.T,
+      ports: host?.ports,
+      box: host?.box,
+      resolvedMidi: node.resolvedMidi,
+      name: node.name,
+      acc: node.acc,
+      octave: node.octave,
+      layoutLine: typeof layout.lineOf === "function" ? layout.lineOf(node) : void 0
+    };
+  });
+}
 
 // src/webbars.ts
 function beatOf(value) {
@@ -17004,7 +18400,7 @@ function beatOf(value) {
   return Number.NaN;
 }
 function meterQN(compiled, source) {
-  const meters = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && o.ast?.sourceSpan);
+  const meters = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && o.ast?.sourceSpan);
   if (meters.length > 1) return 0;
   const text = meters.length ? source.slice(meters[0].ast.sourceSpan.start, meters[0].ast.sourceSpan.end) : "";
   const m = /(\d+)\s*\/\s*(\d+)/.exec(text);
@@ -17030,8 +18426,10 @@ function findVoiceBlocks(source) {
 function buildBarGrid(input) {
   const { compiled, source, target, lastSlotBeat } = input;
   const inBlock = (offset) => !target || offset > target.start && offset < target.end;
+  const otherBlocks = target ? findVoiceBlocks(source).filter((b) => b.start !== target.start || b.end !== target.end) : [];
+  const timelineBar = (offset) => !target || inBlock(offset) || !otherBlocks.some((b) => offset > b.start && offset < b.end);
   const labRaw = input.downbeat && input.downbeat.length > 0 ? input.downbeat : null;
-  let barEnds = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "BarFunction" && o.ast?.sourceSpan && (target ? inBlock(o.ast.sourceSpan.start) : true)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  let barEnds = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "BarNode" && o.ast?.sourceSpan && timelineBar(o.ast.sourceSpan.start)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
   if (barEnds.length === 0) return null;
   const fitsLab = (ends, n) => {
     if (n === ends.length || n === ends.length + 1) return true;
@@ -17041,7 +18439,7 @@ function buildBarGrid(input) {
   };
   let expandedRests = false;
   if (labRaw && !fitsLab(barEnds, labRaw.length)) {
-    const meters = compiled.layout.objects.filter((o) => o.ast?.constructor?.name === "MeterFunction" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((m) => m.qn > 0).sort((a, b) => a.at - b.at);
+    const meters = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name === "MeterNode" && Number.isFinite(beatOf(o.t))).map((o) => ({ at: beatOf(o.t), qn: Number(o.ast.numerator) * 4 / Number(o.ast.denominator) })).filter((m) => m.qn > 0).sort((a, b) => a.at - b.at);
     const qnAt = (beat) => {
       let qn = 0;
       for (const m of meters) if (m.at <= beat + 1e-9) qn = m.qn;
@@ -17063,7 +18461,7 @@ function buildBarGrid(input) {
       expandedRests = true;
     } else {
       const qn = meterQN(compiled, source);
-      const total = Math.max(0, ...compiled.layout.objects.map((o) => {
+      const total = Math.max(0, ...layoutNodes(compiled).map((o) => {
         const t = beatOf(o.t), d = beatOf(o.T);
         return Number.isFinite(t) && Number.isFinite(d) ? t + d : 0;
       }));
@@ -17075,7 +18473,7 @@ function buildBarGrid(input) {
     }
   }
   const plan = compilePlayback(compiled.lowering);
-  const tempoSec = (beat) => performanceTimeToSeconds(plan.events, beat);
+  const tempoSec = (beat) => performanceTimeToSeconds(plan.tempoMap, beat);
   const lab = labRaw && fitsLab(barEnds, labRaw.length) ? labRaw : null;
   const secPerBeat = (beat) => {
     const a = tempoSec(beat);
@@ -17112,7 +18510,7 @@ function buildBarGrid(input) {
     const folded = qn > 0 ? Math.max(0, Math.round(barEnds[0] / qn) - 1) : 0;
     if (folded === extra) headFold = extra;
     const stamps = (input.alignStamps ?? []).filter((t) => Number.isFinite(t) && t >= 0);
-    const slotBeats = compiled.layout.objects.filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t))).map((o) => beatOf(o.t));
+    const slotBeats = layoutNodes(compiled).filter((o) => o.ports && "lyric" in o.ports && Number.isFinite(beatOf(o.t))).map((o) => beatOf(o.t));
     if (headFold > 0 && stamps.length >= 3 && slotBeats.length > 0) {
       const cap = lab.length > 1 && lab[1] > lab[0] ? lab[1] - lab[0] : 2;
       const errOf = (fold) => {
@@ -17534,7 +18932,7 @@ function lyricWordsByNode(compiled) {
   const typeName = (node) => String(node?.constructor?.name ?? "").replace(/^_/, "");
   const firstNote = (node, depth = 0) => {
     if (!node || typeof node !== "object" || depth > 4) return void 0;
-    if (typeName(node) === "NoteFunction") return node;
+    if (typeName(node) === "NoteNode") return node;
     for (const key of ["content", "members", "children"]) {
       const kids = node[key];
       if (!Array.isArray(kids)) continue;
@@ -17545,7 +18943,7 @@ function lyricWordsByNode(compiled) {
     }
     return void 0;
   };
-  for (const o of compiled.layout?.objects ?? []) {
+  for (const o of layoutNodes(compiled)) {
     if (!o?.ports || !("lyric" in o.ports) || !o.ast) continue;
     let fn = o.ast;
     while (fn && !Array.isArray(fn.lyrics)) fn = fn.parent;
@@ -17587,13 +18985,15 @@ function labKeyTimeline(source, compiled, input, warnings2) {
   if (!segs || segs.length === 0) return null;
   const target = findVoiceBlocks(source)[0] ?? null;
   const inBlock = (offset) => !target || offset > target.start && offset < target.end;
-  const beats = compiled.layout.objects.filter((o) => o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v));
+  const slotBeats = layoutNodes(compiled).filter((o) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v));
+  const noteBeats = layoutNodes(compiled).filter((o) => o.ast?.constructor?.name !== "BarNode" && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start)).map((o) => beatOf(o.t)).filter((v) => Number.isFinite(v));
+  const lastSlotBeat = slotBeats.length > 0 ? Math.max(...slotBeats) : noteBeats.length > 0 ? Math.max(...noteBeats) : 0;
   const grid = buildBarGrid({
     compiled,
     source,
     target,
     downbeat: input?.downbeat ?? null,
-    lastSlotBeat: beats.length > 0 ? Math.max(...beats) : 0
+    lastSlotBeat
   });
   if (!grid?.lab) {
     if (segs.length > 1) {
@@ -17956,7 +19356,7 @@ function fromJp(source, warnings2 = [], keyInput) {
     let parent = node?.ast?.parent;
     let guard = 0;
     while (parent && guard++ < 12) {
-      if (parent.constructor?.name === "TupletFunction") {
+      if (parent.constructor?.name === "TupletNode") {
         const normal = Number(parent.normal);
         if (Number.isFinite(normal) && normal > 0) return normal;
       }
@@ -19304,15 +20704,15 @@ function generateSource(score, options = {}) {
   const measureLayout = (src) => {
     const compiled = compileJpFun(src);
     const boxes = /* @__PURE__ */ new Map();
-    const objects = compiled.layout.objects;
+    const objects = layoutNodes(compiled);
     for (const obj of objects) {
       if (obj.layoutLine === void 0 || !obj.box) continue;
       const cur = boxes.get(obj.layoutLine) ?? { x0: Infinity, x1: -Infinity, bars: 0, cols: [] };
       cur.x0 = Math.min(cur.x0, obj.box.x);
       cur.x1 = Math.max(cur.x1, obj.box.x + obj.box.w);
       const name = obj.ast?.constructor?.name ?? "";
-      if (name === "BarFunction") cur.bars += 1;
-      else if (/^(Note|Dash|Rest)Function$/.test(name) && obj.box.w > 0) cur.cols.push({ x: obj.box.x, w: obj.box.w });
+      if (name === "BarNode") cur.bars += 1;
+      else if (/^(Note|Dash|Rest)Node$/.test(name) && obj.box.w > 0) cur.cols.push({ x: obj.box.x, w: obj.box.w });
       boxes.set(obj.layoutLine, cur);
     }
     const lines = [...boxes.keys()].sort((a, b) => a - b).map((k) => boxes.get(k)).filter((b) => b.bars > 0);
@@ -20122,14 +21522,14 @@ function buildRepeatReport(voice, options = {}) {
   const occupied = new Array(n).fill(false);
   const take = (list, into, countLines) => {
     for (const cand of list) {
-      let clash = false;
+      let clash2 = false;
       for (let b = cand.start; b < Math.min(n, cand.end); b += 1) {
         if (occupied[b]) {
-          clash = true;
+          clash2 = true;
           break;
         }
       }
-      if (clash) continue;
+      if (clash2) continue;
       const { start, end, ...pub } = cand;
       into.push(pub);
       if (countLines) savedLines += cand.savedLines;
@@ -20177,47 +21577,47 @@ function describe(c) {
   }
   return `${head}${range(c.first, c.length)} \u2261 ${range(c.second, c.length)}\uFF08\u4E2D\u95F4\u9694 ${c.second - (c.first + c.length)} \u5C0F\u8282\uFF1B${c.length} \u5C0F\u8282 / ${c.notes} \u97F3\uFF09`;
 }
-function formatRepeatReport(report, title, structure) {
+function formatRepeatReport(report2, title, structure) {
   const lines = [];
   lines.push(`\u{1F501} \u53CD\u590D\u5019\u9009\u62A5\u544A\uFF08\u53EA\u8BFB\uFF0C\u4E0D\u6539\u4EFB\u4F55\u8C31\u9762\uFF09`);
-  lines.push(`   \u300A${title || "\u672A\u547D\u540D"}\u300B ${report.bars} \u5C0F\u8282 \xB7 ${report.notes} \u97F3 \xB7 \u6BCF\u884C\u6309 ${report.barsPerLine} \u5C0F\u8282\u4F30\u7B97\uFF08\u73B0\u7EA6 ${report.estimatedLines} \u884C\uFF09`);
+  lines.push(`   \u300A${title || "\u672A\u547D\u540D"}\u300B ${report2.bars} \u5C0F\u8282 \xB7 ${report2.notes} \u97F3 \xB7 \u6BCF\u884C\u6309 ${report2.barsPerLine} \u5C0F\u8282\u4F30\u7B97\uFF08\u73B0\u7EA6 ${report2.estimatedLines} \u884C\uFF09`);
   if (structure.length > 0) {
     const names = [...new Set(structure.map((s) => s.value).filter(Boolean))];
     if (names.length > 0) lines.push(`   \u6BB5\u843D\uFF1A${names.join(" / ")}`);
   }
   lines.push("");
-  if (report.suggested.length === 0 && report.risky.length === 0 && report.near.length === 0 && report.returns.length === 0) {
+  if (report2.suggested.length === 0 && report2.risky.length === 0 && report2.near.length === 0 && report2.returns.length === 0) {
     lines.push("   \u6CA1\u6709\u627E\u5230 \u2265 4 \u5C0F\u8282\u7684\u91CD\u590D\u5757\uFF1A\u8FD9\u9996\u6B4C\u6309\u7EBF\u6027\u8C31\u6392\u5C31\u662F\u6700\u5408\u9002\u7684\u3002");
     return lines.join("\n");
   }
   lines.push("   \u5EFA\u8BAE\u538B\u7F29\uFF08\u9010\u97F3\u9010\u62CD\u76F8\u540C\uFF0C\u540C\u6BB5\u843D\u5185\uFF09\uFF1A");
-  if (report.suggested.length === 0) lines.push("   \uFF08\u65E0\uFF09");
-  report.suggested.forEach((c, i) => {
+  if (report2.suggested.length === 0) lines.push("   \uFF08\u65E0\uFF09");
+  report2.suggested.forEach((c, i) => {
     lines.push(`   ${i + 1}. ${describe(c)}  \u2192 \u7701\u7EA6 ${c.savedLines} \u884C`);
   });
   lines.push("");
-  if (report.risky.length > 0) {
+  if (report2.risky.length > 0) {
     lines.push("   \u7ED3\u6784\u6210\u7ACB\u4F46\u8DE8\u6BB5\u843D\u8FB9\u754C\uFF08\u53CD\u590D\u4E0D\u80FD\u8DE8\u6BB5\uFF0C\u9700\u4EBA\u5DE5\u5224\u65AD\uFF09\uFF1A");
-    report.risky.forEach((c, i) => {
+    report2.risky.forEach((c, i) => {
       lines.push(`   ${i + 1}. ${describe(c)}  \u2192 \u82E5\u80FD\u7528\u53EF\u7701\u7EA6 ${c.savedLines} \u884C  \u26A0\uFE0F \u8DE8\u6BB5\u843D`);
     });
     lines.push("");
   }
-  if (report.near.length > 0) {
+  if (report2.near.length > 0) {
     lines.push("   \u8FD1\u4F3C\u91CD\u590D\uFF08\u97F3\u9AD8\u76F8\u540C\u3001\u8282\u594F\u4E0D\u540C\uFF0C\u672A\u8BA1\u5165\u7701\u884C\uFF09\uFF1A");
-    report.near.forEach((c, i) => {
+    report2.near.forEach((c, i) => {
       lines.push(`   ${i + 1}. ${describe(c)}`);
     });
     lines.push("");
   }
-  if (report.returns.length > 0) {
+  if (report2.returns.length > 0) {
     lines.push("   \u8FDC\u8DDD\u79BB\u56DE\u8DF3\uFF08\u4E0D\u5EFA\u8BAE\u505A\u6210\u8BB0\u53F7\uFF09\uFF1A");
-    report.returns.forEach((c) => {
+    report2.returns.forEach((c) => {
       lines.push(`   - ${describe(c)}  \u2192 \u8868\u9762\u7701 ${c.savedLines} \u884C\uFF0C\u4F46\u56DE\u8DF3\u4F1A\u6253\u65AD\u8BFB\u8C31`);
     });
     lines.push("");
   }
-  lines.push(`   \u5408\u8BA1\uFF1A\u5EFA\u8BAE ${report.suggested.length} \u5904\uFF0C\u7EA6\u7701 ${report.savedLines} \u884C\uFF08\u73B0\u7EA6 ${report.estimatedLines} \u884C\uFF0C\u7EA6 ${Math.round(report.savedLines / Math.max(1, report.estimatedLines) * 100)}%\uFF09`);
+  lines.push(`   \u5408\u8BA1\uFF1A\u5EFA\u8BAE ${report2.suggested.length} \u5904\uFF0C\u7EA6\u7701 ${report2.savedLines} \u884C\uFF08\u73B0\u7EA6 ${report2.estimatedLines} \u884C\uFF0C\u7EA6 ${Math.round(report2.savedLines / Math.max(1, report2.estimatedLines) * 100)}%\uFF09`);
   lines.push("   \u6807\u51C6\uFF1A\u53EA\u628A \u22654 \u5C0F\u8282\u3001\u9010\u5C0F\u8282\u97F3\u7B26\u65F6\u503C\u5B8C\u5168\u76F8\u540C\u7684\u5757\u505A\u6210\u53CD\u590D\uFF1B\u5B8C\u5168\u91CD\u590D\u4F18\u5148\uFF0C\u8DF3\u623F\u5B50\u6B21\u4E4B\uFF1B");
   lines.push("         \u8DE8\u6BB5\u843D\u548C\u8FDC\u8DDD\u79BB\u56DE\u8DF3\u4E0D\u505A\u3002\u538B\u7F29\u540E\u6B4C\u8BCD\u69FD\u8981\u6309\u65B0\u5C0F\u8282\u91CD\u6392\uFF0C\u97F3\u7EA7\u672C\u8EAB\u4E0D\u53D8\u3002");
   return lines.join("\n");
@@ -20569,10 +21969,10 @@ function auditLyrics(voice, lines, structure, options = {}) {
     mergePlan: planFragMerges(targets, lines, notes, plan, structure)
   };
 }
-function formatLyricAudit(report) {
+function formatLyricAudit(report2) {
   const out = [];
   out.push("\u{1F3A4} \u6B4C\u8BCD\u53CD\u67E5\u788E\u97F3\u5019\u9009\uFF08\u53EA\u8BFB\uFF0C\u4E0D\u6539\u8C31\u9762\uFF09");
-  out.push(`   \u300A${report.title || "\u672A\u547D\u540D"}\u300B \u58F0\u90E8 ${report.voice} \xB7 ${report.bars} \u5C0F\u8282 \xB7 \u6B4C\u8BCD ${report.lines} \u884C\uFF08\u5E26\u5EF6\u97F3\u8BB0\u53F7 ${report.markedLines} \u884C\uFF09`);
+  out.push(`   \u300A${report2.title || "\u672A\u547D\u540D"}\u300B \u58F0\u90E8 ${report2.voice} \xB7 ${report2.bars} \u5C0F\u8282 \xB7 \u6B4C\u8BCD ${report2.lines} \u884C\uFF08\u5E26\u5EF6\u97F3\u8BB0\u53F7 ${report2.markedLines} \u884C\uFF09`);
   out.push("");
   const describe2 = (r, i) => {
     const bars = r.bar === r.endBar ? `\u7B2C ${r.bar + 1} \u5C0F\u8282` : `\u7B2C ${r.bar + 1}\u2013${r.endBar + 1} \u5C0F\u8282`;
@@ -20590,21 +21990,21 @@ function formatLyricAudit(report) {
     runs.forEach((r, i) => out.push(describe2(r, i)));
     out.push("");
   };
-  bucket("\u788E\u97F3\u5019\u9009\uFF08\u4E00\u4E2A\u5B57\u538B\u5728 \u22652 \u4E2A\u540C\u97F3\u9AD8\u3001\u96F6\u95F4\u9694\u7684\u97F3\u4E0A\uFF09", report.candidates);
-  const truncated = report.candidates.length >= report.top ? `\uFF1B\u53EA\u5217\u524D ${report.top} \u6761\uFF08\u6309\u65F6\u957F\u6392\u5E8F\uFF09` : "";
-  out.push(`   \u5408\u8BA1\uFF1A${report.candidates.length} \u5904\uFF08\u5176\u4E2D ${report.markedCandidates} \u5904\u6B4C\u8BCD\u6807\u4E86\u5EF6\u957F\uFF09${truncated}` + (report.marksUnmatched > 0 ? `\uFF1B\u53E6\u6709 ${report.marksUnmatched} \u4E2A\u5EF6\u97F3\u8BB0\u53F7\u6CA1\u5BF9\u4E0A\u97F3\u7B26` : ""));
+  bucket("\u788E\u97F3\u5019\u9009\uFF08\u4E00\u4E2A\u5B57\u538B\u5728 \u22652 \u4E2A\u540C\u97F3\u9AD8\u3001\u96F6\u95F4\u9694\u7684\u97F3\u4E0A\uFF09", report2.candidates);
+  const truncated = report2.candidates.length >= report2.top ? `\uFF1B\u53EA\u5217\u524D ${report2.top} \u6761\uFF08\u6309\u65F6\u957F\u6392\u5E8F\uFF09` : "";
+  out.push(`   \u5408\u8BA1\uFF1A${report2.candidates.length} \u5904\uFF08\u5176\u4E2D ${report2.markedCandidates} \u5904\u6B4C\u8BCD\u6807\u4E86\u5EF6\u957F\uFF09${truncated}` + (report2.marksUnmatched > 0 ? `\uFF1B\u53E6\u6709 ${report2.marksUnmatched} \u4E2A\u5EF6\u97F3\u8BB0\u53F7\u6CA1\u5BF9\u4E0A\u97F3\u7B26` : ""));
   out.push("   \u5224\u5B9A\uFF1A\u540C\u97F3\u9AD8\u3001\u96F6\u95F4\u9694\u624D\u8FDB\u5019\u9009\uFF1B\u6362\u97F3\u9AD8\uFF1D\u5B57\u5185\u8D70\u97F3\uFF0C\u6709\u7F1D\uFF1D\u91CD\u65B0\u8D77\u97F3\u3002");
   out.push("         \u6CA1\u6709\u6B4C\u8BCD\u7EA6\u675F\u65F6\uFF0C\u8FD9\u79CD\u63A5\u5408\u591A\u6570\u662F\u771F\u7684\u4E00\u5B57\u5531\u4E24\u4E0B\uFF08\u4EBA\u5DE5\u8C31 69%\uFF09\uFF1B\u8FD9\u91CC\u591A\u4E86\u300C\u4E00\u884C\u5B57\u6BD4\u97F3\u5C11\u300D");
   out.push("         \u7684\u7EA6\u675F\uFF0C\u4ECD\u8981\u4EBA\u8033\u786E\u8BA4\uFF0C\u4ECE\u5C0F\u8282\u7EBF\u8D77/\u8DE8\u6BB5\u843D\u7684\u5148\u7559\u7740\u3002");
   out.push("         \u5408\u5E76\u53EA\u6539\u97F3\u7B26\u65F6\u957F\uFF08\u8DE8\u5C0F\u8282\u7528\u8FDE\u97F3\u5F27\uFF09\uFF0C\u6B4C\u8BCD\u69FD\u8981\u6309\u65B0\u65F6\u503C\u91CD\u6392\u3002");
-  const rows = report.lineRows;
+  const rows = report2.lineRows;
   const nowBalanced = rows.filter((r) => r.attacks === r.syllables).length;
   const afterBalanced = rows.filter((r) => r.balanced).length;
   const fixed = rows.filter((r) => r.attacks !== r.syllables && r.balanced).length;
   const broken = rows.filter((r) => r.attacks === r.syllables && !r.balanced).length;
   const fixable = rows.filter((r) => r.mergeable > 0).sort((a2, b2) => Number(b2.balanced) - Number(a2.balanced) || Math.abs(a2.after - a2.syllables) - Math.abs(b2.after - b2.syllables) || a2.line - b2.line);
   out.push("");
-  out.push(`   \u6309\u6B4C\u8BCD\u884C\u770B\uFF1A${rows.length} \u884C\u6709\u97F3\uFF0C\u73B0\u5728 ${nowBalanced} \u884C\u914D\u5E73\uFF1B\u5168\u90E8 ${report.mergeableRuns} \u5904\u540C\u97F3\u9AD8\u63A5\u5408\u90FD\u5408\u6389\u540E ${afterBalanced} \u884C\u914D\u5E73\uFF08\u4F1A\u4FEE\u597D ${fixed} \u884C\uFF0C\u4F46\u4E5F\u4F1A\u5F04\u574F ${broken} \u884C\uFF09`);
+  out.push(`   \u6309\u6B4C\u8BCD\u884C\u770B\uFF1A${rows.length} \u884C\u6709\u97F3\uFF0C\u73B0\u5728 ${nowBalanced} \u884C\u914D\u5E73\uFF1B\u5168\u90E8 ${report2.mergeableRuns} \u5904\u540C\u97F3\u9AD8\u63A5\u5408\u90FD\u5408\u6389\u540E ${afterBalanced} \u884C\u914D\u5E73\uFF08\u4F1A\u4FEE\u597D ${fixed} \u884C\uFF0C\u4F46\u4E5F\u4F1A\u5F04\u574F ${broken} \u884C\uFF09`);
   if (broken > fixed) {
     out.push(`   \u26A0 \u51C0\u4E8F\uFF08\u4FEE\u597D ${fixed} \u884C / \u5F04\u574F ${broken} \u884C\uFF09\uFF1A\u672C\u884C\u5DF2\u7ECF\u914D\u5E73\u7684\u540C\u97F3\u76F8\u63A5\u591A\u534A\u662F\u771F\u7684\u300C\u4E00\u4E2A\u5B57\u4E00\u4E2A\u97F3\u3001\u97F3\u9AD8\u6B63\u597D\u76F8\u540C\u300D\uFF0C\u522B\u5408\uFF1B\u5B57\u591A\u97F3\u5C11\u7684\u884C\u624D\u662F\u4E3B\u8981\u95EE\u9898\uFF0C\u5408\u5E76\u5E2E\u4E0D\u4E0A`);
   }
@@ -20623,7 +22023,7 @@ function formatLyricAudit(report) {
     out.push("   \u6CE8\uFF1A\u5408\u5E76\u4E0D\u6539\u5B57\u6570\uFF0C\u53EA\u6539\u300C\u6709\u51E0\u4E2A\u97F3\u80FD\u9886\u5B57\u300D\uFF0C\u6240\u4EE5\u53EA\u80FD\u5F80\u300C\u97F3\u53D8\u5C11\u300D\u7684\u65B9\u5411\u4FEE\uFF1B");
     out.push("       \u672C\u6765\u5C31\u7F3A\u97F3\u7684\u884C\uFF08\u5B57\u591A\u97F3\u5C11\uFF09\u5408\u5E76\u5E2E\u4E0D\u4E0A\uFF0C\u8981\u62C6/\u8865\u97F3\u5934\u3002");
   }
-  const mp = report.mergePlan;
+  const mp = report2.mergePlan;
   out.push("");
   out.push(`   \u{1F9E9} \u5408\u5E76\u65B9\u6848\uFF08\u53EA\u8BFB\uFF0C\u4E0D\u6539\u8C31\u9762\uFF09\uFF1A\u540C\u97F3\u9AD8\u96F6\u7F1D\u63A5\u5408 ${mp.candidates} \u5904 \u2192 \u5EFA\u8BAE\u5408 ${mp.keep.length}\u3001\u4FDD\u7559 ${mp.revert.length}`);
   if (mp.keep.length === 0) {
@@ -20663,7 +22063,7 @@ function applyDashCoverage(source) {
   } catch {
     return { source, added: 0 };
   }
-  const ports = compiled.layout.objects.filter(
+  const ports = layoutNodes(compiled).filter(
     (o) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan
   );
   if (ports.length === 0) return { source, added: 0 };
@@ -21205,8 +22605,8 @@ function findLyricsPath(opts, sourceDir) {
         process.platform === "win32" ? v.win : v.posix,
         process.platform === "win32" ? v.posix : v.win
       ] : [];
-      const hits = [...candidates(table[key]), ...candidates(table[basename(sourceDir)])];
-      for (const c of hits) {
+      const hits2 = [...candidates(table[key]), ...candidates(table[basename(sourceDir)])];
+      for (const c of hits2) {
         const fromTable = withExt(typeof c === "string" ? c : null);
         if (fromTable) return fromTable;
       }
@@ -21589,7 +22989,7 @@ function convertOne(ctx, notation, outDir, multiple) {
   }
   for (const w of generated.warnings) log(`\u26A0\uFE0F  ${w}`);
   for (const d of diagnostics) log(`\u26A0\uFE0F  ${d.severity === "error" ? "\u9519\u8BEF" : "\u8B66\u544A"} [${d.code}] ${d.line}:${d.column} ${d.message}`);
-  const report = {
+  const report2 = {
     input: ctx.sourceDir,
     output: outDir,
     audio: meta.audio ?? null,
@@ -21623,7 +23023,7 @@ function convertOne(ctx, notation, outDir, multiple) {
     files
   };
   const reportPath = join5(outDir, "report.json");
-  writeFileSync2(reportPath, JSON.stringify(report, null, 2), "utf8");
+  writeFileSync2(reportPath, JSON.stringify(report2, null, 2), "utf8");
   files.push(reportPath);
   log("");
   log(`\u2705 \u5B8C\u6210\uFF1A${outDir}`);
@@ -21869,18 +23269,18 @@ function runFromJp(opts, jpPath) {
   let source = readFileSync4(jpPath, "utf8");
   const warnings2 = [];
   if (opts.shiftOctave !== null) {
-    const shifted = shiftOctaveInSource(source, opts.shiftOctave);
-    if (shifted.error) {
-      process.stderr.write(`\u274C \u516B\u5EA6\u6539\u5199\u5931\u8D25\uFF1A${shifted.error}
+    const shifted2 = shiftOctaveInSource(source, opts.shiftOctave);
+    if (shifted2.error) {
+      process.stderr.write(`\u274C \u516B\u5EA6\u6539\u5199\u5931\u8D25\uFF1A${shifted2.error}
 `);
       return 2;
     }
     const bak = `${jpPath}.bak-${timeStamp()}`;
     writeFileSync2(bak, source, "utf8");
-    writeFileSync2(jpPath, shifted.source, "utf8");
+    writeFileSync2(jpPath, shifted2.source, "utf8");
     const sign = opts.shiftOctave > 0 ? "+" : "";
-    log(`\u2195 \u516B\u5EA6 ${sign}${opts.shiftOctave}\uFF1A${shifted.count} \u4E2A\u97F3\u5DF2\u6539\u5199 \u2192 ${jpPath}\uFF08\u539F\u6587\u5907\u4EFD ${basename(bak)}\uFF09`);
-    source = shifted.source;
+    log(`\u2195 \u516B\u5EA6 ${sign}${opts.shiftOctave}\uFF1A${shifted2.count} \u4E2A\u97F3\u5DF2\u6539\u5199 \u2192 ${jpPath}\uFF08\u539F\u6587\u5907\u4EFD ${basename(bak)}\uFF09`);
+    source = shifted2.source;
   }
   if (opts.convertSugar !== null) {
     const toSugar = opts.convertSugar;
@@ -21995,13 +23395,13 @@ function runRepeatReport(opts, input) {
 `);
   const picked = chooseVoice(score, opts.voice);
   const annotations = readAnnotations(labDir);
-  const report = buildRepeatReport(picked.voice, {
+  const report2 = buildRepeatReport(picked.voice, {
     structure: annotations.structure,
     downbeats: readTimes(labDir, "downbeat.lab"),
     barsPerLine: opts.barsPerLine ?? 4
   });
   const title = opts.title ?? (score.title || metaTitle(readMeta(labDir)) || fallbackTitle);
-  process.stdout.write(formatRepeatReport(report, title, annotations.structure) + "\n");
+  process.stdout.write(formatRepeatReport(report2, title, annotations.structure) + "\n");
   return 0;
 }
 function runLyricAudit(opts, input) {
@@ -22061,14 +23461,14 @@ function runLyricAudit(opts, input) {
     return 2;
   }
   const annotations = readAnnotations(labDir);
-  const report = auditLyrics(voice, lines, annotations.structure);
-  if (report === null) {
+  const report2 = auditLyrics(voice, lines, annotations.structure);
+  if (report2 === null) {
     process.stderr.write(`\u274C \u8FD9\u4E2A\u58F0\u90E8\u7684\u5C0F\u8282\u6CA1\u6709\u79D2\u6570\u951A\u70B9\uFF0C\u914D\u4E0D\u4E86\u6B4C\u8BCD\uFF1A${picked.label}
 `);
     return 2;
   }
-  report.title = opts.title ?? (score.title || metaTitle(readMeta(labDir)) || fallbackTitle);
-  process.stdout.write(formatLyricAudit(report) + "\n");
+  report2.title = opts.title ?? (score.title || metaTitle(readMeta(labDir)) || fallbackTitle);
+  process.stdout.write(formatLyricAudit(report2) + "\n");
   return 0;
 }
 function attachDownbeats(voice, downbeats) {

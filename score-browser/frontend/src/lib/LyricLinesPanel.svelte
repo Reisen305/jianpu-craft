@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import {
     fixLyricAudio,
     getAudioScanStatus,
@@ -21,14 +21,23 @@
     song,
     group,
     hasFrozen,
+    locateTarget = null,
     onChanged,
     onSaved,
+    onSlotLocate,
+    onRowsState,
   }: {
     song: SongDetail;
     group: string;
     hasFrozen: boolean;
+    /** 谱面点击后从父组件传来的「定位到某句某槽」请求 */
+    locateTarget?: { rowKey: string; slotIndex: number; nonce: number } | null;
     onChanged?: () => void | Promise<void>;
     onSaved?: () => void | Promise<void>;
+    /** 光标落在词行面板某个槽上 / 点击槽时，让谱面定位到对应唱词 */
+    onSlotLocate?: (target: { rowKey: string; slotIndex: number }) => void;
+    /** 把当前词行与状态表同步给父组件，用来把谱面唱词框对到面板槽上 */
+    onRowsState?: (rows: LyricRow[], modes: Record<string, LyricModeEntry>) => void;
   } = $props();
 
   let loading = $state(true);
@@ -48,6 +57,79 @@
   let pendingConfirm = $state<'' | 'import' | 'clear' | 'fixUniform' | 'fixLines'>('');
   let scanTimer: ReturnType<typeof setTimeout> | null = null;
   let destroyed = false;
+  let tableWrapEl = $state<HTMLDivElement | null>(null);
+  let rowEls: Record<string, HTMLDivElement | undefined> = {};
+  let slotInputs: Record<string, HTMLInputElement | undefined> = {};
+  let activeRowKey = $state('');
+  let activeSlotIndex = $state(-1);
+  let lastLocateNonce = 0;
+  let suppressSlotEmit = false;
+
+  const SLOT_TOKEN_RE = /\{(?:[^}\\]|\\.)*\}/g;
+
+  function slotTokenSpan(text: string, index: number): { start: number; end: number } | null {
+    let n = 0;
+    for (const m of text.matchAll(SLOT_TOKEN_RE)) {
+      if (n === index) {
+        const start = m.index ?? 0;
+        return { start, end: start + m[0].length };
+      }
+      n += 1;
+    }
+    return null;
+  }
+
+  function slotIndexAtCaret(text: string, caret: number): number {
+    let best = 0;
+    let bestDist = Number.POSITIVE_INFINITY;
+    let n = 0;
+    for (const m of text.matchAll(SLOT_TOKEN_RE)) {
+      const start = m.index ?? 0;
+      const end = start + m[0].length;
+      const dist = caret < start ? start - caret : caret > end ? caret - end : 0;
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = n;
+      }
+      n += 1;
+    }
+    return best;
+  }
+
+  function emitSlotFromInput(row: LyricRow, event: Event): void {
+    if (suppressSlotEmit) return;
+    const input = event.currentTarget as HTMLInputElement;
+    const idx = slotIndexAtCaret(input.value, input.selectionStart ?? 0);
+    if (idx === activeSlotIndex && activeRowKey === row.key && event.type === 'keyup') return;
+    activeRowKey = row.key;
+    activeSlotIndex = idx;
+    onSlotLocate?.({ rowKey: row.key, slotIndex: idx });
+  }
+
+  function focusRowSlot(rowKey: string, slotIndex: number): void {
+    const rowEl = rowEls[rowKey];
+    const wrap = tableWrapEl;
+    if (rowEl && wrap) {
+      const rr = rowEl.getBoundingClientRect();
+      const wr = wrap.getBoundingClientRect();
+      if (rr.top < wr.top + 4 || rr.bottom > wr.bottom - 4) {
+        wrap.scrollTop += rr.top + rr.height / 2 - (wr.top + wrap.clientHeight / 2);
+      }
+    }
+    const input = slotInputs[rowKey];
+    if (!input) return;
+    const span = slotTokenSpan(input.value, slotIndex);
+    if (!span) return;
+    suppressSlotEmit = true;
+    try {
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(span.start, span.end);
+      const ratio = span.start / Math.max(1, input.value.length);
+      input.scrollLeft = Math.max(0, ratio * input.scrollWidth - input.clientWidth * 0.35);
+    } finally {
+      suppressSlotEmit = false;
+    }
+  }
 
   const effectiveNos = $derived.by(() => {
     let n = 0;
@@ -450,6 +532,21 @@
     }
   }
 
+  $effect(() => {
+    const t = locateTarget;
+    if (!t || t.nonce === lastLocateNonce || rows.length === 0) return;
+    lastLocateNonce = t.nonce;
+    activeRowKey = t.rowKey;
+    activeSlotIndex = t.slotIndex;
+    void tick().then(() => {
+      if (!destroyed) focusRowSlot(t.rowKey, t.slotIndex);
+    });
+  });
+
+  $effect(() => {
+    onRowsState?.(rows, modes);
+  });
+
   onMount(async () => {
     await load();
     if (!error) void resumeAudioScan();
@@ -593,7 +690,7 @@
   {:else if rows.length === 0}
     <div class="state-box ly-state">这首歌的歌词文件里没有可用的词行。</div>
   {:else}
-    <div class="ly-table-wrap">
+    <div class="ly-table-wrap" bind:this={tableWrapEl}>
       <div class="ly-row ly-hd">
         <span class="ly-no">№</span>
         <span class="ly-time">起唱</span>
@@ -608,7 +705,13 @@
         {@const slots = mode === 'fixed' && Array.isArray(entry?.slots) ? entry.slots : (row.slots ?? [])}
         {@const dup = rows.some((x, k) => k !== i && x.key === row.key)}
         {@const delta = deltaInfo(row.audio, mode)}
-        <div class="ly-row" class:skip={mode === 'skip'} class:fixed={mode === 'fixed'}>
+        <div
+          class="ly-row"
+          class:skip={mode === 'skip'}
+          class:fixed={mode === 'fixed'}
+          class:is-located={activeRowKey === row.key}
+          bind:this={rowEls[row.key]}
+        >
           <span class="ly-no" title={`谱面 № 角标上的行号${mode === 'skip' ? '（跳过：不占号）' : ''}`}>
             №{effectiveNos[i] ?? '—'}
           </span>
@@ -630,14 +733,19 @@
           </select>
           <input
             class="ly-slots"
+            class:is-active={activeRowKey === row.key}
             spellcheck="false"
             autocomplete="off"
             value={slotsToText(slots)}
-            disabled={mode !== 'fixed' || busyKey === row.key || Boolean(busyAction)}
+            readOnly={mode !== 'fixed' || busyKey === row.key || Boolean(busyAction)}
+            bind:this={slotInputs[row.key]}
             title={mode === 'fixed'
-              ? '改这里就能挪字：{-} 拖音、{} 空槽、{字} 一个音；改完按回车或移开焦点生效'
-              : '选「固定」后才能改；这排是按 .lrc 分出来的字槽，不是谱上的最终落槽（延音 -／空槽由配词算法补）'}
+              ? '改这里就能挪字：{-} 拖音、{} 空槽、{字} 一个音；改完按回车或移开焦点生效；点击某个槽可在右侧谱面对位'
+              : '这排是按 .lrc 分出来的字槽，不是谱上的最终落槽（延音 -／空槽由配词算法补）；点击某个槽可在右侧谱面对位'}
             onchange={(event) => void onSlotsChange(row, event)}
+            onclick={(event) => emitSlotFromInput(row, event)}
+            onkeyup={(event) => emitSlotFromInput(row, event)}
+            onselect={(event) => emitSlotFromInput(row, event)}
             onkeydown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur();
             }}

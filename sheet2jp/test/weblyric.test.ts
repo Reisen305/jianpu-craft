@@ -13,6 +13,7 @@ import { attachLyrics, fromAugmented, fromEdited, applyOctaveShift, parseDownbea
 import { findVoiceBlocks, buildBarGrid } from "../src/webbars.ts"
 import { pluginFunctions } from "../src/plugin.ts"
 import { lyricBounds, planSlots, slotsFromFragment } from "../src/lyrics.ts"
+import { layoutNodes } from "../src/jpfun-layout.ts"
 
 const FLAT = `H.title: 测试
 H.signature: 1=C 4/4
@@ -37,7 +38,7 @@ const lyricSlots = (source: string): string[] =>
   slotsFromFragment(/^L: (.*)$/m.exec(source)?.[1] ?? "")
 
 const slotBoxes = (source: string) =>
-  compileScore(source).layout.objects
+  layoutNodes(compileScore(source))
     .filter((o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan)
     .map((o: any) => ({ x: +o.box.x.toFixed(2), y: +o.box.y.toFixed(2) }))
 
@@ -80,7 +81,7 @@ test("注入是纯追加：每个音符的脚本区间都能靠插入表反查�
   const r = attachLyrics({ source: FLAT, lrc: LRC, downbeat: DOWNBEAT })
   assert.equal(r.ok, true, r.reason)
   let checked = 0
-  for (const o of compileScore(r.source).layout.objects as any[]) {
+  for (const o of layoutNodes(compileScore(r.source))) {
     if (!o.ports || !("lyric" in o.ports) || !o.ast?.sourceSpan) continue
     // 延音槽不数：它已被词尾的 `@` 折回前一个音（老引擎根本不给延音发 lyric 端口）
     if (String(o.ast?.constructor?.name ?? "").startsWith("Dash")) continue
@@ -1004,14 +1005,41 @@ H.tempo: 120
   assert.ok((r.report?.warnings ?? []).some((w) => w.includes("弱起")))
 })
 
+test("N 块外的顶格 @rest(5) 仍计入小节网格：展开休止后 7 小节，弱起对齐不丢前奏", () => {
+  // 配词把 N: { } 从第一个音符行包起时，开头的 @rest(5) 会留在块外（《リセエンヌ》形态）。
+  // 之前只数目标块里的小节线，把前奏整段漏掉（3 条线对不上 6 行 lab），key.lab 网格随之作废。
+  const src = `H.title: 顶格前奏
+@meter(4, 4)
+@key(C4)
+@tempo(60)
+
+@rest(5) |
+N: {
+1 2 3 4 |
+5 6 7 1' |
+}
+`
+  const compiled = compileScore(src, { functions: pluginFunctions })
+  const target = findVoiceBlocks(src)[0]
+  const grid = buildBarGrid({
+    compiled, source: src, target, downbeat: [0, 4, 8, 12, 16, 20], lastSlotBeat: 27,
+  })
+  assert.ok(grid)
+  assert.equal(grid.lab?.length, 6)
+  assert.equal(grid.barEnds.length, 7, "5 小节前奏 + 2 小节正文")
+  assert.equal(grid.pickupBar, true)
+  assert.equal(grid.barStart(1), 0, "lab[0] 是第一个完整小节（bar1），不是弱起 bar0")
+  assert.equal(grid.barStart(5), 16)
+})
+
 test("网页端八度偏移：只改音符写法的八度标记，整首音符 ±12 半音，休止不动", () => {
   const src = `H.title: 八度
 H.signature: 1=C 4/4
 
 #7, 1 2 0 3 |
 `
-  const midis = (s: string) => compileScore(s).layout.objects
-    .filter((o: any) => o.ast?.constructor?.name === "NoteFunction")
+  const midis = (s: string) => layoutNodes(compileScore(s))
+    .filter((o: any) => o.ast?.constructor?.name === "NoteNode")
     .map((o: any) => [String(o.ast.name), o.resolvedMidi] as const)
   const base = midis(src)
   for (const shift of [1, -1] as const) {

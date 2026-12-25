@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>简谱工坊</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23b4552d'/%3E%3Ctext x='32' y='46' font-size='40' text-anchor='middle' fill='%23fff' font-family='sans-serif'%3E%E8%B0%B1%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20160%20160%22%3E%0A%20%20%3Crect%20x%3D%2215%22%20y%3D%2215%22%20width%3D%22130%22%20height%3D%22130%22%20rx%3D%2228%22%20fill%3D%22%239d4521%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M98%2043%20V94%20Q98%20116%2077%20116%20Q60%20116%2060%2099%22%20fill%3D%22none%22%20stroke%3D%22%23fffaf4%22%20stroke-width%3D%2210%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M70%2047%20Q91%2038%20103%2046%22%20fill%3D%22none%22%20stroke%3D%22%23fffaf4%22%20stroke-width%3D%227%22%20stroke-linecap%3D%22round%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M43%20130%20H117%22%20stroke%3D%22%23fffaf4%22%20stroke-width%3D%223%22%2F%3E%0A%20%20%3Ccircle%20cx%3D%22113%22%20cy%3D%2263%22%20r%3D%223%22%20fill%3D%22%23f0b77e%22%2F%3E%0A%3C%2Fsvg%3E%0D%0A">
 <meta name="theme-color" content="#b4552d">
 <script>
 /* 主题在样式表之前定好，避免「纸页」刷新时先闪一下冷灰 */
@@ -595,8 +595,9 @@ body.ed-noscript #edSplitter { display: none; }
 #launcher { max-width: 1200px; margin: 0 auto; }
 .ln-top { display: flex; justify-content: space-between; align-items: center; padding: 6px 0 24px; }
 .ln-brand { display: flex; gap: var(--g-4); align-items: center; flex-shrink: 0; }
-.ln-logo { width: 42px; height: 42px; border-radius: var(--r-lg); background: var(--accent); color: #fff;
-  display: flex; align-items: center; justify-content: center; font-size: var(--f-xl); }
+.ln-logo { width: 42px; height: 42px; border-radius: var(--r-lg); background: #9d4521; color: #fff;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.ln-logo svg { display: block; width: 100%; height: 100%; }
 .ln-title { font-size: var(--f-xl); font-weight: 650; }
 .ln-sub { font-size: var(--f-sm); color: var(--sub); white-space: nowrap; }
 .ln-actions { display: flex; gap: var(--g-2); flex-wrap: wrap; justify-content: flex-end; align-items: center; }
@@ -1961,7 +1962,7 @@ function renderLauncher() {
     $("#main").innerHTML = `<div id="launcher">
       <div class="ln-top">
         <div class="ln-brand">
-          <div class="ln-logo">谱</div>
+          <div class="ln-logo"><svg viewBox="0 0 160 160" fill="none" aria-hidden="true"><path d="M98 43 V94 Q98 116 77 116 Q60 116 60 99" stroke="#fffaf4" stroke-width="10" stroke-linecap="round"/><path d="M70 47 Q91 38 103 46" stroke="#fffaf4" stroke-width="7" stroke-linecap="round"/><path d="M43 130 H117" stroke="#fffaf4" stroke-width="3"/><circle cx="113" cy="63" r="3" fill="#f0b77e"/></svg></div>
           <div><div class="ln-title">简谱工坊</div>
           <div class="ln-sub">SheetSage2-Refined · 谱库为空</div></div>
         </div>
@@ -1989,7 +1990,7 @@ function renderLauncher() {
   $("#main").innerHTML = `<div id="launcher">
     <div class="ln-top">
       <div class="ln-brand">
-        <div class="ln-logo">谱</div>
+        <div class="ln-logo"><svg viewBox="0 0 160 160" fill="none" aria-hidden="true"><path d="M98 43 V94 Q98 116 77 116 Q60 116 60 99" stroke="#fffaf4" stroke-width="10" stroke-linecap="round"/><path d="M70 47 Q91 38 103 46" stroke="#fffaf4" stroke-width="7" stroke-linecap="round"/><path d="M43 130 H117" stroke="#fffaf4" stroke-width="3"/><circle cx="113" cy="63" r="3" fill="#f0b77e"/></svg></div>
         <div><div class="ln-title">简谱工坊</div>
         <div class="ln-sub">SheetSage2-Refined</div></div>
       </div>
@@ -3164,6 +3165,12 @@ function tabOrder(keys, includeStaff = false) {
     for (const v of auto) if (v.startsWith(k + "·")) out.push(v);
   }
   for (const v of auto) if (!out.includes(v)) out.push(v);
+  // 纯钢琴双手谱固定无速度曲线版在前、带速度曲线版在后，不受拖动/旧偏好影响
+  const pi = out.indexOf("固定调简谱·钢琴双手"), ci = out.indexOf("固定调简谱·钢琴双手·速度曲线");
+  if (pi >= 0 && ci >= 0 && pi > ci) {
+    out.splice(pi, 1);
+    out.splice(ci, 0, "固定调简谱·钢琴双手");
+  }
   return out;
 }
 
@@ -6713,9 +6720,22 @@ function showTranscribeProgress() {
   let lastDone = -1; // 每个任务完成时只刷新一次曲库
   // 任务列表：跑着/排队中的直出，已结束（完成/失败/取消）默认收起
   const ACTIVE = new Set(["running", "queued", "interrupted"]);
+  const elapsedLabel = (j) => {
+    if (!Number.isFinite(j.started) || !Number.isFinite(j.finished)) return "";
+    const total = Math.max(0, Math.round(j.finished - j.started));
+    if (total < 1) return "用时不到 1 秒";
+    if (total < 60) return `用时 ${total} 秒`;
+    const minutes = Math.floor(total / 60);
+    const seconds = total % 60;
+    if (minutes < 60) return seconds ? `用时 ${minutes} 分 ${seconds} 秒` : `用时 ${minutes} 分钟`;
+    const hours = Math.floor(minutes / 60);
+    const restMinutes = minutes % 60;
+    return restMinutes ? `用时 ${hours} 小时 ${restMinutes} 分` : `用时 ${hours} 小时`;
+  };
   const render = (st) => {
     const jobRow = (j) => {
       const name = escHtml(j.audio.split("/").pop());
+      const elapsed = !ACTIVE.has(j.status) ? elapsedLabel(j) : "";
       const x = (j.status === "running" || j.status === "queued")
         ? ` <a class="jcancel" data-id="${j.id}" title="取消该任务">✕</a>` : "";
       const stem = j.kind === "stems"; // 队列里混了两种任务，标签要分开
@@ -6726,7 +6746,7 @@ function showTranscribeProgress() {
         : j.status === "done" ? `<span class="ok">✅ 完成：${name} → ${j.out ? escHtml(j.out.split("/").pop()) : ""}</span>`
         : j.status === "cancelled" ? `<span style="color:var(--sub)">⊘ 已取消：${name}</span>`
         : `<span class="err">✗ 失败（退出码 ${j.rc}）：${name}</span>`;
-      return `<div>${label}${x}${why}</div>`;
+      return `<div>${label}${elapsed ? `<span style="font-size:var(--f-sm);color:var(--sub)">（${elapsed}）</span>` : ""}${x}${why}</div>`;
     };
     const live = st.jobs.filter(j => ACTIVE.has(j.status));
     const ended = st.jobs.filter(j => !ACTIVE.has(j.status));
@@ -7589,8 +7609,10 @@ async function postSettings(body, okText) {
   } catch (e) { setMsg("请求失败：" + e, "err"); return { ok: false, error: String(e) }; }
   if (!SETTINGS_VIEW) return r;
   if (!r.ok) setMsg(r.error || "保存失败", "err");
-  else if (okText) setMsg(okText, "ok");
-  await refreshSettings();   // 整份回读，前端不做乐观更新
+  else {
+    if (okText) setMsg(okText, "ok");
+    await refreshSettings();   // 成功才整份回读；失败保留输入，前端不做乐观更新
+  }
   return r;
 }
 
@@ -7614,6 +7636,19 @@ function paintSettings(v) {
   $("#setTrGpuState").textContent = `${eff.transcribe_gpu ? "已开启" : "已关闭"} · 来源 ${tsrc}`;
   $("#setTrGpuState").className = "stat" + (eff.transcribe_gpu ? " ok" : "");
   $("#setTrGpuPy").textContent = env.transcribeGpuPy || "（没找到 GPU 解释器，将退回 CPU）";
+  // 纯钢琴双手谱环境：只回填设置文件里显式保存的值，避免把 env/自动探测路径误写进设置
+  const savedSet = v.settings || {};
+  const ppy = $("#setPianoPy"), ppm = $("#setPianoPm2s");
+  if (ppy) ppy.value = savedSet.piano2jp_py || "";
+  if (ppm) ppm.value = savedSet.piano2jp_pm2s_repo || "";
+  const p2src = s => s === "settings" ? "设置页" : s === "env" ? "环境变量" : s === "auto" ? "自动探测" : "未配置";
+  const p2State = (id, val, src, err) => {
+    const el = $(id); if (!el) return;
+    el.textContent = `${val || "未配置"} · 来源 ${p2src(src)}${err ? " · " + err : ""}`;
+    el.className = "stat" + (err ? " bad" : val ? " ok" : "");
+  };
+  p2State("#setPianoPyState", eff.piano2jp_py, eff.piano2jp_py_source, eff.piano2jp_py_error);
+  p2State("#setPianoPm2sState", eff.piano2jp_pm2s_repo, eff.piano2jp_pm2s_repo_source, eff.piano2jp_pm2s_repo_error);
   const siteShow = eff.tifa_rocm_site
     ? eff.tifa_rocm_site + (eff.tifa_rocm_site_source === "settings" ? "（设置页）" : "（环境变量）")
     : "自动探测";
@@ -7632,6 +7667,7 @@ function paintSettings(v) {
     ["ROCm 环境", siteShow],
     ["环境变量", `TIFA_ROCM=${env.envTifaRocm ? "1" : "0"}${env.envTifaRocmSite ? " · SITE 已设" : ""}`],
     ["转写设备默认", env.envRefinedDevice || "（未设，启动器默认 cpu）"],
+    ["纯钢琴设备默认", env.envPiano2jpDevice || "cpu"],
     ["后端能力", (Array.isArray(FEATURES) ? FEATURES : []).join(", ") || "（未知）"],
   ].map(([k, val]) => `<span class="stat">${escHtml(k)}：${escHtml(val)}</span>`).join("");
   loadPickedRoots();   // 本机授权列表：异步补进来，慢一点不影响上面几块
@@ -7641,6 +7677,14 @@ async function renderSettings() {
   $("#main").innerHTML = `
 <div class="setwrap">
   <h1>设置</h1>${PROJECT_HOMEPAGE_LINK}
+  <div class="setsec">
+    <h2>界面</h2>
+    <p class="setdesc">新版工作台现在是默认界面，根路径会自动进入新版；旧界面仍保留在独立入口，原有功能可以继续使用。</p>
+    <div class="setrow" style="gap:var(--g-3);flex-wrap:wrap">
+      <a class="chipbtn" href="/next/" style="text-decoration:none">打开新版界面</a>
+      <a class="chipbtn" href="/legacy/" style="text-decoration:none">打开旧版界面</a>
+    </div>
+  </div>
   <div class="setsec">
     <h2>外观</h2>
     <p class="setdesc">选择界面配色。</p>
@@ -7693,6 +7737,25 @@ async function renderSettings() {
     <div class="setkv" id="setProbeTrOut"></div>
   </div>
   <div class="setsec">
+    <h2>纯钢琴双手谱环境（可选）</h2>
+    <p class="setdesc">用于网页转写弹窗里的「纯钢琴双手谱」。填写已安装 Transkun V2 的 Python 解释器和包含 <code>pm2s/</code> 的 PM2S 仓库；留空按环境变量或自动探测。保存后对下一次转写生效。</p>
+    <div class="setrow">
+      <span>Python 解释器</span>
+      <input type="text" id="setPianoPy" placeholder="例如 /path/to/piano-transkun-pm2s/.venv/bin/python；留空自动探测">
+    </div>
+    <div class="setsub"><span class="stat" id="setPianoPyState">读取中…</span></div>
+    <div class="setrow">
+      <span>PM2S 仓库</span>
+      <input type="text" id="setPianoPm2s" placeholder="包含 pm2s/ 的目录；留空自动在解释器旁查找">
+    </div>
+    <div class="setsub"><span class="stat" id="setPianoPm2sState">读取中…</span></div>
+    <div class="setrow">
+      <button class="chipbtn trstart" id="setSavePiano">保存纯钢琴环境</button>
+      <button class="chipbtn" id="setProbePiano">检测纯钢琴环境</button>
+    </div>
+    <div class="setkv" id="setProbePianoOut"></div>
+  </div>
+  <div class="setsec">
     <h2>文件访问范围（只读）</h2>
     <p class="setdesc">音频和简谱脚本的浏览、试听、导入及在文件管理器中打开，仅限以下授权目录。<br>
       <b>固定目录</b>：来自服务端配置，长期有效。<br>
@@ -7740,10 +7803,36 @@ async function renderSettings() {
   }
   const form = () => ({ op: "save", tifa_rocm: $("#setRocm").checked,
     tifa_rocm_site: $("#setRocmSite").value.trim(),
-    transcribe_gpu: $("#setTrGpu").checked });
+    transcribe_gpu: $("#setTrGpu").checked,
+    piano2jp_py: $("#setPianoPy").value.trim(),
+    piano2jp_pm2s_repo: $("#setPianoPm2s").value.trim() });
   $("#setSave").onclick = () => postSettings(form(), "改动对下一次「音频裁判」生效");
   $("#setGrantRoot").onclick = grantRoot;
   $("#setSaveTr").onclick = () => postSettings(form(), "转写 GPU 设置已保存，对下一次入队的任务生效");
+  $("#setSavePiano").onclick = () => postSettings(form(), "纯钢琴双手谱环境已保存，对下一次转写生效");
+  $("#setProbePiano").onclick = async () => {
+    const saved = await postSettings(form(), "");
+    if (!saved.ok || !SETTINGS_VIEW) return;
+    setMsg("检测纯钢琴环境中…（只检查解释器和模块，约几秒）", "");
+    $("#setProbePianoOut").innerHTML = "";
+    let r;
+    try {
+      r = await (await fetch("/api/settings", { method: "POST",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "probe-piano2jp" }) })).json();
+    } catch (e) { setMsg("检测请求失败：" + e, "err"); return; }
+    if (!SETTINGS_VIEW) return;
+    if (!r.ok) {
+      setMsg(r.error || "检测失败", "err");
+      if (r.py) $("#setProbePianoOut").innerHTML = `<span class="stat" style="word-break:break-all">${escHtml(r.py)}</span>`;
+      return;
+    }
+    const p = r.probe || {}, mods = p.modules || {};
+    $("#setProbePianoOut").innerHTML = `<span class="stat ok">transkun ${mods.transkun ? "可用" : "缺失"}</span>`
+      + `<span class="stat">设备 ${escHtml(p.device || "cpu")}</span>`
+      + (p.py ? `<span class="stat" style="word-break:break-all">${escHtml(p.py)}</span>` : "")
+      + (p.pm2sRepo ? `<span class="stat" style="word-break:break-all">${escHtml(p.pm2sRepo)}</span>` : "");
+    setMsg("检测通过：纯钢琴双手谱环境可用", "ok");
+  };
   $("#setReset").onclick = () => {
     if (!confirm("清掉设置页里改过的值，回到环境变量默认值？")) return;
     postSettings({ op: "reset" }, "已恢复环境变量默认");

@@ -54,6 +54,32 @@ def _default_end_time(performance_midi: Path) -> float:
     return length + 0.5 if length > 0 else 120.0
 
 
+def _tempo_changes_from_time_tick(
+    time_tick_dict: dict[int, int],
+    ticks_per_beat: int,
+) -> list[dict[str, int]]:
+    """按 PM2S 同一口径从 time→tick 映射生成 tempo 事件，但把极端间隔夹在 MIDI 合法范围内。
+
+    PM2S 自己的 `get_mido_messages` 用 `tempo < 8e6` 断言；长音/稀疏段里一次
+    0.3s 的时间间隔被量化到很小 tick 差时会算出 <8 BPM 的合法慢速，断言会直接中断
+    整首量化。MIDI tempo 的 24 位上限是 0xFFFFFF，夹到合法范围后事件仍能写入。
+    """
+    time_list = list(time_tick_dict.keys())
+    tick_list = list(time_tick_dict.values())
+    changes: list[dict[str, int]] = []
+    time_prev, tick_prev = 0, 0
+    for time_cur, tick_cur in zip(time_list, tick_list):
+        if tick_cur == tick_prev:
+            continue
+        tempo = int(
+            round(ticks_per_beat * (time_cur - time_prev) / (tick_cur - tick_prev))
+        )
+        tempo = max(1, min(tempo, 0xFFFFFF))
+        changes.append({"tick": tick_prev, "tempo": tempo})
+        time_prev, tick_prev = time_cur, tick_cur
+    return changes
+
+
 def quantize(
     performance_midi: str | Path,
     out_midi: str | Path,
@@ -133,9 +159,7 @@ def quantize(
         "time_signature_changes": [
             {"tick": 0, "numerator": num, "denominator": den}
         ],
-        "tempo_changes": pm.get_mido_messages(note_seq, hands, keys, [ts], t2t)[
-            "tempo_changes"
-        ],
+        "tempo_changes": _tempo_changes_from_time_tick(t2t, ticks_per_beat),
     }
     out_midi.parent.mkdir(parents=True, exist_ok=True)
     write_midi_score(msgs, str(out_midi), ticks_per_beat)

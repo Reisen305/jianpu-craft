@@ -12,6 +12,7 @@
  */
 import { compileScore } from "jpfun"
 import { pluginFunctions } from "./plugin.ts"
+import { layoutNodes } from "./jpfun-layout.ts"
 import { beatOf, buildBarGrid, findVoiceBlocks } from "./webbars.ts"
 import { keyToAbc } from "./toabc.ts"
 import { add, frac, type Fraction } from "./fraction.ts"
@@ -152,7 +153,7 @@ function lyricWordsByNode(compiled: any): Map<unknown, string> {
   const typeName = (node: any): string => String(node?.constructor?.name ?? "").replace(/^_/, "")
   const firstNote = (node: any, depth = 0): any => {
     if (!node || typeof node !== "object" || depth > 4) return undefined
-    if (typeName(node) === "NoteFunction") return node
+    if (typeName(node) === "NoteNode") return node
     for (const key of ["content", "members", "children"]) {
       const kids = node[key]
       if (!Array.isArray(kids)) continue
@@ -163,7 +164,7 @@ function lyricWordsByNode(compiled: any): Map<unknown, string> {
     }
     return undefined
   }
-  for (const o of compiled.layout?.objects ?? []) {
+  for (const o of layoutNodes(compiled)) {
     if (!o?.ports || !("lyric" in o.ports) || !o.ast) continue
     // 声部节点靠「有没有 lyrics 数组」认，不拼类名（esbuild 打包会把类名改成 `_VoiceFunction`）
     let fn = o.ast
@@ -262,13 +263,22 @@ function labKeyTimeline(source: string, compiled: ReturnType<typeof compileScore
   // 多声部脚本每个块各写一遍小节线，不裁到一块里会把小节数算成两遍（全库 12 份是这种）
   const target = findVoiceBlocks(source)[0] ?? null
   const inBlock = (offset: number) => !target || (offset > target.start && offset < target.end)
-  const beats = (compiled.layout.objects as any[])
-    .filter((o) => o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start))
+  // lastSlotBeat 只数占槽节点：小节线节点也算拍位，但末尾静音小节没有槽，
+  // 把结尾小节线当「最后一个槽」会让弱起曲 lab 少一行时 fitsLab 误判对不上。
+  const slotBeats = layoutNodes(compiled)
+    .filter((o: any) => o.ports && "lyric" in o.ports && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start))
     .map((o) => beatOf(o.t))
     .filter((v) => Number.isFinite(v))
+  const noteBeats = layoutNodes(compiled)
+    .filter((o: any) => o.ast?.constructor?.name !== "BarNode" && o.ast?.sourceSpan && inBlock(o.ast.sourceSpan.start))
+    .map((o) => beatOf(o.t))
+    .filter((v) => Number.isFinite(v))
+  const lastSlotBeat = slotBeats.length > 0
+    ? Math.max(...slotBeats)
+    : noteBeats.length > 0 ? Math.max(...noteBeats) : 0
   const grid = buildBarGrid({
     compiled, source, target, downbeat: input?.downbeat ?? null,
-    lastSlotBeat: beats.length > 0 ? Math.max(...beats) : 0,
+    lastSlotBeat,
   })
   if (!grid?.lab) {
     if (segs.length > 1) {
@@ -695,7 +705,7 @@ export function fromJp(source: string, warnings: string[] = [], keyInput?: Staff
     let parent = (node as any)?.ast?.parent
     let guard = 0
     while (parent && guard++ < 12) {
-      if (parent.constructor?.name === "TupletFunction") {
+      if (parent.constructor?.name === "TupletNode") {
         const normal = Number(parent.normal)
         if (Number.isFinite(normal) && normal > 0) return normal
       }

@@ -37,6 +37,8 @@ import sys
 import time
 from pathlib import Path
 
+from node_runtime import node_available, node_bin
+
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 SHEET2JP = TOOLS / "sheet2jp"
@@ -286,8 +288,8 @@ def _install(text: str, root: Path, song: str, force: bool = False,
     if dry_run:
         return {**base, "ok": True, "dryRun": True, "existed": target.exists(),
                 **header, "overwrite": target.exists() and force}
-    if shutil.which("node") is None:
-        return {**base, "ok": False, "error": "没有 node；简谱排版需要 Node 18+"}
+    if not node_available():
+        return {**base, "ok": False, "error": "没有 node；简谱排版需要 Node 18+（可用 JIANPU_NODE 指定路径）"}
     if not CLI.is_file():
         return {**base, "ok": False, "error": f"缺 CLI：{CLI}（先 npm run build / 更新代码）"}
 
@@ -300,7 +302,7 @@ def _install(text: str, root: Path, song: str, force: bool = False,
         _remove_generated(group)
     target.write_text(text, encoding="utf-8")
 
-    r = subprocess.run(["node", str(CLI), str(target), "-f", "svg,png,pdf,je"],
+    r = subprocess.run([node_bin(), str(CLI), str(target), "-f", "svg,png,pdf,je"],
                        cwd=str(SHEET2JP), capture_output=True, text=True,
                        encoding="utf-8", errors="replace", timeout=300)
     log = ((r.stdout or "") + (r.stderr or "")).strip()

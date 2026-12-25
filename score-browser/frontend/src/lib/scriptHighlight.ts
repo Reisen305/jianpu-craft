@@ -45,7 +45,10 @@ function highlightInline(text: string, allowNotes: boolean): string {
 
 export function highlightScript(source: string): string {
   if (!source) return '';
-  const lines = source.split('\n');
+  // Windows 下 score.jp 常是 CRLF；<textarea> 的 value 会归一成 LF，
+  // 高亮层若保留 \r，被 HTML 解析成换行会让带样式的行多出一行，光标就纵向错位。
+  const normalized = source.replace(/\r\n?/g, '\n');
+  const lines = normalized.split('\n');
   const out = lines.map((line) => {
     // 整行注释（% 开头）
     if (/^\s*%/.test(line)) return span('tok-comment', line);
@@ -66,6 +69,6 @@ export function highlightScript(source: string): string {
   });
   let html = out.join('\n');
   // 文本以换行结尾时补一个空格占位，避免 <pre> 折叠最后一行导致滚动高度少一行
-  if (source.endsWith('\n')) html += ' ';
+  if (normalized.endsWith('\n')) html += ' ';
   return html;
 }

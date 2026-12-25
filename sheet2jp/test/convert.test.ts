@@ -13,6 +13,7 @@ import { parseAbc } from "../src/abc.ts"
 import { generateSource, degreeOf, durationToToken, isRestOnly, numberingTonic } from "../src/jpfun-source.ts"
 import { frac } from "../src/fraction.ts"
 import { parseKey } from "../src/abc.ts"
+import { layoutNodes } from "../src/jpfun-layout.ts"
 
 const ABC = `X:1
 T:测试
@@ -412,6 +413,25 @@ test("拓展函数简写：短名要注册插件表才编得动，翻回内置�
     assert.deepEqual(codes(portable.source, defaultFunctions), [], "翻译后只用内置函数，可粘进在线编辑器")
     assert.equal(portable.nonPortable.length, 0, `翻译后不该残留不认识的函数：${JSON.stringify(portable.nonPortable)}`)
   }
+})
+
+test("@key(..., size=0px) 兼容旧谱：只换 1= 基准，不再回退成可见的大号调号标记", async () => {
+  const { compileScore, renderLayoutPagesToSvg } = await import("jpfun")
+  const { pluginFunctions } = await import("../src/plugin.ts")
+  const src = `H.title: 隐藏调号
+H.left: {@key(D) @meter(4,4)}
+1 2 3 4 |
+@key(F4, size=0px)
+5 6 7 1' |
+`
+  const compiled = compileScore(src, { functions: pluginFunctions })
+  assert.deepEqual(compiled.diagnostics.map((d: any) => d.code), [])
+  const svg = renderLayoutPagesToSvg(compiled.layout).join("\n")
+  assert.ok(!svg.includes("NaN"), "0px 调号不能把布局尺寸算成 NaN")
+  const keyGroups = [...svg.matchAll(/<g data-kind="key">[\s\S]*?<\/g>/g)].map((m) => m[0])
+  assert.equal(keyGroups.length, 2, svg)
+  assert.ok(keyGroups[0].includes('font-size="18"'), "开头调号仍正常显示")
+  assert.ok(keyGroups[1].includes('font-size="0"'), `中途隐藏调号应保持不可见：${keyGroups[1]}`)
 })
 
 test("标注写法两可：--sugar off 直接产出内置函数写法", () => {
@@ -870,6 +890,19 @@ test("parseLrc：日文行按假名成槽、汉字读音挂到首槽；缺读音
   assert.deepEqual(filled[0].slots, ["よ", "こ", "が", "お", "を", "み", "て", "た"], "括号读音不被 lab 覆盖")
 })
 
+test("parseLrc：汉字读音拆出的拗音整 mora 不再并进前一个槽", async () => {
+  const { parseLrc, parseKanaLab } = await import("../src/lyrics.ts")
+  const lab = parseKanaLab("[01:16.72]だれ いま しゅんかん\n[01:20.00]りょうて")
+  const lines = parseLrc([
+    "[01:16.72]きっと谁もが今この瞬间を",
+    "[01:20.00]この両手",
+  ].join("\n"), lab)
+  assert.deepEqual(lines[0].slots,
+    ["き", "っ", "と", "だ", "れ", "も", "が", "い", "ま", "こ", "の", "しゅ", "ん", "か", "ん", "を"],
+    "瞬间 的读音拆成 しゅ/ん/か/ん，しゅ 是整 mora，不能和前面的 の 合并")
+  assert.deepEqual(lines[1].slots, ["こ", "の", "りょ", "う", "て"], "两 的 りょ 同理")
+})
+
 test("歌词通道：日文汉字按 mora 数成假名槽，汉字注音挂在对应槽上方；没读音退回汉字槽", async () => {
   const { parseLrc } = await import("../src/lyrics.ts")
   // 4 个不同音高的音、2 个汉字：横顔(よこがお) = 4 mora → 四个假名槽，一音一 mora
@@ -938,6 +971,73 @@ test("parseLrc：制作名单的繁简／单字栏／符号行都丢，唱词不
     "制作出的复制品已经无法复原", "演唱着美丽的语言", "和声之中", "词不达意",
     "视频里的频道", "PV语到底是什么时候", "吉他弦断了", "绘图板灵敏度如何",
   ], "职务词后面跟动词／助词的是唱词，不是名单")
+})
+
+test("parseLrc：标题／专辑／上传者水印行丢掉，唱到歌名的副歌保留", async () => {
+  const { parseLrc } = await import("../src/lyrics.ts")
+
+  // 《リセエンヌ》：元信息标题被打上时间戳贴在开头
+  assert.deepEqual(parseLrc([
+    "[ti:リセエンヌ]",
+    "[al:交响乐之雨]",
+    "[00:00.52]リセエンヌ（SR插曲）",
+    "[00:11.45]作词：冈崎律子",
+    "[00:34.57]教室の隅に",
+  ].join("\n")).map((l) => l.text), ["教室の隅に"])
+
+  // 《涙がほおを流れても》：标题、专辑、编辑署名都带时间戳
+  assert.deepEqual(parseLrc([
+    "[ti:涙がほおを流れても]",
+    "[al:FOR RITZ]",
+    "[00:00]涙がほおを流れても",
+    "[00:03]FOR RITZ",
+    "[00:18]编辑:LZH",
+    "[00:27.82]いつもそこにいた",
+  ].join("\n")).map((l) => l.text), ["いつもそこにいた"])
+
+  // 《いつでも微笑みを》：标题＋译文、专辑＋插曲说明、唱、by、QQ、末尾上传者水印
+  assert.deepEqual(parseLrc([
+    "[ti:いつでも微笑みを]",
+    "[al:交響樂之雨]",
+    "[by:草帽仔]",
+    "[00:03.40]いつでも微笑みを(永远微笑面对)",
+    "[00:05.74]「交響樂之雨 插曲」",
+    "[00:12.39]唱:トルティニタ/フィーネ(中原麻衣)",
+    "[00:13.67]by:草帽仔^_^",
+    "[00:14.94]QQ:465190996",
+    "[00:34.20]もう行くね",
+    "[03:53.54]いつでも微笑みを",
+    "[04:07.09]草帽仔^_^",
+    "[04:17.92]QQ465190996",
+    "[04:24.92]END",
+  ].join("\n")).map((l) => l.text), ["もう行くね", "いつでも微笑みを"],
+  "开头的标题行丢掉，副歌里真正唱到歌名的那句要留")
+
+  // 标题后接歌手名属于头部信息；同时间戳的标题译文也一并丢
+  assert.deepEqual(parseLrc([
+    "[ti:机械舞者]",
+    "[ar:泠鸢yousa]",
+    "[00:00.60]机械舞者-泠鸢yousa",
+    "[00:08.00]翻腾碰撞蒸汽的云朵",
+  ].join("\n")).map((l) => l.text), ["翻腾碰撞蒸汽的云朵"])
+  assert.deepEqual(parseLrc([
+    "[ti:Let it all out of you]",
+    "[00:00.00]Let it all out of you",
+    "[00:00.00]让它离开你的身体",
+    "[00:16.59]A ray of light begins to shine alone.",
+  ].join("\n")).map((l) => l.text), ["A ray of light begins to shine alone."])
+
+  // 不误伤：17 秒才开唱的副歌、以歌名开头的唱词、带冒号但普通的英文/中文句子
+  assert.deepEqual(parseLrc([
+    "[ti:KilLove Fireproof!]",
+    "[00:17.21]KilLove Fireproof!",
+  ].join("\n")).map((l) => l.text), ["KilLove Fireproof!"], "超过开头 15 秒不再当标题行")
+  assert.deepEqual(parseLrc([
+    "[ti:乌合之众]",
+    "[00:10.00]乌合之众的梦",
+    "[00:11.00]by the way",
+    "[00:12.00]QQ里的消息",
+  ].join("\n")).map((l) => l.text), ["乌合之众的梦", "by the way", "QQ里的消息"])
 })
 
 test("parseLrc：纯音乐占位整行丢掉，唱词里的「请欣赏」保留", async () => {
@@ -1079,6 +1179,54 @@ test("parseLrc：行内「英文原词,中文翻译」切掉译文栏", async ()
   assert.deepEqual(en.map((l) => l.text), [
     "The misty lake reflects your smile", "A lost dream still calls my name",
   ])
+})
+
+test("parseLrc：日文原词与中文翻译同行的斜杠、多空格写法", async () => {
+  const { parseLrc } = await import("../src/lyrics.ts")
+  // 斜杠分隔（《リセエンヌ》《涙がほおを流れても》）：译文内部还有逗号也要整段丢掉
+  const slash = parseLrc([
+    "[00:10.00]教室の隅に　まるで　そこにいないみたいに/在教室的一角，宛如不存在一般",
+    "[00:14.00]いつも　そこにいた/一直都是在那里",
+    "[00:18.00]いいの？　…いいの/可以吗……可以吗？可以的",
+    "[00:22.00]もういいよ/,受够了",
+  ].join("\n"))
+  assert.deepEqual(slash.map((l) => l.text), [
+    "教室の隅にまるでそこにいないみたいに", "いつもそこにいた", "いいのいいの", "もういいよ",
+  ], "斜杠后是中文译文就切掉；译文自己的逗号不影响分界")
+  for (const line of slash) {
+    assert.equal(line.weights?.length ?? line.slots.length, line.slots.length, "切完权重与槽仍等长")
+  }
+
+  // 两个以上半角空格分隔（《いつでも微笑みを》）：整首投票通过才启用
+  const space = parseLrc([
+    "[00:26.00]もう行くね　きりがないでしょう   要走了 这样下去的话我会不舍得的",
+    "[00:30.00]でも   但是 我们还会再见的",
+    "[00:34.00]いつでも微笑みを",
+  ].join("\n"))
+  assert.deepEqual(space.map((l) => l.text), [
+    "もう行くねきりがないでしょう", "でも", "いつでも微笑みを",
+  ], "多空格前是日文原词、后面是带中文虚词的译文，只留原词")
+
+  // 护栏：普通日文歌里的多空格只是词组停顿，不能切
+  const guard = parseLrc([
+    "[00:10.00]開けちゃダメ  玉手箱",
+    "[00:12.00]少し歩き疲れたんだ 少し歩き疲れたんだ,有些走累了呢  有些走累了呢",
+    "[00:14.00]共に踊りましょ  Let's dancing...",
+  ].join("\n"))
+  assert.deepEqual(guard.map((l) => l.text), [
+    "開けちゃダメ 玉手箱", "少し歩き疲れたんだ 少し歩き疲れたんだ", "共に踊りましょ Let's dancing...",
+  ], "没有整首双语投票时不动多空格；真译文由逗号规则切掉")
+
+  // 斜杠前有逗号：逗号后仍是日文原词就留给斜杠切；只剩标点/译文才在逗号切
+  const commaBeforeSlash = parseLrc([
+    "[00:10.00]時々に いや,毎日/不是偶尔 而是每天",
+    "[00:12.00]*僕は 夢を視続けるだろう,*/我继续做着梦 不会醒来的梦",
+    "[00:14.00]【君の声は届いているから,】/因为你的声音在传达着",
+    "[00:16.00]【君の声は届いているから】,/因为你的声音在传达着",
+  ].join("\n"))
+  assert.deepEqual(commaBeforeSlash.map((l) => l.text), [
+    "時々に いや,毎日", "*僕は 夢を視続けるだろう", "【君の声は届いているから】", "【君の声は届いているから】",
+  ], "原词里的逗号不截断日文；切在逗号时补回紧跟的右括号")
 })
 
 /**
@@ -2208,14 +2356,14 @@ test("分行：稀疏小节排不满半版心时整首换网格（短行兜底�
     const { compileJpFun } = await import("../src/render.ts")
     const compiled = compileJpFun(src)
     const boxes = new Map<number, { x0: number; x1: number; bars: number }>()
-    for (const obj of compiled.layout.objects as unknown as Array<{
+    for (const obj of layoutNodes(compiled) as Array<{
       layoutLine?: number; box?: { x: number; w: number }; ast?: { constructor?: { name?: string } }
     }>) {
       if (obj.layoutLine === undefined || !obj.box) continue
       const cur = boxes.get(obj.layoutLine) ?? { x0: Infinity, x1: -Infinity, bars: 0 }
       cur.x0 = Math.min(cur.x0, obj.box.x)
       cur.x1 = Math.max(cur.x1, obj.box.x + obj.box.w)
-      if (obj.ast?.constructor?.name === "BarFunction") cur.bars += 1
+      if (obj.ast?.constructor?.name === "BarNode") cur.bars += 1
       boxes.set(obj.layoutLine, cur)
     }
     return [...boxes.keys()].sort((a, b) => a - b)
