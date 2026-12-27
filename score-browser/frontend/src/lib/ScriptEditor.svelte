@@ -14,6 +14,7 @@
     removeKana,
     renderScoreGroup,
     saveScoreScript,
+    shiftScoreOctaveRange,
     type CompileChordsReport,
     type CompileDiagnostic,
     type CompileLyricsReport,
@@ -156,6 +157,7 @@ import { highlightScript } from './scriptHighlight';
   let chordPrompt = $state<'' | 'switchLab' | 'generate'>('');
   let pendingAction = $state<'' | 'freeze' | 'unfreeze' | 'octave' | 'kana' | 'kanaOff'>('');
   let portableBusy = $state(false);
+  let selectionOctaveBusy = $state(false);
   let contextMenu = $state<{ x: number; y: number; inTextarea: boolean } | null>(null);
   let contextSel = $state({ start: 0, end: 0 });
   let menuEl: HTMLDivElement | undefined = $state();
@@ -1642,11 +1644,49 @@ import { highlightScript } from './scriptHighlight';
     requestAnimationFrame(syncEditorScroll);
   }
 
-  function replaceDraftRange(start: number, end: number, text: string): void {
+  function replaceDraftRange(
+    start: number,
+    end: number,
+    text: string,
+    nextSelection?: { start: number; end: number },
+  ): void {
     draft = draft.slice(0, start) + text + draft.slice(end);
     onDraftInput();
     const caret = start + text.length;
-    void tick().then(() => focusTextareaAt(caret, caret));
+    const next = nextSelection ?? { start: caret, end: caret };
+    void tick().then(() => focusTextareaAt(next.start, next.end));
+  }
+
+  async function shiftSelectionOctave(shift: 1 | -1): Promise<void> {
+    if (selectionOctaveBusy) return;
+    const { start, end } = selectionBounds();
+    contextMenu = null;
+    if (start === end) return;
+    const source = draft;
+    selectionOctaveBusy = true;
+    actionError = '';
+    try {
+      const res = await shiftScoreOctaveRange({ source, start, end, shift });
+      if (draft !== source) throw new Error('脚本在移八度期间发生了变化，请重新选择');
+      if (!res.source) throw new Error(res.error || '没有返回改写后的脚本');
+      if (!res.count) {
+        actionMessage = '选区内没有可移八度的音符';
+        focusTextareaAt(start, end);
+        return;
+      }
+      draft = res.source;
+      onDraftInput();
+      const next = res.range ?? { start, end };
+      actionMessage = `已将选区 ${res.count} 个音符${shift > 0 ? '升' : '降'} ${Math.abs(shift)} 个八度（保存后生效）`;
+      await tick();
+      focusTextareaAt(next.start, next.end);
+    } catch (e) {
+      actionMessage = '';
+      actionError = `选区移八度失败：${errorMessage(e)}`;
+      focusTextareaAt(start, end);
+    } finally {
+      selectionOctaveBusy = false;
+    }
   }
 
   async function copyMenuSelection(): Promise<void> {
@@ -2835,6 +2875,27 @@ import { highlightScript } from './scriptHighlight';
           <span>全选</span><span class="script-context-shortcut">Ctrl+A</span>
         </button>
         {#if menuHasSelection}
+          <div class="script-context-divider" role="separator"></div>
+          <button
+            class="script-context-item"
+            type="button"
+            role="menuitem"
+            disabled={selectionOctaveBusy}
+            title="只改选中文本覆盖到的音符，不写盘；保存后生效"
+            onclick={() => void shiftSelectionOctave(-1)}
+          >
+            <span>{selectionOctaveBusy ? '处理中…' : '选区降低八度'}</span>
+          </button>
+          <button
+            class="script-context-item"
+            type="button"
+            role="menuitem"
+            disabled={selectionOctaveBusy}
+            title="只改选中文本覆盖到的音符，不写盘；保存后生效"
+            onclick={() => void shiftSelectionOctave(1)}
+          >
+            <span>{selectionOctaveBusy ? '处理中…' : '选区升高八度'}</span>
+          </button>
           <div class="script-context-divider" role="separator"></div>
           <button
             class="script-context-item is-primary"

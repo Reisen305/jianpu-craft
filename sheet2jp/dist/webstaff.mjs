@@ -2,7 +2,7 @@
 import { compileScore as compileScore3, renderLayoutPagesToSvg } from "jpfun";
 
 // node_modules/@jpfun/staff/dist/model.js
-import { ArpeggioNode, BarNode, DashNode, DEFAULT_TONALITY, FoldNode, Fraction, GraceNode, KeyNode, MERGE_KEY_ANCHOR, MeterNode, NoteNode, RestNode, TupletNode } from "jpfun";
+import { ArpeggioNode, BarNode, DashNode, DEFAULT_TONALITY, FoldNode, Fraction, GraceNode, KeyNode, MERGE_KEY_ANCHOR, MeterNode, NoteNode, RestNode, TupletNode, noteMembers, sizeOf } from "jpfun";
 
 // node_modules/@jpfun/staff/dist/bravura.js
 var ENGRAVING = {
@@ -303,37 +303,64 @@ var isNote = (node) => node.ast instanceof NoteNode;
 var LEAVES = [NoteNode, DashNode, BarNode, RestNode, KeyNode, MeterNode];
 var isLeaf = (node) => LEAVES.some((type) => node.ast instanceof type);
 var isWrapper = (node) => isGrace(node) || isArpeggio(node);
-var isStaffNode = (node) => isLeaf(node) || isWrapper(node) || isFold(node) && node.members.some(isStaffNode);
+function visitWrappers(node, visit) {
+  if (isFold(node)) {
+    for (const row of node.rows)
+      for (const item of row.items)
+        visitWrappers(item, visit);
+  } else if (isWrapper(node)) {
+    visitWrappers(node.host, visit);
+    visit(node);
+  }
+}
+var isStaffNode = (node) => isLeaf(node) || isWrapper(node) || isFold(node) && node.timeOrder.some(isStaffNode);
 var carriesNotes = (node) => isWrapper(node) ? carriesNotes(node.host) : isStaffNode(node);
-var innerOf = (node) => isWrapper(node) ? node.host : isFold(node) ? node.members.find((member) => (isWrapper(member) || isFold(member)) && carriesNotes(member)) : void 0;
-function ownerOf(node) {
-  const inner = innerOf(node);
-  if (inner)
-    return ownerOf(inner);
-  return isLeaf(node) && isFold(node.foldedInto) ? ownerOf(node.foldedInto) : node;
-}
-function soundsOf(node, out = []) {
+var isBranch = (node) => (isWrapper(node) || isFold(node)) && carriesNotes(node);
+function innerOf(node) {
   if (isWrapper(node))
-    soundsOf(node.host, out);
-  else if (isFold(node))
-    for (const member of node.members)
-      soundsOf(member, out);
-  else if (isNote(node) || node.ast instanceof RestNode)
-    out.push(node);
-  return out;
+    return node.host;
+  if (!isFold(node))
+    return;
+  const branches = node.members.filter(isBranch);
+  if (branches.length === 1)
+    return branches[0];
 }
-var startOf = (node) => isGrace(node.foldedInto) && node.foldedInto.starts.get(node) || node.t;
+function rootOf(node) {
+  const stackable = node.foldedInto && carriesNotes(node);
+  for (let parent = node.foldedInto; parent; parent = parent.foldedInto) {
+    if (isFold(parent) && stackable || isWrapper(parent) && parent.host === node)
+      node = parent;
+    else
+      break;
+  }
+  return node;
+}
+function ownerOf(node) {
+  let owner = rootOf(node);
+  for (let inner = innerOf(owner); inner; inner = innerOf(owner))
+    owner = inner;
+  return owner;
+}
+function startOf(node) {
+  const root = rootOf(node);
+  return isGrace(root.foldedInto) && root.foldedInto.starts.get(root) || root.t;
+}
 function graceVoices(track) {
   return track.parent?.groups.find((group) => group.members.includes(track))?.members;
 }
-function findStaves(lowering) {
+function findStaves(lowering, groups) {
   const columnTracks = /* @__PURE__ */ new Set();
   const sounds = /* @__PURE__ */ new Map();
   for (const column of lowering.columns) {
     for (const node of column) {
       columnTracks.add(node.track);
-      for (const sound of soundsOf(node))
-        push(sounds, node.track, sound);
+      const members = groupMembers(node);
+      if (members)
+        groups?.set(node, members);
+      for (const sound of members ?? [node]) {
+        if (isNote(sound) || sound.ast instanceof RestNode)
+          push(sounds, node.track, sound);
+      }
     }
   }
   const headOf = (voice) => voice.part !== voice && sounds.has(voice.parent) ? headOf(voice.parent) : voice;
@@ -342,7 +369,7 @@ function findStaves(lowering) {
     const head = headOf(voice);
     let entry = entries.get(head);
     if (!entry)
-      entries.set(head, entry = { sum: 0, count: 0, size: list[0].ast.size, voices: [] });
+      entries.set(head, entry = { sum: 0, count: 0, size: sizeOf(list[0]), voices: [] });
     entry.voices.push(voice);
     for (const sound of list) {
       const pitch = isNote(sound) && spell(sound);
@@ -365,6 +392,11 @@ function findStaves(lowering) {
   const staffOf = (track) => staves.get(track) ?? (columnTracks.has(track) || !track.parent ? void 0 : staffOf(track.parent));
   return staffOf;
 }
+function groupMembers(root) {
+  if (!isFold(root) && !isWrapper(root))
+    return;
+  return noteMembers(root).filter((member) => isLeaf(member) && rootOf(member) === root);
+}
 function push(map, key, value) {
   const list = map.get(key);
   if (list)
@@ -372,7 +404,10 @@ function push(map, key, value) {
   else
     map.set(key, [value]);
 }
-var covers = (end, head) => !isNote(end) || head.note === end;
+function coveredBy(end) {
+  const notes = new Set(noteMembers(end).filter(isNote));
+  return (note) => !notes.size || notes.has(note);
+}
 function tupletOf({ ast }) {
   let parent = ast.parent;
   while (parent && !(parent instanceof TupletNode))
@@ -414,7 +449,8 @@ function separateVoices(spans) {
   }
 }
 function buildModel(lowering, lineOf) {
-  const staffOf = findStaves(lowering);
+  const groups = /* @__PURE__ */ new Map();
+  const staffOf = findStaves(lowering, groups);
   const items = /* @__PURE__ */ new Map();
   const prefixes = /* @__PURE__ */ new Map();
   const ties = /* @__PURE__ */ new Map();
@@ -439,11 +475,15 @@ function buildModel(lowering, lineOf) {
   for (const owner of relations("tie")) {
     const ends = owner.endPoints;
     const list = [];
-    for (let i = 1; i < ends.length; i++)
-      list.push({ owner, from: ends[i - 1], to: ends[i] });
+    for (let i = 1; i < ends.length; i++) {
+      let from = ends[i - 1], to = ends[i];
+      if ((from.t.compare(to.t) || from.order - to.order) > 0)
+        [from, to] = [to, from];
+      const link = { owner, from, to };
+      list.push(link);
+      push(linksInto, ownerOf(to), link);
+    }
     links.set(owner, list);
-    for (const link of list)
-      push(linksInto, ownerOf(link.to), link);
   }
   let fifths = keyOf(DEFAULT_TONALITY).fifths;
   let prefix;
@@ -542,11 +582,11 @@ function buildModel(lowering, lineOf) {
   const startEvent = (node, staff2, notes, value, grace) => {
     const previous = events.get(node.track);
     flush(node.track);
-    const pitched = notes.filter((note) => note.name !== "0" && note.name !== "8");
+    const pitched = notes.filter((note) => note.noteRole === "attack");
     const event = {
-      scale: notes[0].ast.size / staff2.size,
+      scale: sizeOf(notes[0]) / staff2.size,
       grace,
-      hidden: pitched.length === 0 && notes.every((note) => note.name === "8"),
+      hidden: notes.every((note) => note.name === "8"),
       pieces: [piece(node, value)]
     };
     events.set(node.track, event);
@@ -561,15 +601,27 @@ function buildModel(lowering, lineOf) {
     const from = adjacent(previous, node) ? previous.last : void 0;
     const fromHeads = previous?.heads ?? [];
     const signature2 = signatureOf(staff2);
-    const incoming = from ? (linksInto.get(node) ?? []).filter((link) => previous.pieces.some((piece2) => piece2.node === ownerOf(link.from))) : [];
-    const tiedFrom = (link, head) => head.alter === void 0 || !covers(link.to, head) ? -1 : fromHeads.findIndex((other) => other.position === head.position && other.alter === head.alter && covers(link.from, other));
+    const incoming = from ? (linksInto.get(node) ?? []).filter((link) => {
+      const start = ownerOf(link.from);
+      return previous.pieces.some((piece2) => piece2.node === start);
+    }).map((link) => ({ link, starts: coveredBy(link.from), ends: coveredBy(link.to), tied: /* @__PURE__ */ new Set() })) : [];
     const heads = pitched.map((note) => {
       const color = note.ast.color;
       const pitch = spell(note);
       if (!pitch)
         return { note, position: 0, color };
       const head = { note, position: pitch.step - CLEFS[staff2.clef].middle, alter: pitch.alter, color };
-      if (!note.ast.force && incoming.some((link) => tiedFrom(link, head) >= 0))
+      let continued = false;
+      for (const { starts, ends, tied } of incoming) {
+        if (!ends(note))
+          continue;
+        const i = fromHeads.findIndex((other, index) => other.position === head.position && other.alter === head.alter && starts(other.note) && !tied.has(index));
+        if (i < 0)
+          continue;
+        tied.add(i);
+        continued = true;
+      }
+      if (continued && !note.ast.force)
         return head;
       const shown = mine.get(head.position) ?? known.get(head.position) ?? keyAlter(signature2, pitch.step);
       return shown === pitch.alter && !note.ast.force ? head : { ...head, accidental: pitch.alter };
@@ -578,22 +630,16 @@ function buildModel(lowering, lineOf) {
       if (head.accidental !== void 0)
         mine.set(head.position, head.accidental);
     event.heads = heads.sort((a, b) => a.position - b.position);
-    for (const link of incoming) {
-      const tied = [];
-      for (const head of heads) {
-        const i = tiedFrom(link, head);
-        if (i >= 0)
-          tied.push(i);
-      }
-      if (!tied.length)
+    for (const { link, tied } of incoming) {
+      if (!tied.size)
         continue;
-      push(ties, link.owner, { from, to: node, heads: tied });
+      push(ties, link.owner, { from, to: node, heads: [...tied].sort((a, b) => a - b) });
       link.tied = true;
     }
   };
   const changes = (node) => {
     const staff2 = staffOf(node.track);
-    for (const member of isFold(node) ? node.members : [node]) {
+    for (const member of isFold(node) ? node.timeOrder : [node]) {
       const { ast } = member;
       if (!prefixes.has(line) && governing.has(node.track) && (ast instanceof KeyNode || ast instanceof MeterNode))
         early.push(member);
@@ -618,46 +664,22 @@ function buildModel(lowering, lineOf) {
       }
     }
   };
-  const visit = (node, value = writtenValue(node), grace = false, extra = []) => {
-    if (isGrace(node)) {
-      if (node.ast.side === "post")
-        visit(node.host, value, grace, extra);
-      for (const member of node.graces) {
-        changes(member);
-        visit(member, void 0, true);
-      }
-      if (node.ast.side === "pre")
-        visit(node.host, value, grace, extra);
-      return;
-    }
-    const members = isFold(node) ? node.members : [node];
-    const inner = innerOf(node);
-    for (const member of inner ? [] : members)
-      if (isWrapper(member) && !carriesNotes(member))
-        visit(member, void 0, grace);
-    if (inner) {
-      for (const member of members)
-        if (isNote(member))
-          extra.push(member);
-      return visit(inner, value, grace, extra);
-    }
-    const staff2 = staffOf(node.track);
+  const visitBody = (root, grace, node = root, members = [root]) => {
+    const staff2 = staffOf(root.track);
     if (!staff2)
       return;
-    const notes = [];
-    for (const member of members)
-      if (isNote(member))
-        notes.push(member);
-    notes.push(...extra);
-    const kind = members.find(isLeaf)?.ast;
+    const notes = members.filter(isNote);
     if (notes.length) {
       lead();
-      startEvent(node, staff2, notes, value, grace);
-    } else if (kind instanceof DashNode) {
+      return startEvent(node, staff2, notes, writtenValue(root), grace);
+    }
+    const fold = isFold(node) ? node : void 0;
+    const kind = fold && node.T.isZero() ? fold.timeOrder.find((member) => member.ast instanceof BarNode)?.ast : (members[0] ?? fold?.rhythm ?? node).ast;
+    if (kind instanceof DashNode) {
       const event = events.get(node.track);
       if (adjacent(event, node)) {
         lead();
-        event.pieces.push(piece(node, value));
+        event.pieces.push(piece(node, writtenValue(root)));
       }
     } else if (kind instanceof BarNode) {
       lead();
@@ -683,6 +705,25 @@ function buildModel(lowering, lineOf) {
       item.body = { kind: "multirest", count: kind.count, width: kind.width / staff2.space };
       marks.set(staff2, item);
     }
+  };
+  const visit = (root, grace = false) => {
+    if (grace)
+      changes(root);
+    const members = grace ? groupMembers(root) : groups.get(root);
+    if (!members)
+      return visitBody(root, grace);
+    const pre = [], post = [];
+    visitWrappers(root, (node) => {
+      if (isGrace(node))
+        (node.ast.side === "pre" ? pre : post).push(node);
+    });
+    for (const group of pre.reverse())
+      for (const member of group.graces)
+        visit(member, true);
+    visitBody(root, grace, ownerOf(root), members);
+    for (const group of post)
+      for (const member of group.graces)
+        visit(member, true);
   };
   const marks = /* @__PURE__ */ new Map();
   for (const column of lowering.columns) {
@@ -714,12 +755,12 @@ function buildModel(lowering, lineOf) {
     separateVoices(list);
   const beams = /* @__PURE__ */ new Map();
   for (const owner of relations("beam")) {
-    const groups = [];
+    const groups2 = [];
     let group = [];
     let role;
     const close = () => {
       if (group.length > 1)
-        groups.push(group);
+        groups2.push(group);
       else
         for (const node of group)
           chordAt(node).beam = void 0;
@@ -743,8 +784,8 @@ function buildModel(lowering, lineOf) {
       }
     }
     close();
-    if (groups.length)
-      beams.set(owner, groups);
+    if (groups2.length)
+      beams.set(owner, groups2);
   }
   const orient = (group) => {
     const voice = group.find((chord) => chord.voice !== void 0)?.voice;
@@ -757,8 +798,8 @@ function buildModel(lowering, lineOf) {
     for (const chord of group)
       chord.down = down;
   };
-  for (const groups of beams.values())
-    for (const group of groups)
+  for (const groups2 of beams.values())
+    for (const group of groups2)
       orient(group.map((node) => chordAt(node)));
   for (const { body } of items.values())
     if (body?.kind === "chord" && !body.beam)
@@ -766,27 +807,23 @@ function buildModel(lowering, lineOf) {
   const slurs = /* @__PURE__ */ new Map();
   const partial = /* @__PURE__ */ new Set();
   for (const [owner, list] of links) {
-    let run = [];
-    const close = () => {
-      if (!run.length)
-        return;
-      const [from, to] = [drawn(run[0].from), drawn(run.at(-1).to)].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
-      if (from !== to)
-        push(slurs, owner, { from, to });
-      run = [];
-    };
-    for (const link of list) {
-      const from = drawn(link.from), to = drawn(link.to);
-      if (link.tied)
-        close();
-      else if (chordAt(from) && chordAt(to) && staffOf(from.track) === staffOf(to.track))
-        run.push(link);
-      else {
+    const ends = owner.endPoints;
+    let start = 0;
+    for (let i = 0; i <= list.length; i++) {
+      const link = list[i];
+      if (link && !link.tied) {
+        const from = drawn(link.from), to = drawn(link.to);
+        if (chordAt(from) && chordAt(to) && staffOf(from.track) === staffOf(to.track))
+          continue;
         partial.add(owner);
-        close();
       }
+      if (start < i) {
+        const [from, to] = [drawn(ends[start]), drawn(ends[i])].sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
+        if (from !== to)
+          push(slurs, owner, { from, to });
+      }
+      start = i + 1;
     }
-    close();
   }
   const lines = /* @__PURE__ */ new Map();
   for (const node of items.keys())
@@ -812,7 +849,7 @@ function buildModel(lowering, lineOf) {
 }
 
 // node_modules/@jpfun/staff/dist/painters.js
-import { BarNode as BarNode2, DashNode as DashNode2, NoteNode as NoteNode2, RestNode as RestNode2, functionAddonKey as functionAddonKey2, getLayoutBounds, liftHost, paintVisual, reserveHost } from "jpfun";
+import { BarNode as BarNode2, DashNode as DashNode2, NoteNode as NoteNode2, RestNode as RestNode2, functionAddonKey as functionAddonKey2, getLayoutBounds, liftHost, noteMembers as noteMembers2, paintVisual, reserveHost, sizeOf as sizeOf2, unionLayoutBoxes } from "jpfun";
 
 // node_modules/@jpfun/staff/dist/engrave.js
 import { pathBounds } from "jpfun";
@@ -860,8 +897,8 @@ var Ink = class {
   bottom = -Infinity;
   /** 符头的横向范围，供主体端口使用 */
   head = [0, 0];
-  /** 和弦各符头的矩形，与 Chord.heads 一一对应 */
-  heads = [];
+  /** 来源音符在和弦里的符头矩形 */
+  heads;
   stem;
   glyph(name, x, y, color, scale = 1) {
     const { left, top, right, bottom } = glyphBox(name);
@@ -988,11 +1025,12 @@ function engraveChord(chord) {
     ledger(position);
   for (let position = -6; position >= lowest; position -= 2)
     ledger(position);
+  ink.heads = /* @__PURE__ */ new Map();
   for (let i = 0; i < heads.length; i++) {
     const head = heads[i];
     const y = -head.position / 2;
     ink.glyph(headGlyph(head, log), xs[i], y, head.color, s);
-    ink.heads.push({ x: xs[i], y: y - s / 2, w: width, h: s });
+    ink.heads.set(head.note, { x: xs[i], y: y - s / 2, w: width, h: s });
   }
   const columns = [];
   for (let k = heads.length - 1; k >= 0; k--) {
@@ -1165,14 +1203,17 @@ function engraveMultiRest({ count, width }) {
   ink.head = [-w / 2, w / 2];
   return ink;
 }
-function arpeggiate(ink, direction) {
-  if (!ink.heads.length)
-    return;
+function arpeggiate(ink, direction, notes) {
   let top = Infinity, bottom = -Infinity;
-  for (const { y, h } of ink.heads) {
-    top = Math.min(top, y - 0.5);
-    bottom = Math.max(bottom, y + h + 0.5);
+  for (const note of notes) {
+    const head = ink.heads?.get(note);
+    if (!head)
+      continue;
+    top = Math.min(top, head.y - 0.5);
+    bottom = Math.max(bottom, head.y + head.h + 0.5);
   }
+  if (top > bottom)
+    return;
   const wiggle = new Ink();
   const lead = direction === "down" ? WIGGLE_DOWN_ADVANCE : 0;
   const tail = direction === "up" ? -glyphBox("wiggleArpeggiatoUpArrow").top : 0;
@@ -1235,19 +1276,27 @@ function engravePrefix(clef, fifths, meter) {
 // node_modules/@jpfun/staff/dist/painters.js
 function inkOf(node, item, clef, before) {
   const ink = engrave(item, clef, before);
-  let body = node;
-  let wrapper = node.foldedInto;
-  while (isFold(wrapper) && innerOf(wrapper) === body)
-    [body, wrapper] = [wrapper, wrapper.foldedInto];
-  if (isArpeggio(wrapper))
-    arpeggiate(ink, wrapper.ast.direction);
+  if (ink.heads)
+    visitWrappers(rootOf(node), (wrapper) => {
+      if (isArpeggio(wrapper))
+        arpeggiate(ink, wrapper.ast.direction, noteMembers2(wrapper));
+    });
   return ink;
+}
+function attach(host, members) {
+  for (const member of members) {
+    member.x += host.box.anchor;
+    member.y += host.box.visualAxis;
+  }
+  host.members = members;
 }
 var GRACE_GAP = 0.4;
 var DIV2 = functionAddonKey2("div");
 var DOT2 = functionAddonKey2("dot");
 var staffPainter = Object.freeze({
   prepareLayout(host, context) {
+    if (host.members)
+      return;
     const model = context.scratch(staffPainter, () => {
       throw new Error("Staff painter is used without its notation");
     });
@@ -1257,29 +1306,18 @@ var staffPainter = Object.freeze({
       host.addon = rest;
     }
     const staff2 = model.staffOf(node.track);
-    if (isGrace(node))
-      prepareGrace(host, node, staff2.space, context);
-    else if (isArpeggio(node)) {
-      const inner = context.hostOf(node.host);
-      const width = context.prepareHost(inner);
-      const { x, anchor, visualAxis } = inner.box;
-      const { y, h } = getLayoutBounds(inner, true);
-      Object.assign(host.box, { w: width, h, anchor: x + anchor, visualAxis: visualAxis - y });
-      wrap(host, [{ host: inner, x, y: -y }], staff2.space);
-    } else
-      prepareStaff(host, model.items.get(node) ?? {}, staff2, context);
+    prepareStaff(host, model.items.get(node) ?? {}, staff2, context);
     if (!staff2.voices.includes(node.track))
       return;
     const { top, bottom } = staff2.extent;
     reserveHost(host, { top: -top, bottom });
   },
-  // 并入墨迹的和弦成员不经准备，没有 data
+  // 并入墨迹的和弦成员只占位，没有 data
   prepareHorizontal(host, line, context) {
-    const first = host.members?.[0]?.host;
-    if (first)
-      first.painter.prepareHorizontal?.(first, line, context);
-    else
-      host.node.prepareHorizontal?.(host, line, context);
+    if (!isWrapper(host.node))
+      return host.node.prepareHorizontal?.(host, line, context);
+    const inner = context.hostOf(host.node.host);
+    inner.painter.prepareHorizontal?.(inner, line, context);
   },
   paint({ box, data: { ink, space, painted } }, painter) {
     ink.paint(painter, box.x + box.anchor, box.y + box.visualAxis, space);
@@ -1290,111 +1328,163 @@ var staffPainter = Object.freeze({
 function prepareStaff(host, item, { clef, space }, context) {
   const { node, box, ports } = host;
   const fold = isFold(node) ? node : void 0;
-  const inner = fold && innerOf(fold);
+  const inner = innerOf(node);
   const base = inner && context.hostOf(inner);
   const baseWidth = base ? context.prepareHost(base) : 0;
   const ink = inkOf(node, item, clef, base && -base.box.anchor / space);
-  const [top, bottom] = ink.top <= ink.bottom ? [ink.top * space, ink.bottom * space] : [0, 0];
-  let left = ink.left * space, right = ink.right * space, lo = top, hi = bottom;
+  let left = ink.left * space, right = ink.right * space;
+  let lo = ink.top * space, hi = ink.bottom * space;
+  if (lo > hi && !isWrapper(node))
+    lo = hi = 0;
   const members = [];
   const painted = [];
   const place = (host2, x, y) => members.push({ host: host2, x, y });
+  function include(x, y, w, h) {
+    left = Math.min(left, x);
+    right = Math.max(right, x + w);
+    lo = Math.min(lo, y);
+    hi = Math.max(hi, y + h);
+  }
+  function placeBase(member, width) {
+    const { x, anchor, visualAxis } = member.box;
+    place(member, -anchor, -visualAxis);
+    const { y, h } = getLayoutBounds(member, true);
+    include(-x - anchor, y - visualAxis, width, h);
+  }
   if (base) {
-    const { x, anchor, visualAxis } = base.box;
-    place(base, -anchor, -visualAxis);
+    placeBase(base, baseWidth);
     painted.push(base);
-    const reach = x + anchor;
-    const { y, h } = getLayoutBounds(base, true);
-    [left, right, lo, hi] = [Math.min(left, -reach), Math.max(right, baseWidth - reach), Math.min(lo, y - visualAxis), Math.max(hi, y + h - visualAxis)];
   }
-  const heads = item.body?.kind === "chord" ? item.body.heads : [];
-  for (let outer = node; outer; outer = outer.foldedInto) {
-    if (!isFold(outer))
-      continue;
-    for (const leaf of outer.members) {
-      if (!isLeaf(leaf) || ownerOf(leaf) !== node)
+  function placeGraces(grace) {
+    const block = grace.layoutGraces(context);
+    const { w, h, visualAxis } = block.box;
+    const pre = grace.ast.side === "pre";
+    const x = pre ? left - GRACE_GAP * space - w : right + GRACE_GAP * space;
+    const bounds = getLayoutBounds(block, true);
+    include(x, bounds.y - visualAxis, w, bounds.h);
+    reserveHost(host, { top: visualAxis, bottom: h - visualAxis });
+    place(block, x, -visualAxis);
+    for (const child of block.members)
+      painted.push(child.host);
+  }
+  const bodyLeft = left, bodyRight = right;
+  function layoutMarks(group, items) {
+    const marks = items.filter((item2) => !isLeaf(item2));
+    if (!marks.length)
+      return;
+    const row = group.layoutRow(marks, context);
+    for (const mark of marks)
+      painted.push(context.hostOf(mark));
+    return row;
+  }
+  function placeSides(group, { items, main }, axis, start = bodyLeft, end = bodyRight) {
+    if (items.length === 1)
+      return;
+    const at = items.indexOf(main);
+    for (const before of [true, false]) {
+      const row = layoutMarks(group, before ? items.slice(0, at) : items.slice(at + 1));
+      if (!row)
         continue;
-      const k = heads.findIndex((head) => head.note === leaf);
-      const rect = k >= 0 ? ink.heads[k] : { x: ink.left, y: ink.top, w: ink.right - ink.left, h: ink.bottom - ink.top };
-      const member = context.hostOf(leaf);
-      member.box.w = Math.max(0, rect.w) * space;
-      member.box.h = Math.max(0, rect.h) * space;
-      member.box.anchor = member.box.w / 2;
-      member.box.visualAxis = member.box.h / 2;
-      place(member, rect.x * space, Number.isFinite(rect.y) ? rect.y * space : 0);
+      const bounds = getLayoutBounds(row);
+      const x = before ? start - bounds.w : end, y = axis - row.box.visualAxis;
+      include(x, y + bounds.y, bounds.w, bounds.h);
+      place(row, x + row.box.x, y);
     }
   }
-  let above = Math.min(lo, -2 * space), below = Math.max(hi, 2 * space);
-  for (let i = 0; fold && i < fold.members.length; i++) {
-    const child = fold.members[i];
-    if (isLeaf(child) || child === inner)
-      continue;
-    const member = context.hostOf(child);
-    context.prepareHost(member);
-    painted.push(member);
-    const bounds = getLayoutBounds(member);
-    let y;
-    if (i < fold.ast.contents.length) {
-      above -= (i ? fold.ast.aboveGaps[i - 1] : 0) + bounds.h;
-      y = above - bounds.y;
-      lo = Math.min(lo, above);
-    } else {
-      y = below + fold.ast.belowGaps[i - fold.ast.contents.length] - bounds.y;
-      below = y + bounds.y + bounds.h;
-      hi = Math.max(hi, below);
-    }
-    place(member, -member.box.anchor, y);
+  function placeLeaf(leaf2) {
+    const rect = ink.heads?.get(leaf2) ?? { x: ink.left, y: ink.top, w: ink.right - ink.left, h: ink.bottom - ink.top };
+    const member = context.hostOf(leaf2);
+    member.box.w = Math.max(0, rect.w) * space;
+    member.box.h = Math.max(0, rect.h) * space;
+    member.box.anchor = member.box.w / 2;
+    member.box.visualAxis = member.box.h / 2;
+    const y = Number.isFinite(rect.y) ? rect.y * space : 0;
+    place(member, rect.x * space, y);
+    return y + member.box.visualAxis;
   }
+  function placeLeaves(group) {
+    for (const row of group.rows)
+      for (const leaf2 of row.items) {
+        if (!isLeaf(leaf2))
+          continue;
+        const axis = placeLeaf(leaf2);
+        if (leaf2 === row.main && !leaf2.T.isZero())
+          placeSides(group, row, axis);
+      }
+  }
+  function placeBranch(part) {
+    if (isLeaf(part))
+      return placeLeaf(part);
+    const start = members.length;
+    let axis;
+    if (isFold(part)) {
+      placeLeaves(part);
+      placeRows(part);
+    } else if (isWrapper(part)) {
+      axis = placeBranch(part.host);
+      if (isGrace(part))
+        placeGraces(part);
+    }
+    const branch = context.hostOf(part);
+    const children = members.splice(start);
+    unionLayoutBoxes(branch.box, children.map(({ host: host2, x: x2, y: y2 }) => ({ ...host2.box, x: x2, y: y2 })));
+    const { x, y, h } = branch.box;
+    Object.assign(branch.box, { x: 0, y: 0, anchor: -x, visualAxis: -y });
+    attach(branch, children);
+    placeBase(branch, context.prepareHost(branch));
+    return axis ?? y + h / 2;
+  }
+  function placeRows(group) {
+    for (const [i, row] of group.rows.entries()) {
+      if (isBranch(row.main)) {
+        const axis = row.main === inner ? 0 : placeBranch(row.main);
+        placeSides(group, row, axis, left, right);
+        continue;
+      }
+      if (isLeaf(row.main) && !row.main.T.isZero())
+        continue;
+      const member = layoutMarks(group, row.items);
+      if (!member)
+        continue;
+      const bounds = getLayoutBounds(member);
+      const edge = group.memberTop(i, bounds.h, Math.min(lo, -2 * space), Math.max(hi, 2 * space));
+      include(0, edge, 0, bounds.h);
+      place(member, -member.box.anchor, edge - bounds.y);
+    }
+  }
+  for (let part = base ? void 0 : node; part; part = part.foldedInto) {
+    if (isFold(part))
+      placeLeaves(part);
+    if (!part.foldedInto || innerOf(part.foldedInto) !== part)
+      break;
+  }
+  if (fold)
+    placeRows(fold);
+  if (isGrace(node))
+    placeGraces(node);
   box.w = right - left;
   box.anchor = -left;
   box.h = hi - lo;
   box.visualAxis = -lo;
-  for (const member of members) {
-    member.x += box.anchor;
-    member.y += box.visualAxis;
-  }
-  host.members = members;
+  attach(host, members);
   host.data = { ink, space, painted };
   if (base)
     return liftHost(host, base, members[0]);
   ports["body.left"] = { x: box.anchor + ink.head[0] * space, y: box.visualAxis };
   ports["body.right"] = { x: box.anchor + ink.head[1] * space, y: box.visualAxis };
-  const { ast } = fold?.members.find(isLeaf) ?? node;
+  const rhythm = fold?.rhythm ?? node;
+  const leaf = fold ? noteMembers2(rhythm)[0] ?? rhythm : node;
+  const { ast } = leaf;
   if (ast instanceof NoteNode2 || ast instanceof DashNode2) {
-    ports["lyric"] = { x: box.anchor, y: box.visualAxis + Math.max(bottom, 2 * space) };
+    ports["lyric"] = { x: box.anchor, y: box.visualAxis + Math.max(ink.bottom, 2) * space };
   }
   if (ast instanceof BarNode2)
     host.springConfig.alpha_L = host.springConfig.alpha_R = 128;
   else if (ast instanceof RestNode2) {
     const alpha = 6 / Math.sqrt(host.node.T.toNumber());
     host.springConfig.alpha_L = host.springConfig.alpha_R = alpha;
-    box.w += ast.size * 0.25;
+    box.w += sizeOf2(leaf) * 0.25;
   }
-}
-function prepareGrace(self, grace, space, context) {
-  const block = grace.layoutGraces(context);
-  const host = context.hostOf(grace.host);
-  const hostWidth = context.prepareHost(host);
-  const gap = GRACE_GAP * space;
-  const pre = grace.ast.side === "pre";
-  const { w: width, h: height, visualAxis } = block.box;
-  const blockTop = -visualAxis;
-  const { y, h } = getLayoutBounds(host, true);
-  const top = Math.min(y - host.box.visualAxis, blockTop);
-  const bottom = Math.max(y + h - host.box.visualAxis, blockTop + height);
-  const hostX = host.box.x + (pre ? width + gap : 0);
-  const blockX = pre ? 0 : hostWidth + gap;
-  const { box } = self;
-  box.w = hostWidth + gap + width;
-  box.h = bottom - top;
-  box.anchor = hostX + host.box.anchor;
-  box.visualAxis = -top;
-  wrap(self, [{ host, x: hostX, y: -top - host.box.visualAxis }, { host: block, x: blockX, y: blockTop - top }], space, [host, ...block.members.map((member) => member.host)]);
-}
-function wrap(self, members, space, painted = members.map((member) => member.host)) {
-  self.members = members;
-  self.data = { ink: new Ink(), space, painted };
-  liftHost(self, members[0].host, members[0]);
 }
 
 // node_modules/@jpfun/staff/dist/relations.js
@@ -1635,7 +1725,7 @@ function engraving(model, { place, middle, occupies }) {
         let height = Math.min(2, 0.5 + 0.08 * (q2.x - p2.x) / space);
         for (const other of obstacles(slur, line, context.lines[line], context.lineOf)) {
           const { ink, x, y: middle2 } = place(other, context);
-          if (!ink.heads.length || x <= p2.x || x >= q2.x)
+          if (!ink.heads || x <= p2.x || x >= q2.x)
             continue;
           const dy = (middle2 - y) / space;
           const f = (x - p2.x) / (q2.x - p2.x);
@@ -3020,10 +3110,11 @@ function fromJp(source, warnings = [], keyInput) {
   for (const attachment of lowering.attachments ?? []) {
     const kind = attachment?.constructor?.name;
     if (kind === "DynAttachment") {
-      const from = eventOf(attachment.fromHost);
-      const to = eventOf(attachment.toHost);
+      const [fromHost, toHost] = attachment.endPoints ?? [];
+      const from = eventOf(fromHost);
+      const to = eventOf(toHost);
       if (!from || !to || from === to) continue;
-      const strong = Number(attachment.dv) >= 0;
+      const strong = Number(attachment.dv ?? attachment.ast?.dv) >= 0;
       from.decorations.push(strong ? "crescendo(" : "diminuendo(");
       to.postDecorations.push(strong ? "crescendo)" : "diminuendo)");
       continue;

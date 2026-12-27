@@ -3552,6 +3552,16 @@ var DEFAULT_VELOCITY = 80;
 var DEFAULT_TONALITY = "C4";
 var DEFAULT_PROGRAM = 0;
 var MERGE_KEY_ANCHOR = -Infinity;
+var MERGE_KEY_PROGRAM = -4;
+var MERGE_KEY_BREAK = -3;
+var MERGE_KEY_VOICE = -2;
+var MERGE_KEY_TEXT = 1;
+var MERGE_KEY_SYMBOL = 2;
+var MERGE_KEY_TEMPO = 3;
+var MERGE_KEY_TONALITY = 4;
+var MERGE_KEY_METER = 5;
+var MERGE_KEY_FLOW = 6;
+var MERGE_KEY_INSERTION = 7;
 var MERGE_KEY_DEFAULT = Infinity;
 var TemporalNodeBase = class {
   // 下面这批字段统一由 LoweringContext.appendEvents 原地补全
@@ -3571,8 +3581,8 @@ var TemporalNodeBase = class {
   /**
    * 时间列合并组：同一时刻 mergeKey 相等的事件归并成一列
    *
-   * 缺省取事件自身的 order，因而互不相等、各自独占一列；需要合并的显式取相同的值。
-   * 数值同时决定同时刻的列先后，越小越靠左。已占用的共享常量：-1 换行/换页，-2 声部名
+   * 缺省按 order 映射到 [0, 1)，各自独占一列。需要合列时显式指定相同的共享键
+   * 同刻只比较各分支当前的队首，键越小越先出队
    */
   mergeKey;
   /**
@@ -3605,10 +3615,383 @@ var TemporalNodeBase = class {
     return this.prepareLayout !== void 0;
   }
 };
+function noteMembers(root, wrappers) {
+  const notes = [];
+  function visit(node) {
+    if (node.noteRole)
+      notes.push(node);
+    else if (typeof node.mainMembers === "function") {
+      const start = notes.length;
+      for (const child of node.mainMembers()) {
+        if (child.foldedInto === node)
+          visit(child);
+      }
+      if (notes.length > start)
+        wrappers?.add(node);
+    } else if (!node.T.isZero()) {
+      notes.push(node);
+    }
+  }
+  visit(root);
+  return notes;
+}
 function sizeOf({ ast, track }) {
   const { size = 0 } = ast;
   return size * (track?.scale ?? 1);
 }
+
+// node_modules/jpfun/dist/functions/up/index.js
+function hasDuration(node) {
+  return !node.T.isZero() || node.mergeKey === MERGE_KEY_INSERTION;
+}
+var FOLD_ARGS = [{
+  name: "gap",
+  namedOnly: true,
+  type: "length",
+  default: { px: 0, em: 0.12 },
+  description: "\u76F8\u90BB\u4E24\u884C\u4E4B\u95F4\u7684\u5782\u76F4\u95F4\u8DDD"
+}];
+function formatStack(fn, host, members, gaps, source) {
+  let result = host;
+  for (let start = 0; start < members.length; ) {
+    const gap = gaps[start];
+    let end = start + 1;
+    while (end < members.length && gaps[end] === gap)
+      end++;
+    const items = members.slice(start, end).map((item) => item.toString(source));
+    result = `@${fn}(${[result, ...items, `gap=${gap}px`].join(", ")})`;
+    start = end;
+  }
+  return result;
+}
+var FoldNode = class _FoldNode extends ASTFunctionNode {
+  contents = [];
+  belows = [];
+  aboveGaps = [];
+  belowGaps = [];
+  size;
+  gap;
+  /** 静态而不是实例字段：子类的字段初始化器晚于基类构造器，构造期读不到 */
+  get side() {
+    return this.constructor.side;
+  }
+  get children() {
+    return this.belows.length ? [...this.contents, ...this.belows] : this.contents;
+  }
+  timeFlowModel() {
+    return null;
+  }
+  constructor(span, args, ctx, parent = null) {
+    super(span, parent);
+    this.size = ctx.variables.fontsize;
+    const [gap] = this.getArgValue(args, ctx);
+    this.gap = ctx.length2px(gap);
+    if (!Number.isFinite(this.gap) || this.gap < 0) {
+      throw new ErrorDiagnostic("E_INVALID_FOLD_GAP", "@{fn} \u7684 gap \u5FC5\u987B\u662F\u975E\u8D1F\u6709\u9650\u957F\u5EA6", span, { fn: this.callName });
+    }
+    for (const [key, value] of args) {
+      if (typeof key === "number")
+        this.addContent(value, this.side, ctx);
+    }
+  }
+  /** 至少有一个成员能承载标签时，折叠体本身才能作为整体被标注 */
+  labelable() {
+    return this.children.some(ASTFunctionNode.findLabelable) ? this : null;
+  }
+  /** 遇到另一个折叠体就展平到自己身上；返回 this 只是为了链式写法 */
+  addContent(node, side, ctx, gap = this.gap) {
+    if (this.contents.length === 0)
+      side = "above";
+    if (node instanceof _FoldNode)
+      return this.flatten(node, side, ctx, gap, true, false);
+    if (side === "above") {
+      if (this.contents.length > 0)
+        this.aboveGaps.push(gap);
+      this.contents.push(node);
+    } else {
+      this.belowGaps.push(gap);
+      this.belows.push(node);
+    }
+    node.parent = this;
+    this.growSpan(node.sourceSpan);
+    return this;
+  }
+  growSpan(s) {
+    this.sourceSpan.start = Math.min(this.sourceSpan.start, s.start);
+    this.sourceSpan.end = Math.max(this.sourceSpan.end, s.end);
+  }
+  /** 每行独立展开，复合成员只按它对外提供的事件计数 */
+  loweringEnter(ctx, track) {
+    const rows = [];
+    const expose = (attachment) => {
+      const previous = rows.at(-1)?.items.at(-1);
+      const ends = relationEndpoints(attachment);
+      if (!previous || ends?.some((node) => node.order <= previous.order))
+        return ends;
+    };
+    for (const content of this.children) {
+      const columns = ctx.isolateFromLoweringGroups(() => ctx.trackedEvents(content, new Fraction(), track), expose);
+      const items = columns.length === 1 ? columns[0] : columns.flat();
+      if (!items.length || items.some((node) => !node.visual || node.track !== track || node.addon?.breakBefore)) {
+        throw new ErrorDiagnostic("E_UP_INVALID_CHILD", "@{fn} \u7684\u6BCF\u884C\u987B\u5305\u542B\u540C\u8F68\u7684\u53EF\u89C1\u5143\u7D20\uFF0C\u4E14\u4E0D\u80FD\u6362\u884C\u6216\u6362\u9875", content.sourceSpan, { fn: this.callName });
+      }
+      rows.push({ items, main: items.find(hasDuration) ?? items[0] });
+    }
+    return [new FoldTemporal(this, rows)];
+  }
+  /** 混写方向时输出等价的嵌套形式，hover 的替换按钮才能生成合法代码 */
+  toString(source) {
+    if (this.contents.length <= 1 && this.belows.length === 0) {
+      return `@${this.callName}(${[...this.contents.map((c) => c.toString(source)), `gap=${this.gap}px`].join(", ")})`;
+    }
+    const up = formatStack("up", this.contents[0].toString(source), this.contents.slice(1), this.aboveGaps, source);
+    return formatStack("down", up, this.belows, this.belowGaps, source);
+  }
+  /**
+   * 把另一个折叠容器并进自己：**接收者存活**，参数被掏空
+   *
+   * 跨度靠前的一方提供宿主，靠后的一方交出宿主、按连接算符的方向入列，其余成员各自
+   * 保留方向。这条规则让 `1^2_3^4_5` 像 LaTeX 上下标那样全部绑到同一个宿主。
+   *
+   * 被掏空的一方必须撤销候选登记：空壳已不在 AST 里，留在表中会让 @tie() 取到孤儿端点。
+   */
+  flatten(drop, side, ctx, gap = this.gap, registered = true, dropFirst = false) {
+    const front = dropFirst ? drop : this;
+    const back = dropFirst ? this : drop;
+    const [backHost, ...backAbove] = back.contents;
+    const hasHost = front.contents.length > 0;
+    const demoted = backHost ? [backHost] : [];
+    const demotedGap = hasHost && backHost ? [gap] : [];
+    const above = !hasHost || side === "above";
+    this.contents = [...front.contents, ...above ? demoted : [], ...backAbove];
+    this.belows = [...front.belows, ...!above ? demoted : [], ...back.belows];
+    this.aboveGaps = [...front.aboveGaps, ...above ? demotedGap : [], ...back.aboveGaps];
+    this.belowGaps = [...front.belowGaps, ...!above ? demotedGap : [], ...back.belowGaps];
+    for (const c of this.children)
+      c.parent = this;
+    this.growSpan(drop.sourceSpan);
+    drop.contents.length = drop.belows.length = drop.aboveGaps.length = drop.belowGaps.length = 0;
+    if (!registered)
+      return this;
+    const stale = ctx.labelableNodes.lastIndexOf(drop);
+    if (stale >= 0)
+      ctx.labelableNodes.splice(stale, 1);
+    return this;
+  }
+  /** `^` / `_` 共用的关系去糖；sugar 的 data 是发出它的子类，方向和构造都从它取 */
+  static deSugarRelation(ctx, nodes, at) {
+    const n = nodes[at++];
+    const cls = n.data;
+    const label = cls.side === "above" ? "@up" : "@down";
+    const leftNode = ctx.takeLeftOperand();
+    if (!leftNode)
+      throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn} \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
+    const wrapper = new cls({ ...n.span }, /* @__PURE__ */ new Map(), ctx);
+    const host = leftNode instanceof _FoldNode ? leftNode : wrapper.addContent(leftNode, "above", ctx);
+    ctx.deferRightOperand((right) => {
+      if (!right)
+        throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn} \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
+      const merged = right instanceof _FoldNode ? right.flatten(host, cls.side, ctx, wrapper.gap, host !== wrapper, true) : host.addContent(right, cls.side, ctx, wrapper.gap);
+      ctx.labelableNodes.push(merged.labelable());
+      return merged;
+    });
+    return at;
+  }
+};
+var UpNode = class _UpNode extends FoldNode {
+  static side = "above";
+  static def = {
+    name: ["up"],
+    description: "\u628A\u540C\u4E00\u65F6\u95F4\u4F4D\u7F6E\u7684\u53EF\u89C1\u5BF9\u8C61\u5411\u4E0A\u5806\u53E0",
+    details: `~~~jpfun
+@up(1, 3, 5, gap=0.12em)
+1 ^ { @tempo(42) " \u5411\u5F80 \u671F\u5F85\u5730" }
+~~~
+
+\u6BCF\u4E2A\u53C2\u6570\u5360\u4E00\u884C\uFF0C\u9996\u884C\u4E3A\u5BBF\u4E3B\uFF0C\u5176\u4F59\u4F9D\u6B21\u53E0\u5728\u4E0A\u65B9\u3002\u884C\u5185\u4ECE\u5DE6\u5230\u53F3\u7D27\u6392\uFF0C\u6700\u591A\u4E00\u4E2A\u5143\u7D20\u6709\u65F6\u503C\uFF0C\u6309\u5B83\u5BF9\u9F50\uFF0C\u5168\u4E3A\u96F6\u65F6\u957F\u65F6\u6309\u9996\u9879\u5BF9\u9F50\u3002\u6574\u4F53\u8DDF\u968F\u9996\u4E2A\u6709\u65F6\u503C\u7684\u6210\u5458\u8BA1\u65F6\u548C\u5408\u5217\uFF0C\u5168\u4E3A\u96F6\u65F6\u957F\u65F6\u8DDF\u968F\u5BBF\u4E3B\u5408\u5217\u3002\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u884C\u95F4\u8DDD\u3002
+
+**\u7B80\u5199**\uFF1A\`1 ^ 3 ^ 5\`\u3002\u590D\u6742\u5185\u5BB9\u53EF\u7528 \`{...}\` \u5305\u88F9\uFF1B\u9700\u8981\u72EC\u7ACB\u8282\u594F\u7684\u5E76\u884C\u5206\u652F\u65F6\uFF0C\u4F7F\u7528 \`&\` / \`@stack\`\u3002`,
+    extraArgs: "content",
+    args: FOLD_ARGS
+  };
+  static deSugarAtom(source, start, _end) {
+    if (source[start] !== "^")
+      return null;
+    const node = { kind: "sugar", data: _UpNode, span: { start, end: start + 1 }, relation: FoldNode.deSugarRelation };
+    return { next: start + 1, node };
+  }
+};
+var DownNode = class _DownNode extends FoldNode {
+  static side = "below";
+  static def = {
+    name: ["down"],
+    description: "\u628A\u540C\u4E00\u65F6\u95F4\u4F4D\u7F6E\u7684\u53EF\u89C1\u5BF9\u8C61\u5411\u4E0B\u5806\u53E0",
+    details: `~~~jpfun
+@down(1, $p, gap=0.12em)
+~~~
+\u9996\u884C\u4E3A\u5BBF\u4E3B\uFF0C\u5176\u4F59\u4F9D\u6B21\u53E0\u5728\u4E0B\u65B9\uFF0C\u884C\u5185\u7D27\u6392\u53CA\u5BF9\u9F50\u89C4\u5219\u540C \`@up\`\uFF0C\u5982 \`1 _ { $p " \u8F7B\u67D4\u5730" }\`\u3002\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u884C\u95F4\u8DDD\u3002
+
+**\u7B80\u5199**\uFF1A\`1 _ $p\`\u3002\u4E0E \`^\` \u6DF7\u5199\u65F6\u5171\u7528\u540C\u4E00\u5BBF\u4E3B\uFF1A\`1^2_3\` \u5C06 \`2\` \u653E\u5728 \`1\` \u4E0A\u65B9\u3001\`3\` \u653E\u5728\u4E0B\u65B9\u3002`,
+    extraArgs: "content",
+    args: FOLD_ARGS
+  };
+  static deSugarAtom(source, start, _end) {
+    if (source[start] !== "_")
+      return null;
+    const node = { kind: "sugar", data: _DownNode, span: { start, end: start + 1 }, relation: FoldNode.deSugarRelation };
+    return { next: start + 1, node };
+  }
+};
+var FoldTemporal = class extends TemporalNodeBase {
+  ast;
+  rows;
+  /** 按书写顺序每行取一个代表，琶音等按行计数 */
+  members;
+  /** 首个占时值的成员，全为零时长时取宿主 */
+  rhythm;
+  /** 固化、播放和记谱共用同一访问顺序 */
+  timeOrder;
+  constructor(ast, rows) {
+    super();
+    this.ast = ast;
+    this.rows = rows;
+    this.members = rows.map((row) => row.main);
+    this.rhythm = this.members.find(hasDuration) ?? this.members[0];
+    this.mergeKey = this.rhythm?.mergeKey ?? MERGE_KEY_DEFAULT;
+    if (this.rhythm)
+      this.T.copyFrom(this.rhythm.T);
+    if (this.rhythm?.addon)
+      this.addon = { ...this.rhythm.addon };
+    const marks = [];
+    const tail = [];
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const { items, main: main2 } = rows[i];
+      const hostMarks = i === 0 && !hasDuration(main2);
+      for (const member of items) {
+        member.addon = void 0;
+        member.foldedInto = this;
+        if (hostMarks || hasDuration(member))
+          tail.push(member);
+        else
+          marks.push(member);
+      }
+    }
+    this.timeOrder = marks.concat(tail);
+  }
+  mainMembers() {
+    return this.members;
+  }
+  /** 从下到上每行取一个代表，保留无声行的位置 */
+  membersBottomToTop() {
+    const split = this.ast.contents.length;
+    return [...this.members.slice(split).reverse(), ...this.members.slice(0, split)];
+  }
+  onTimeState(state) {
+    let offset = void 0;
+    for (const member of this.timeOrder) {
+      if (!member.T.isZero() && !this.T.isZero())
+        member.T.copyFrom(this.T);
+      const insertion = state.visit(member);
+      if (member === this.rhythm)
+        offset = insertion;
+    }
+    if (this.rhythm && !this.rhythm.T.isZero())
+      this.T.copyFrom(this.rhythm.T);
+    for (const { items } of this.rows) {
+      let timed = false;
+      for (const member of items) {
+        if (member.T.isZero())
+          continue;
+        if (timed)
+          throw new ErrorDiagnostic("E_UP_INVALID_CHILD", "\u5806\u53E0\u7684\u6BCF\u884C\u81F3\u591A\u6709\u4E00\u4E2A\u5143\u7D20\u5360\u65F6\u503C", member.ast.sourceSpan);
+        timed = true;
+        if (!this.T.isZero())
+          member.T.copyFrom(this.T);
+      }
+    }
+    return offset;
+  }
+  emitPlayback(emitter) {
+    for (const member of this.timeOrder)
+      emitter.play(member);
+  }
+  prepareHorizontal(_host, line, context) {
+    if (!this.rhythm)
+      return;
+    const rhythm = context.hostOf(this.rhythm);
+    rhythm.painter.prepareHorizontal?.(rhythm, line, context);
+  }
+  /** 在已有上下沿外叠放成员，返回其占用上沿；五线谱把符头并入谱身后仍按原下标取间距 */
+  memberTop(index, height, top, bottom) {
+    const { contents, aboveGaps, belowGaps } = this.ast;
+    if (index < contents.length) {
+      const gap = index === 0 ? 0 : aboveGaps[index - 1] * this.track.scale;
+      return top - (gap + height);
+    }
+    return bottom + belowGaps[index - contents.length] * this.track.scale;
+  }
+  /** 单项直接用原主体，多项紧排成一块，沿用代表元素的锚点和端口 */
+  layoutRow(items, context, main2 = items[0]) {
+    if (items.length === 1) {
+      const host = context.hostOf(main2);
+      context.prepareHost(host);
+      return host;
+    }
+    const block = context.layoutSubdomain(this, items.map((item) => [context.hostOf(item)]), this.track, []);
+    const cell = block.members[items.indexOf(main2)];
+    block.box.anchor = cell.x + cell.host.box.anchor;
+    liftHost(block, cell.host, cell);
+    return block;
+  }
+  /** 首行决定基线和横向占位，其余行沿首行锚点向上或向下叠放 */
+  prepareLayout(host, context) {
+    if (!this.rhythm)
+      return;
+    const { box, ports } = host;
+    context.hostOf(this.rhythm).addon = host.addon;
+    host.addon = void 0;
+    const members = this.rows.map(({ items, main: main3 }) => ({ host: this.layoutRow(items, context, main3), x: 0, y: 0 }));
+    const first = members[0].host;
+    const anchor = first.box.x + first.box.anchor;
+    members[0].x = first.box.x;
+    const firstBounds = getLayoutBounds(first);
+    box.w = firstBounds.w;
+    let top = firstBounds.y, bottom = top + firstBounds.h;
+    for (let i = 1; i < members.length; i++) {
+      const member = members[i];
+      const bounds = getLayoutBounds(member.host);
+      const edge = this.memberTop(i, bounds.h, top, bottom);
+      member.x = anchor - member.host.box.anchor;
+      member.y = edge - bounds.y;
+      top = Math.min(top, edge);
+      bottom = Math.max(bottom, edge + bounds.h);
+    }
+    for (const member of members)
+      member.y -= top;
+    box.h = bottom - top;
+    box.anchor = anchor;
+    box.visualAxis = first.box.visualAxis - top;
+    composeHost(host, members);
+    const main2 = context.hostOf(this.members[0]);
+    const left = anchor - main2.box.anchor;
+    ports["body.left"] ??= { x: left, y: box.visualAxis };
+    ports["body.right"] ??= { x: left + main2.box.w, y: box.visualAxis };
+    const { host: topMember, y } = members[this.ast.contents.length - 1];
+    ports["tie.top"] = {
+      x: anchor,
+      y: y + (topMember.ports["tie.top"]?.y ?? getLayoutBounds(topMember, true).y)
+    };
+  }
+  paint({ members }, painter) {
+    for (const { host } of members ?? []) {
+      if (host.node === this) {
+        for (const cell of host.members)
+          paintVisual(painter, cell.host);
+      } else
+        paintVisual(painter, host);
+    }
+  }
+};
 
 // node_modules/jpfun/dist/functions/arpeggio/shape.js
 var TILE_WIDTH = 54.2813;
@@ -3707,18 +4090,11 @@ function prepareArpeggioShape(height, em, direction) {
 }
 
 // node_modules/jpfun/dist/functions/arpeggio/index.js
-function readFold(node) {
-  const candidate = node;
-  const ast = candidate?.ast;
-  return (ast?.callName === "up" || ast?.callName === "down") && Array.isArray(candidate?.members) && Array.isArray(ast.contents) ? candidate : null;
-}
-function foldAnchor(fold, hostOf) {
-  let anchor = hostOf(fold).box.anchor;
-  for (const member of fold.members) {
-    const nested = readFold(member);
-    anchor = Math.max(anchor, nested ? foldAnchor(nested, hostOf) : hostOf(member).box.anchor);
-  }
-  return anchor;
+function leftEdge(host) {
+  let left = 0;
+  for (const member of host.members ?? [])
+    left = Math.min(left, member.x + leftEdge(member.host));
+  return left;
 }
 var ArpeggioNode = class extends ASTFunctionNode {
   static def = {
@@ -3767,8 +4143,8 @@ var ArpeggioNode = class extends ASTFunctionNode {
   }
   loweringEnter(ctx, track) {
     const events = ctx.isolateFromLoweringGroups(() => ctx.trackedEvents(this.content, new Fraction(), track).flat(), relationEndpoints);
-    const fold = events.length === 1 ? readFold(events[0]) : null;
-    if (!fold || fold.members.length < 2) {
+    const [fold] = events;
+    if (events.length !== 1 || !(fold instanceof FoldTemporal) || fold.members.length < 2) {
       throw new ErrorDiagnostic("E_ARPEGGIO_INVALID_CONTENT", "@arp \u53EA\u63A5\u53D7\u81F3\u5C11\u5305\u542B\u4E24\u4E2A\u6210\u5458\u7684\u540C\u8F68 @up/@down \u6298\u53E0\u4F53", this.content.sourceSpan);
     }
     return [new ArpeggioTemporal(this, fold)];
@@ -3787,12 +4163,9 @@ var ArpeggioTemporal = class extends TemporalNodeBase {
     super();
     this.ast = ast;
     this.host = host;
-    const aboveCount = host.ast.contents.length;
-    const bottomToTop = [
-      ...host.members.slice(aboveCount).reverse(),
-      ...host.members.slice(0, aboveCount)
-    ];
-    const members = ast.direction === "down" ? bottomToTop.reverse() : bottomToTop;
+    const members = host.membersBottomToTop();
+    if (ast.direction === "down")
+      members.reverse();
     this.slots = new Map(members.map((member, index) => [member, index]));
     this.T.copyFrom(host.T);
     this.mergeKey = host.mergeKey;
@@ -3800,6 +4173,9 @@ var ArpeggioTemporal = class extends TemporalNodeBase {
       this.addon = { ...host.addon };
     host.addon = void 0;
     host.foldedInto = this;
+  }
+  mainMembers() {
+    return [this.host];
   }
   onTimeState(state) {
     this.host.T.copyFrom(this.T);
@@ -3822,7 +4198,7 @@ var ArpeggioTemporal = class extends TemporalNodeBase {
     const bounds = getLayoutBounds(host);
     const { commands, width } = prepareArpeggioShape(contentBounds.h, em, this.ast.direction);
     const left = host.box.x + host.box.anchor;
-    const anchor = width + em * 0.16 + Math.max(left, foldAnchor(this.host, context.hostOf));
+    const anchor = width + em * 0.16 + Math.max(left, host.box.anchor - leftEdge(host));
     const hostX = anchor - host.box.anchor;
     self.data = { host, commands };
     box.w = anchor + hostWidth - left;
@@ -3934,10 +4310,10 @@ var BarNode = class extends ASTFunctionNode {
 };
 var BarTemporalNode = class extends TemporalNodeBase {
   ast;
+  mergeKey = MERGE_KEY_ANCHOR;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.mergeKey = MERGE_KEY_ANCHOR;
   }
   onTimeState(state) {
     state.accidentals.clear(this.track);
@@ -4058,6 +4434,47 @@ var RepeatBarTemporalNode = class extends BarTemporalNode {
     };
   }
 };
+
+// node_modules/jpfun/dist/lowering/search.js
+function endpointLabels(args, candidates, minCount = 2) {
+  const labels = [];
+  for (const [key, value] of args) {
+    if (typeof key === "number")
+      labels.push(value);
+  }
+  for (let i = candidates.length - 1; labels.length < minCount && i >= 0; i--) {
+    const node = candidates[i];
+    if (node && !labels.includes(node))
+      labels.unshift(node);
+  }
+  return labels;
+}
+function resolveVisualEndpoints(ctx, relation) {
+  const from = ctx.getTemporalNodes(relation.from)[0]?.rootHost;
+  const to = ctx.getTemporalNodes(relation.to).at(-1)?.rootHost;
+  if (from?.visual && to?.visual)
+    return [from, to];
+  ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(relation.callName, relation.sourceSpan));
+}
+function boundaryIndex(points, before) {
+  let low = 0;
+  let high = points.length;
+  while (low < high) {
+    const middle = low + high >>> 1;
+    if (before(points[middle]))
+      low = middle + 1;
+    else
+      high = middle;
+  }
+  return low;
+}
+function hostColumnIndex(columns, host) {
+  const first = boundaryIndex(columns, (column) => column.t.compare(host.t) < 0);
+  for (let i = first; i < columns.length && columns[i].t.equals(host.t); i++) {
+    if (columns[i].includes(host))
+      return i;
+  }
+}
 
 // node_modules/jpfun/dist/layout/path.js
 var MinMax = class {
@@ -4354,6 +4771,7 @@ var MeterNode = class _MeterNode extends ASTFunctionNode {
 };
 var MeterTemporal = class extends TemporalNodeBase {
   ast;
+  mergeKey = MERGE_KEY_METER;
   constructor(ast) {
     super();
     this.ast = ast;
@@ -4878,32 +5296,20 @@ var BeamNode = class extends ASTFunctionNode {
     extraArgs: "label",
     args: []
   };
-  endPoints = [];
+  endPoints;
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
-    for (const [key, value] of args) {
-      if (typeof key === "number")
-        this.endPoints.push(value);
-    }
-    let k = ctx.labelableNodes.length - 1;
-    while (this.endPoints.length < 2 && k >= 0) {
-      const candidate = ctx.labelableNodes[k--];
-      if (!candidate || this.endPoints.includes(candidate))
-        continue;
-      this.endPoints.unshift(candidate);
-    }
+    this.endPoints = endpointLabels(args, ctx.labelableNodes);
     if (this.endPoints.length < 2) {
       throw new ErrorDiagnostic("E_NOT_ENOUGH_ARGS", "@{fn} \u81F3\u5C11\u9700\u8981\u4E24\u4E2A\u7AEF\u70B9", sourceSpan, { fn: "beam" });
     }
   }
-  /** 与 tie 一样，只注册不推进时间的关系排版对象 */
   loweringEnter(ctx) {
     const endPoints = [];
     for (const ast of this.endPoints) {
-      const temporal = ctx.getTemporalNodes(ast).at(-1)?.rootHost;
-      if (!temporal)
-        continue;
-      endPoints.push(temporal);
+      const host = ctx.getTemporalNodes(ast).at(-1)?.rootHost;
+      if (host)
+        endPoints.push(host);
     }
     if (endPoints.length < 2) {
       ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint("beam", this.sourceSpan));
@@ -6277,11 +6683,14 @@ var DashNode = class extends ASTFunctionNode {
 };
 var DashTemporalNode = class extends TemporalNodeBase {
   ast;
+  mergeKey = MERGE_KEY_DEFAULT;
+  get noteRole() {
+    return "sustain";
+  }
   constructor(ast) {
     super();
     this.ast = ast;
     this.T.set(1);
-    this.mergeKey = MERGE_KEY_DEFAULT;
   }
   prepareLayout({ box, ports }, context) {
     const { font, weight } = this.ast;
@@ -6556,18 +6965,6 @@ function nextIndex(points, time) {
     return points.length;
   return boundaryIndex(points, (point2) => point2.at.compare(time) <= 0);
 }
-function boundaryIndex(points, before) {
-  let low = 0;
-  let high = points.length;
-  while (low < high) {
-    const middle = low + high >>> 1;
-    if (before(points[middle]))
-      low = middle + 1;
-    else
-      high = middle;
-  }
-  return low;
-}
 function stepAt(points, reached) {
   return points[boundaryIndex(points, reached) - 1];
 }
@@ -6762,9 +7159,10 @@ function rampGroup(mark) {
   let targetFrom;
   let offset = 0;
   function schedule(from, ramps) {
-    while (ramps.at(-1)?.fromHost.t.equals(from)) {
-      const { toHost, dv } = ramps.pop();
-      const to = toHost.t;
+    while (ramps.at(-1)?.endPoints[0].t.equals(from)) {
+      const { endPoints, ast } = ramps.pop();
+      const to = endPoints[1].t;
+      const dv = ast.dv;
       if (mark?.at.equals(to))
         targetFrom = from;
       else {
@@ -6809,23 +7207,26 @@ function rampGroup(mark) {
 var prepareDynamics = (result, time) => {
   const tracks = /* @__PURE__ */ new Map();
   for (const item of result.attachments) {
-    if (!(item instanceof DynAttachment) || item.fromHost.rootHost.t.equals(item.toHost.rootHost.t))
+    if (!(item instanceof DynAttachment))
       continue;
-    const lane = tracks.get(item.track);
+    const [from, to] = item.endPoints;
+    if (from.rootHost.t.equals(to.rootHost.t))
+      continue;
+    const lane = tracks.get(from.track);
     if (lane)
       lane.ramps.push(item);
     else
-      tracks.set(item.track, { ramps: [item] });
+      tracks.set(from.track, { ramps: [item] });
   }
   for (const { ramps } of tracks.values())
-    ramps.sort((a, b) => a.fromHost.t.compare(b.fromHost.t));
+    ramps.sort((a, b) => a.endPoints[0].t.compare(b.endPoints[0].t));
   for (let i = result.timeOrder.length - 1; i >= 0; i--) {
     const node = result.timeOrder[i];
     const { track, t } = node.rootHost;
     const lane = tracks.get(track);
     if (!lane?.ramps.length)
       continue;
-    if (lane.ramps.at(-1).fromHost.t.equals(t)) {
+    if (lane.ramps.at(-1).endPoints[0].t.equals(t)) {
       lane.group ??= rampGroup();
       time.edit(node, lane.group.schedule(t, lane.ramps));
     }
@@ -6844,165 +7245,158 @@ var DynNode = class extends ASTFunctionNode {
 ~~~
 \u7AEF\u70B9\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68\u3001\u4E0D\u540C\u65F6\u95F4\u3002\u529B\u5EA6\u589E\u91CF\u6CBF\u533A\u95F4\u7EBF\u6027\u53D8\u5316\uFF0C\u7EC8\u70B9\u540E\u4FDD\u6301\u3002\u672C\u4F8B\u4ECE \`a\` \u5230 \`b\` \u6E10\u5F3A\uFF0C\u7EC8\u70B9\u589E\u52A0 24 \u7684\u529B\u5EA6\u3002
 
+\u6954\u5F62\u9ED8\u8BA4\u5728\u4E0B\u65B9\uFF0C\`side=up\` \u6539\u653E\u4E0A\u65B9\u3002\`left\`\u3001\`right\` \u8C03\u6574\u9996\u5C3E\u7684\u7ED8\u5236\u4E0E\u907F\u8BA9\u8303\u56F4\uFF0C\u4E0D\u6539\u53D8\u64AD\u653E\u533A\u95F4\u3002
+
 \u540C\u8F68\u7684\u6E10\u53D8\u53EF\u4EE5\u53E0\u52A0\u3002\u4E2D\u9014\u5199\u5165\u529B\u5EA6\u8BB0\u53F7\u4F1A\u7ED3\u675F\u6B64\u524D\u7684\u6240\u6709\u6E10\u53D8\u548C\u4FDD\u6301\u503C\u3002\u8D77\u70B9\u4E4B\u540E\u7684\u7B2C\u4E00\u4E2A\u529B\u5EA6\u8BB0\u53F7\u6070\u5728\u7EC8\u70B9\u65F6\uFF0C\u4EE5\u8BE5\u8BB0\u53F7\u4E3A\u76EE\u6807\uFF0C\`dv\` \u53EA\u51B3\u5B9A\u6954\u5F62\u65B9\u5411\u3002
 
 \u6E10\u53D8\u4ECE\u8D77\u70B9\u5904\u672C\u8F68\u7684\u529B\u5EA6\u51FA\u53D1\uFF0C\u4F11\u6B62\u671F\u95F4\u4E5F\u968F\u65F6\u95F4\u63A8\u8FDB\u3002\u7AEF\u70B9\u4E5F\u53EF\u6807\u5728\u589E\u65F6\u7EBF\u4E0A\uFF0C\u5EF6\u7EED\u7684\u97F3\u7B26\u4FDD\u6301\u8D77\u97F3\u65F6\u7684\u529B\u5EA6\u3002`,
     args: [
       { name: "from", description: "\u6E10\u53D8\u8D77\u70B9\u7684\u6807\u7B7E", type: "label", default: null },
       { name: "to", description: "\u6E10\u53D8\u7EC8\u70B9\u7684\u6807\u7B7E", type: "label", default: null },
-      { name: "dv", description: "\u529B\u5EA6\u53D8\u5316\u91CF\uFF0C\u6B63\u6570\u6E10\u5F3A\uFF0C\u8D1F\u6570\u6E10\u5F31", type: "number", default: null }
+      { name: "dv", description: "\u529B\u5EA6\u53D8\u5316\u91CF\uFF0C\u6B63\u6570\u6E10\u5F3A\uFF0C\u8D1F\u6570\u6E10\u5F31", type: "number", default: null },
+      { name: "side", description: "\u6954\u5F62\u4F4D\u7F6E\uFF0Cdown \u4E0B\u65B9\uFF0Cup \u4E0A\u65B9", type: "string", default: "down" },
+      { name: "left", description: "\u5DE6\u7AEF\u7F29\u8FDB\uFF0C\u8D1F\u503C\u5411\u5DE6\u5EF6\u957F", type: "length", default: { px: 0, em: 0 } },
+      { name: "right", description: "\u53F3\u7AEF\u7F29\u8FDB\uFF0C\u8D1F\u503C\u5411\u53F3\u5EF6\u957F", type: "length", default: { px: 0, em: 0 } }
     ]
   };
   from;
   to;
   dv;
+  side;
+  left;
+  right;
   size;
   loweringEnter(ctx, track) {
-    const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
-    const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
-    if (!from?.visual || !to?.visual) {
-      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(this.callName, this.sourceSpan));
+    const ends = resolveVisualEndpoints(ctx, this);
+    if (!ends)
       return [];
-    }
-    if (from.track !== to.track) {
+    const [from, to] = ends;
+    if (from.track !== to.track)
       throw new ErrorDiagnostic("E_DYN_CROSS_TRACK", "@dyn \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
-    }
     const order = from.t.compare(to.t);
-    const attachment = order > 0 ? new DynAttachment(this, track, to, from) : new DynAttachment(this, track, from, to);
-    ctx.addAttachment(attachment);
+    if (order > 0)
+      ends.reverse();
+    ctx.addAttachment(new DynAttachment(this, track.scale, ends));
     if (order === 0)
-      ctx.deferFinalize(() => attachment.orient());
+      ctx.deferFinalize(() => {
+        const cmp2 = from.rootHost.t.compare(to.rootHost.t);
+        if (cmp2 === 0)
+          throw new ErrorDiagnostic("E_DYN_ZERO_SPAN", "@dyn \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u4E0D\u540C\u65F6\u95F4", this.sourceSpan);
+        if (cmp2 > 0)
+          ends.reverse();
+      });
     return [];
   }
   constructor(span, args, ctx, parent = null) {
     super(span, parent);
-    const [from, to, inputDv] = this.getArgValue(args, ctx);
-    let dv = inputDv;
+    const [from, to, dv, side, left, right] = this.getArgValue(args, ctx);
     if (!Number.isFinite(dv) || dv === 0) {
       throw new ErrorDiagnostic("E_DYN_INVALID_DELTA", "@dyn \u7684 dv \u5FC5\u987B\u662F\u975E\u96F6\u6709\u9650\u6570", span);
     }
-    dv = Math.max(-127, Math.min(127, dv));
-    if (dv !== inputDv) {
-      ctx.diagnostics.push(new WarningDiagnostic("W_DYN_DELTA_CLAMPED", "@dyn \u7684 dv \u5FC5\u987B\u5728 -127 \u5230 127 \u4E4B\u95F4\uFF0C\u5DF2\u88AB\u9650\u5236\u4E3A {dv}", span, { dv }));
+    this.dv = Math.max(-127, Math.min(127, dv));
+    if (this.dv !== dv) {
+      ctx.diagnostics.push(new WarningDiagnostic("W_DYN_DELTA_CLAMPED", "@dyn \u7684 dv \u5FC5\u987B\u5728 -127 \u5230 127 \u4E4B\u95F4\uFF0C\u5DF2\u88AB\u9650\u5236\u4E3A {dv}", span, { dv: this.dv }));
+    }
+    if (side !== "up" && side !== "down") {
+      throw new ErrorDiagnostic("E_DYN_SIDE", "@dyn \u7684 side \u5FC5\u987B\u662F up \u6216 down", span);
     }
     this.from = from;
     this.to = to;
-    this.dv = dv;
+    this.side = side;
+    this.left = ctx.length2px(left);
+    this.right = ctx.length2px(right);
     this.size = ctx.variables.fontsize;
   }
   toString(source) {
     const name = (node) => node.label ?? node.toString(source);
-    return `@dyn(${name(this.from)}, ${name(this.to)}, ${this.dv})`;
+    return `@dyn(${name(this.from)}, ${name(this.to)}, ${this.dv}, side=${this.side}, left=${this.left}px, right=${this.right}px)`;
   }
 };
 var DynAttachment = class {
   ast;
-  sourceTrack;
-  fromHost;
-  toHost;
+  scale;
+  endPoints;
   kind = "dyn";
   layer = "foreground";
   playbackSetup = prepareDynamics;
-  constructor(ast, sourceTrack, fromHost, toHost) {
+  constructor(ast, scale, endPoints) {
     this.ast = ast;
-    this.sourceTrack = sourceTrack;
-    this.fromHost = fromHost;
-    this.toHost = toHost;
-  }
-  /** lowering 时两端同刻，方向要等时间固化后才能确定 */
-  orient() {
-    const cmp2 = this.fromHost.rootHost.t.compare(this.toHost.rootHost.t);
-    if (cmp2 === 0) {
-      throw new ErrorDiagnostic("E_DYN_ZERO_SPAN", "@dyn \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u4E0D\u540C\u65F6\u95F4", this.sourceSpan);
-    }
-    if (cmp2 > 0)
-      [this.fromHost, this.toHost] = [this.toHost, this.fromHost];
+    this.scale = scale;
+    this.endPoints = endPoints;
   }
   get sourceSpan() {
     return this.ast.sourceSpan;
   }
-  get endPoints() {
-    return [this.fromHost, this.toHost];
-  }
-  get dv() {
-    return this.ast.dv;
-  }
-  get track() {
-    return this.fromHost.track;
-  }
-  /** 本段在谱面行 line 上的横向范围；行首段允许左边超出一点 */
-  rangeOf(context, line, size) {
-    const to = line === context.lineOf(this.toHost) ? context.hostOf(this.toHost).box : void 0;
-    const span = context.lineSpan(line, this.track);
+  /** 只缩进首尾端点，续行仍从行首稍左处开始 */
+  rangeOf({ lineOf, hostOf, lineSpan }, line) {
+    const { ast, scale } = this;
+    const [fromHost, toHost] = this.endPoints;
+    const from = line === lineOf(fromHost) ? hostOf(fromHost).box : void 0;
+    const to = line === lineOf(toHost) ? hostOf(toHost).box : void 0;
+    const span = from && to ? void 0 : lineSpan(line, fromHost.track);
     return {
-      startX: line === context.lineOf(this.fromHost) ? context.hostOf(this.fromHost).box.x : span.left - size / 4,
-      endX: to ? to.x + to.w : span.right
+      startX: from ? from.x + ast.left * scale : span.left - ast.size * scale / 4,
+      endX: to ? to.x + to.w - ast.right * scale : span.right
     };
   }
-  /**
-   * 开口按各行的横向长度连续变化：按布局位置一次算出各段在全长上的起止比例与字号，后置平移只移动各段自己的端点
-   * 只画本轨所在行在范围内有主体的谱面行，字号取这些主体中最大的
-   */
+  /** 跨行只画本轨所在行有内容的段，合并的声部共用一行 */
+  hasContent({ lines, lineOf, rowOf }, line) {
+    const view = lines[line];
+    const row = rowOf(this.endPoints[0].track, line);
+    const { start, end } = resolveRange(view, lineOf, this.endPoints);
+    for (let i = start; i <= end; i++) {
+      if (view.columns[i].some((host) => rowOf(host.node.track, line) === row))
+        return true;
+    }
+    return false;
+  }
+  /** 按缩进后的布局长度分配各行开口，后置平移只移动各段自己的端点 */
   progress(context) {
     return context.scratch(this, () => {
-      const fromLine = context.lineOf(this.fromHost);
-      const toLine = context.lineOf(this.toHost);
-      const lines = [];
-      let size = this.ast.size * this.sourceTrack.scale;
-      for (let at = fromLine; at <= toLine; at++) {
-        const view = context.lines[at];
-        const row = context.rowOf(this.track, at);
-        const { start, end } = resolveRange(view, context.lineOf, this.endPoints);
-        let empty = true;
-        for (let column = start; column <= end; column++) {
-          for (const host of view.columns[column]) {
-            if (context.rowOf(host.node.track, at) !== row)
-              continue;
-            empty = false;
-            size = Math.max(size, sizeOf(host.node));
-          }
-        }
-        if (!empty)
-          lines.push(at);
+      const [from, to] = this.endPoints;
+      const fromLine = context.lineOf(from);
+      const toLine = context.lineOf(to);
+      const segments = /* @__PURE__ */ new Map();
+      let total = 0;
+      for (let line = fromLine; line <= toLine; line++) {
+        if (!this.hasContent(context, line))
+          continue;
+        const { startX, endX } = this.rangeOf(context, line);
+        const width = endX - startX;
+        if (width <= 0)
+          continue;
+        segments.set(line, [total, total + width]);
+        total += width;
       }
-      const widths = lines.map((line) => {
-        const { startX, endX } = this.rangeOf(context, line, size);
-        return Math.abs(endX - startX);
-      });
-      const total = widths.reduce((sum, width) => sum + width, 0);
-      const ratios = /* @__PURE__ */ new Map();
-      let covered = 0;
-      lines.forEach((line, index) => {
-        if (widths[index])
-          ratios.set(line, [covered / total, (covered += widths[index]) / total]);
-      });
-      return { size, ratios };
+      return { segments, total };
     });
   }
   createGeometry(context) {
-    const { size, ratios } = this.progress(context);
-    const ratio = ratios.get(context.line);
-    if (!ratio)
+    const { segments, total } = this.progress(context);
+    const segment = segments.get(context.line);
+    if (!segment)
       return { regions: [], paint() {
       } };
-    const { startX, endX } = this.rangeOf(context, context.line, size);
-    const strokeWidth = Math.max(0.75, size * 0.035);
+    const { startX, endX } = this.rangeOf(context, context.line);
+    const size = this.ast.size * this.scale;
+    const strokeWidth = Math.max(1, size * 0.06);
     const halfStroke = strokeWidth / 2;
-    const aperture = size * 0.4;
-    const [startOpen, endOpen] = ratio.map((at) => aperture * (this.dv > 0 ? at : 1 - at));
-    const hostTop = context.getRangeExtents(this.endPoints, this.track)?.top ?? context.getVisualAxis(this.track);
-    const lineY = hostTop - size * 0.62;
+    const halfOpen = size * 0.45 / 2;
+    const [startOpen, endOpen] = segment.map((at) => halfOpen * (this.ast.dv > 0 ? at : total - at) / total);
+    const reach = Math.max(startOpen, endOpen);
+    const left = Math.min(startX, endX) - halfStroke;
+    const right = Math.max(startX, endX) + halfStroke;
+    const { track } = this.endPoints[0];
+    const extent = context.getRangeExtents({ left, right }, track);
+    const axis = context.getVisualAxis(track);
+    const offset = size * 0.1 + (halfOpen + halfStroke);
+    const lineY = this.ast.side === "up" ? Math.min(axis - size / 2, extent?.top ?? axis) - offset : Math.max(axis + size / 2, extent?.bottom ?? axis) + offset;
     return {
-      regions: [{
-        x: Math.min(startX, endX) - halfStroke,
-        y: lineY - Math.max(startOpen, endOpen) / 2 - halfStroke,
-        w: Math.abs(endX - startX) + strokeWidth,
-        h: Math.max(startOpen, endOpen) + strokeWidth
-      }],
+      regions: [{ x: left, y: lineY - reach - halfStroke, w: right - left, h: reach * 2 + strokeWidth }],
       paint(painter) {
         const style = { stroke: "#000", strokeWidth };
-        painter.drawLine(startX, lineY - startOpen / 2, endX, lineY - endOpen / 2, style);
-        painter.drawLine(startX, lineY + startOpen / 2, endX, lineY + endOpen / 2, style);
+        painter.drawLine(startX, lineY - startOpen, endX, lineY - endOpen, style);
+        painter.drawLine(startX, lineY + startOpen, endX, lineY + endOpen, style);
       }
     };
   }
@@ -7233,6 +7627,9 @@ var GraceTemporal = class extends TemporalNodeBase {
     this.starts = starts;
     this.members = ast.side === "pre" ? [...starts.keys(), host] : [host, ...starts.keys()];
   }
+  mainMembers() {
+    return [this.host];
+  }
   /** 成员共享全局时间状态，按发声顺序固化 */
   onTimeState(state) {
     this.host.T.copyFrom(this.T);
@@ -7350,15 +7747,137 @@ var GraceTemporal = class extends TemporalNodeBase {
   }
 };
 
+// node_modules/jpfun/dist/playback/event.js
+function noteTarget(node) {
+  const wrappers = /* @__PURE__ */ new Set();
+  const members = noteMembers(node, wrappers);
+  const [member] = members;
+  const full = members.length === 1 && member.track === node.track && member.t.equals(node.t) && (member.playDuration ?? member.T).equals(node.playDuration ?? node.T) ? member : void 0;
+  const sources = members.length > 1 ? new Set(members) : void 0;
+  const owns = ({ origins }) => wrappers.has(origins.at(-1).node) || origins.some((entry) => sources ? sources.has(entry.node) : entry.node === member);
+  return { node, members, wrappers, full, owns };
+}
+var EVENT_PRIORITY = {
+  "time-signature": 0,
+  "program-change": 1,
+  "note-off": 2,
+  "note-on": 3
+};
+function comparePlaybackEvents(left, right) {
+  return left.at.compare(right.at) || EVENT_PRIORITY[left.kind] - EVENT_PRIORITY[right.kind];
+}
+function sameTrackAndPitch(a, b) {
+  return a.track === b.track && a.midi === b.midi && a.percussion === b.percussion;
+}
+function emitNotes(trackOrder, notes, effects, context) {
+  const canAbsorb = (from, to) => sameTrackAndPitch(from, to) && effects.get(to)?.transforms?.length === 0;
+  const sounds = [];
+  const groups = /* @__PURE__ */ new Map();
+  for (const note of notes) {
+    const { previous, transforms, next: following } = effects.get(note);
+    if (previous && canAbsorb(previous, note))
+      continue;
+    let next = following;
+    let end = note.end;
+    let merged;
+    while (next && canAbsorb(note, next)) {
+      merged ??= [...note.sourceSpans];
+      merged.push(...next.sourceSpans);
+      end = next.end;
+      next = effects.get(next).next;
+    }
+    const sourceSpans = merged ? Object.freeze(merged) : note.sourceSpans;
+    if (!transforms?.length && !previous && !next) {
+      sounds.push(merged ? { ...note, end, sourceSpans } : note);
+      continue;
+    }
+    let parts = [{ ...note, start: note.start.clone(), end: end.clone(), sourceSpans }];
+    for (const transform of transforms ?? [])
+      parts = transform(context, parts) ?? parts;
+    let startsHere = false;
+    const group = [];
+    for (const part of parts) {
+      if (!Number.isFinite(part.start.toNumber()) || !Number.isFinite(part.end.toNumber()) || part.start.compare(note.start) < 0 || part.end.compare(end) > 0 || part.end.compare(part.start) <= 0) {
+        throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4F4D\u4E8E\u539F\u97F3\u6BB5\u533A\u95F4\u5185\u4E14\u65F6\u503C\u4E3A\u6B63", note.sourceSpans[0]);
+      }
+      startsHere ||= part.start.equals(note.start);
+      const sound = { ...part, start: part.start.clone(), end: part.end.clone() };
+      if (previous || next) {
+        group.push(Object.assign(sound, { id: sounds.length, sourceSpans: [...part.sourceSpans] }));
+      }
+      sounds.push(sound);
+    }
+    if (!startsHere) {
+      throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4FDD\u6301\u539F\u97F3\u6BB5\u7684\u8D77\u70B9", note.sourceSpans[0]);
+    }
+    if (group.length)
+      groups.set(note, { sounds: group, next });
+  }
+  const trackIds = /* @__PURE__ */ new Map();
+  for (const sound of sounds)
+    if (sound)
+      trackIds.set(sound.track, -1);
+  const order = /* @__PURE__ */ new Set([...trackOrder, ...trackIds.keys()]);
+  const tracks = [...order].filter((track) => trackIds.has(track));
+  tracks.forEach((track, id) => trackIds.set(track, id));
+  for (const [note, first] of groups) {
+    if (effects.get(note).previous)
+      continue;
+    let group = first;
+    while (group.next) {
+      const { start } = group.next;
+      const next = groups.get(group.next);
+      for (const tail of group.sounds) {
+        if (!tail.end.equals(start))
+          continue;
+        const index = next.sounds.findIndex((head2) => head2.start.equals(start) && sameTrackAndPitch(tail, head2));
+        if (index < 0)
+          continue;
+        const head = next.sounds[index];
+        tail.end = head.end;
+        tail.sourceSpans.push(...head.sourceSpans);
+        next.sounds[index] = tail;
+        sounds[head.id] = void 0;
+      }
+      group = next;
+    }
+  }
+  const events = [];
+  for (const [noteId, sound] of sounds.entries()) {
+    if (!sound)
+      continue;
+    const { start, end, midi, velocity, percussion, sourceSpans } = sound;
+    const track = trackIds.get(sound.track);
+    events.push({ kind: "note-on", at: start.clone(), noteId, track, midi, velocity, ...percussion && { percussion }, sourceSpans }, { kind: "note-off", at: end.clone(), noteId, track, midi });
+  }
+  return { events, tracks, trackIds };
+}
+
 // node_modules/jpfun/dist/functions/gliss/index.js
-function findPitchNode(columns, node, host) {
-  const check = (item) => typeof item?.resolvedMidi === "number" ? item : void 0;
-  if ("resolvedMidi" in node)
-    return check(node);
-  for (let i = columns.findIndex((col) => col.includes(host)) - 1; i >= 0; i--) {
-    const previous = columns[i].find((item) => item.track === host.track && "resolvedMidi" in item);
-    if (previous)
-      return check(previous);
+function pitchOf({ node, full, wrappers }) {
+  let candidate = full ?? node;
+  if (full) {
+    for (const wrapper of wrappers)
+      if ("resolvedMidi" in wrapper)
+        candidate = wrapper;
+  }
+  if (!("resolvedMidi" in candidate))
+    return;
+  return typeof candidate.resolvedMidi === "number" ? candidate : null;
+}
+function findPitch(columns, target, host) {
+  const direct = pitchOf(target);
+  if (direct !== void 0)
+    return direct;
+  let i = hostColumnIndex(columns, host) ?? columns.findIndex((column) => column.includes(host));
+  for (i -= 1; i >= 0; i--) {
+    for (const item of columns[i]) {
+      if (item.track !== host.track)
+        continue;
+      const previous = pitchOf(noteTarget(item));
+      if (previous !== void 0)
+        return previous;
+    }
   }
 }
 var GlissNode = class extends ASTFunctionNode {
@@ -7368,7 +7887,7 @@ var GlissNode = class extends ASTFunctionNode {
     details: `~~~jpfun
 1 -@a 5@b @gliss(a, b)
 ~~~
-\u82E5\u9644\u5C5E\u5BF9\u8C61\u65E0\u97F3\u9AD8\uFF0C\u5C06\u4F7F\u7528\u524D\u9762\u6700\u8FD1\u7684\u540C\u8F68\u6709\u97F3\u9AD8\u5BF9\u8C61\u7684\u97F3\u9AD8\uFF1B\u64AD\u653E\u65F6\u4ECE\u8D77\u70B9\u97F3\u6BB5\u6309\u534A\u97F3\u9636\u79BB\u6563\u8FC7\u6E21\u81F3\u7EC8\u70B9\u97F3\u9AD8\u3002`,
+\u7AEF\u70B9\u53EF\u53D6\u8986\u76D6\u5B8C\u6574\u65F6\u503C\u7684\u552F\u4E00\u4E3B\u4F53\u97F3\u9AD8\uFF0C\u4E5F\u53EF\u6CBF\u540C\u8F68\u5411\u524D\u67E5\u627E\u3002\u64AD\u653E\u65F6\u4ECE\u8D77\u70B9\u97F3\u6BB5\u6309\u534A\u97F3\u9636\u79BB\u6563\u8FC7\u6E21\u81F3\u7EC8\u70B9\u97F3\u9AD8\u3002`,
     args: [
       { type: "label", default: null, description: "\u4E00\u4E2A\u7AEF\u70B9\u7684\u6807\u7B7E\uFF0C\u5148\u540E\u6309\u8C31\u9762\u65F6\u95F4\u786E\u5B9A" },
       { type: "label", default: null, description: "\u53E6\u4E00\u4E2A\u7AEF\u70B9\u7684\u6807\u7B7E" }
@@ -7425,21 +7944,36 @@ var GlissAttachment = class {
       [fromHost, toHost] = [toHost, fromHost];
     }
     const [endpoint, target] = this.endPoints;
-    const sourcePitchNode = findPitchNode(columns, endpoint, fromHost);
-    const targetPitchNode = findPitchNode(columns, target, toHost);
-    if (!sourcePitchNode || !targetPitchNode) {
+    let source = noteTarget(endpoint);
+    const sourcePitch = findPitch(columns, source, fromHost);
+    const targetPitch = findPitch(columns, noteTarget(target), toHost);
+    if (!sourcePitch || !targetPitch) {
       diagnostics.push(new WarningDiagnostic("W_GLISS_NO_PITCH", "@gliss \u7AEF\u70B9\u6CA1\u6709\u53EF\u7528\u97F3\u9AD8", this.sourceSpan));
       return;
     }
-    this.direction = Math.sign(targetPitchNode.resolvedMidi - sourcePitchNode.resolvedMidi);
-    const emit = endpoint.emitPlayback;
-    endpoint.emitPlayback = (emitter) => {
-      emit?.call(endpoint, emitter);
-      const targetMidi2 = targetPitchNode.resolvedMidi + emitter.stateAt(targetPitchNode).pitchShift;
+    this.direction = Math.sign(targetPitch.resolvedMidi - sourcePitch.resolvedMidi);
+    while (source.full && source.node.foldedInto) {
+      const parent = noteTarget(source.node.foldedInto);
+      if (parent.full !== source.full)
+        break;
+      source = parent;
+    }
+    const playHost = source.node;
+    const emit = playHost.emitPlayback;
+    playHost.emitPlayback = (emitter) => {
+      const first = emitter.notes.length;
+      emit?.call(playHost, emitter);
+      const targetMidi2 = targetPitch.resolvedMidi + emitter.stateAt(targetPitch).pitchShift;
       const { start: glissStart, end: glissEnd, notes, track } = emitter;
-      for (let i = notes.length - 1; i >= 0; i--) {
+      const end = source.full?.noteRole === "sustain" ? first : notes.length;
+      let group = source;
+      for (let i = end - 1; i >= 0; i--) {
         const note = notes[i];
         if (note.track !== track)
+          continue;
+        if (i < first && group.node !== note.origins[0].node)
+          group = noteTarget(note.origins[0].node);
+        if (group.full && !group.owns(note))
           continue;
         if (!note.end.equals(glissEnd))
           return;
@@ -7901,82 +8435,46 @@ function preprocessSource(source) {
     }
     replaceRanges.push(start, end);
   };
-  const pushTailBackslashMask = (runStart, runCount) => {
-    if (runCount <= 0)
-      return;
-    const runEnd = runStart + runCount;
-    for (let p = runStart; p < runEnd; p += 2)
-      pushReplaceRange(p, p + 1);
-  };
   let quoteEnd = -1;
   let noPairedQuoteAfter = false;
-  let pendingCommentStart = -1;
-  let tailBackslashRunStart = -1;
-  let tailBackslashRunCount = 0;
-  const updateLineTailState = (index, ch) => {
-    if (ch === CHAR_BACKSLASH) {
-      if (tailBackslashRunCount > 0 && tailBackslashRunStart + tailBackslashRunCount === index)
-        tailBackslashRunCount++;
-      else {
-        tailBackslashRunStart = index;
-        tailBackslashRunCount = 1;
-      }
-      return;
-    }
-    tailBackslashRunStart = -1;
-    tailBackslashRunCount = 0;
-  };
   for (let i = 0; i < sourceLength; ) {
-    const ch = source.charCodeAt(i);
-    if (ch === CHAR_CR || ch === CHAR_LF) {
-      const newlineWidth = ch === CHAR_CR && i + 1 < sourceLength && source.charCodeAt(i + 1) === CHAR_LF ? 2 : 1;
-      lineStarts.push(i + newlineWidth);
-      const isOddBackslashRun = (tailBackslashRunCount & 1) === 1;
-      pushTailBackslashMask(tailBackslashRunStart, tailBackslashRunCount);
-      if (pendingCommentStart >= 0) {
-        pushReplaceRange(pendingCommentStart, i);
-        commentSpans.push({ start: pendingCommentStart, end: i });
-        pendingCommentStart = -1;
-      }
-      if (isOddBackslashRun)
-        pushReplaceRange(i, i + newlineWidth);
-      else if (i > quoteEnd && newlineWidth === 2)
-        pushReplaceRange(i, i + 1);
-      tailBackslashRunStart = -1;
-      tailBackslashRunCount = 0;
-      i += newlineWidth;
-      continue;
-    }
-    if (i <= quoteEnd) {
-      if (!isNonLineWhitespace(ch))
-        updateLineTailState(i, ch);
-      i++;
-      continue;
-    }
-    if (ch === CHAR_QUOTE_DOUBLE) {
-      if (!noPairedQuoteAfter) {
+    const lineStart = i;
+    let commentStart = -1;
+    for (; i < sourceLength; i++) {
+      const ch = source.charCodeAt(i);
+      if (ch === CHAR_CR || ch === CHAR_LF)
+        break;
+      if (i <= quoteEnd || commentStart >= 0)
+        continue;
+      if (ch === CHAR_PERCENT) {
+        commentStart = i;
+      } else if (ch === CHAR_QUOTE_DOUBLE && !noPairedQuoteAfter) {
         quoteEnd = findClosingQuote(source, i, sourceLength);
         noPairedQuoteAfter = quoteEnd < 0;
       }
-    } else if (ch === CHAR_PERCENT) {
-      pendingCommentStart = i;
-      i++;
-      while (i < sourceLength) {
-        const c = source.charCodeAt(i);
-        if (c === CHAR_CR || c === CHAR_LF)
-          break;
-        i++;
-      }
-      continue;
     }
-    if (!isNonLineWhitespace(ch))
-      updateLineTailState(i, ch);
-    i++;
-  }
-  pushTailBackslashMask(tailBackslashRunStart, tailBackslashRunCount);
-  if (pendingCommentStart >= 0) {
-    pushReplaceRange(pendingCommentStart, sourceLength);
-    commentSpans.push({ start: pendingCommentStart, end: sourceLength });
+    let contentEnd = commentStart >= 0 ? commentStart : i;
+    while (contentEnd > lineStart && isNonLineWhitespace(source.charCodeAt(contentEnd - 1)))
+      contentEnd--;
+    let slashStart = contentEnd;
+    while (slashStart > lineStart && source.charCodeAt(slashStart - 1) === CHAR_BACKSLASH)
+      slashStart--;
+    for (let p = slashStart; p < contentEnd; p += 2)
+      pushReplaceRange(p, p + 1);
+    if (commentStart >= 0) {
+      pushReplaceRange(commentStart, i);
+      commentSpans.push({ start: commentStart, end: i });
+    }
+    if (i === sourceLength)
+      break;
+    const newlineWidth = source.charCodeAt(i) === CHAR_CR && source.charCodeAt(i + 1) === CHAR_LF ? 2 : 1;
+    const commentOnly = commentStart >= 0 && contentEnd === lineStart;
+    if (commentOnly || (contentEnd - slashStart) % 2 === 1)
+      pushReplaceRange(i, i + newlineWidth);
+    else if (i > quoteEnd && newlineWidth === 2)
+      pushReplaceRange(i, i + 1);
+    i += newlineWidth;
+    lineStarts.push(i);
   }
   if (replaceRanges.length === 0)
     return { maskedSource: source, lineStarts, commentSpans };
@@ -8898,6 +9396,401 @@ function skipSpacesBack(s, i, start = 0) {
   return i;
 }
 
+// node_modules/jpfun/dist/functions/head/index.js
+var FIELD_SLOT = {
+  title: "center",
+  subtitle: "center",
+  author: "right",
+  signature: "left",
+  tempo: "left",
+  left: "left",
+  center: "center",
+  right: "right"
+};
+var TEXT_PRESET = {
+  title: [2, "center"],
+  subtitle: [1, "center"],
+  author: [0.88, "right"]
+};
+var ITEM_GAP_EM = 0.25;
+var DEFAULT_GAP_PX = 5;
+var HEAD_STRETCH = 1e4;
+function sugarRow(span, content) {
+  return content.length === 1 && content[0] instanceof ASTBraceNode ? content[0] : new ASTBraceNode(span, content);
+}
+function findLineEnd(source, start, end = source.length) {
+  while (start < end && source[start] !== "\r" && source[start] !== "\n")
+    start++;
+  return start;
+}
+function stretch({ springConfig }, side) {
+  const alpha = side === "L" ? "alpha_L" : "alpha_R";
+  const beta = side === "L" ? "beta_L" : "beta_R";
+  springConfig[alpha] = springConfig[alpha] * HEAD_STRETCH;
+  springConfig[beta] = springConfig[beta] * 3 / HEAD_STRETCH;
+}
+var HeadBoundaryTemporal = class _HeadBoundaryTemporal extends TemporalNodeBase {
+  ast;
+  members = [];
+  slots = [];
+  constructor(ast) {
+    super();
+    this.ast = ast;
+  }
+  /** 边界零尺寸 */
+  prepareLayout() {
+  }
+  onTemporal(node) {
+    this.members.push(node);
+  }
+  createTracks() {
+    const { slots, gap: rowGap } = this.ast.owner;
+    return {
+      // 首边界的序号标识这一次出现：同一处源码（如宏）的多次展开各有自己的行
+      laneKey: `head/rows/${this.order}`,
+      hostIndex: null,
+      measure(members, host, scale = 1) {
+        const gap = rowGap * scale;
+        let index = 0;
+        const columns = slots.map((slot) => {
+          let first;
+          let bottom2 = 0;
+          const rows = slot.rows.map(() => {
+            const extent = members[index++];
+            if (!extent)
+              return null;
+            const offset = first ? bottom2 + gap - extent.top : 0;
+            first ??= extent;
+            bottom2 = offset + extent.bottom;
+            return { offset, extent };
+          });
+          return { rows, first, bottom: bottom2, height: bottom2 - (first?.top ?? 0) };
+        });
+        const [left, center, right] = columns;
+        const axis = host ? host.bottom - (center.first?.top ?? 0) : 0;
+        const bottom = axis + center.bottom + Math.max(left.height, right.height);
+        return columns.flatMap((slot) => {
+          const shift = slot === center ? axis : bottom - slot.bottom;
+          for (const row of slot.rows)
+            if (row)
+              row.offset += shift;
+          return slot.rows;
+        });
+      }
+    };
+  }
+  prepareHorizontal(_host, line, { lineOf, hostOf }) {
+    if (this.slots.length === 0)
+      return;
+    const boundary = this.members.find((node) => node.addon?.breakBefore);
+    if (boundary)
+      throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u90E8\u4E0D\u80FD\u6362\u884C\u6216\u6362\u9875\uFF1B\u7B2C\u4E00\u5C42\u5185\u5BB9\u5DF2\u7ECF\u8868\u793A\u89C6\u89C9\u884C", boundary.ast.sourceSpan);
+    if (this.members.some((node) => node.visual && lineOf(node) !== line.index)) {
+      throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8C31\u9762\u884C", this.ast.owner.sourceSpan);
+    }
+    const data = { cells: /* @__PURE__ */ new Map(), reach: /* @__PURE__ */ new Map() };
+    for (const node of this.members) {
+      const cell = node.visual && this.sideCellOf(node.ast);
+      if (!cell)
+        continue;
+      const hosts = data.cells.get(cell);
+      if (hosts)
+        hosts.push(hostOf(node));
+      else
+        data.cells.set(cell, [hostOf(node)]);
+    }
+    for (let c = line.columnOf(this.slots[0].start), end = line.columnOf(this.slots[2].end); c <= end; c++) {
+      const other = line.columns[c].find(({ node }) => node instanceof _HeadBoundaryTemporal && node.ast.owner !== this.ast.owner);
+      if (other)
+        throw new ErrorDiagnostic("E_HEAD_OVERLAP", "@head \u4E0D\u80FD\u5D4C\u5957\uFF0C\u4E5F\u4E0D\u80FD\u4E0E\u5E76\u5217\u7684 @head \u4EA4\u9519", other.node.ast.owner.sourceSpan);
+    }
+    const slots = this.slots.map((slot) => ({ start: hostOf(slot.start), end: hostOf(slot.end) }));
+    const [left, center, right] = slots;
+    left.start.springConfig.alpha_L = 0;
+    right.end.springConfig.alpha_R = 0;
+    stretch(center.start, "L");
+    stretch(center.end, "R");
+    this.slots.forEach((slot, index) => {
+      const side = index !== 1;
+      line.registerHorizontalLayoutHook([slot.start, slot.end], ({ start, end, edge, lock }) => {
+        lock(Infinity, void 0, (offsets) => {
+          let left2 = Infinity, right2 = -Infinity;
+          for (let c = start + 1; c < end; c++) {
+            left2 = Math.min(left2, offsets[c - start] - edge(c, "L"));
+            right2 = Math.max(right2, offsets[c - start] + edge(c, "R"));
+          }
+          return side || left2 > right2 ? [0, 0] : [left2, right2];
+        });
+        if (!side)
+          return;
+        for (let c = start; c <= end; c++) {
+          for (const { node } of line.columns[c])
+            data.reach.set(node, { WL: edge(c, "L", node), WR: edge(c, "R", node) });
+        }
+        const { start: from, end: to } = slots[index];
+        return () => this.packRows(this.ast.owner.slots[index], index === 0 ? from.box.x : to.box.x, data);
+      }, true);
+    });
+  }
+  packRows(slot, target, { cells, reach }) {
+    const gap = sizeOf(this) * ITEM_GAP_EM;
+    const fromLeft = slot.name === "left";
+    const direction = fromLeft ? 1 : -1;
+    for (const row of slot.rows) {
+      const rowCells = row instanceof ASTBraceNode ? row.content : [row];
+      let cursor = target;
+      for (let index = fromLeft ? 0 : rowCells.length - 1; index >= 0 && index < rowCells.length; index += direction) {
+        const members = cells.get(rowCells[index]);
+        if (!members)
+          continue;
+        let left = Infinity;
+        let right = -Infinity;
+        for (const member of members) {
+          const { x, w } = getLayoutBounds(member);
+          const anchor = member.box.x + member.box.anchor;
+          const { WL, WR } = reach.get(member.node) ?? { WL: -Infinity, WR: -Infinity };
+          left = Math.min(left, x, anchor - WL);
+          right = Math.max(right, x + w, anchor + WR);
+        }
+        const offset = cursor - (fromLeft ? left : right);
+        for (const member of members)
+          member.box.x += offset;
+        cursor += direction * (right - left + gap);
+      }
+    }
+  }
+  /** 找到成员所属侧栏行的顶层单元；复合节点内部成员会归回同一个直接子节点 */
+  sideCellOf(ast) {
+    let cell = ast;
+    while (cell.parent) {
+      const parent = cell.parent;
+      const slot = parent instanceof HeadSlotNode ? parent : parent instanceof ASTBraceNode && parent.parent instanceof HeadSlotNode ? parent.parent : null;
+      if (slot?.owner === this.ast.owner)
+        return slot.name === "center" ? null : cell;
+      cell = parent;
+    }
+    return null;
+  }
+};
+var HeadSlotNode = class extends ASTNodeBase {
+  owner;
+  name;
+  rows;
+  constructor(span, owner, name, rows) {
+    super(span, owner);
+    this.owner = owner;
+    this.name = name;
+    this.rows = rows;
+    for (const row of this.rows)
+      row.parent = this;
+  }
+  // 零宽边界需要字号契约，但字号由 Head 统一冻结，不在三个槽里重复保存
+  get size() {
+    return this.owner.size;
+  }
+  get children() {
+    return this.rows;
+  }
+  timeFlowModel(ctx) {
+    if (this.rows.length === 0)
+      return null;
+    const [left, center] = this.owner.slots;
+    const head = ctx.getTemporalNodes(left)[0];
+    return {
+      mode: "parallel",
+      children: this.rows,
+      tracks: head.createTracks(),
+      // 三槽分别合列，在同一纵向分组里各取连续的几条轨
+      memberOffset: this === left ? 0 : this === center ? left.rows.length : left.rows.length + center.rows.length
+    };
+  }
+  loweringEnter(ctx) {
+    const boundary = new HeadBoundaryTemporal(this);
+    if (this.name === "left")
+      ctx.beginLoweringGroup(this.owner, boundary);
+    return [boundary];
+  }
+  loweringExit() {
+    return [new HeadBoundaryTemporal(this)];
+  }
+  addRow(row) {
+    row.parent = this;
+    this.rows.push(row);
+  }
+};
+var HeadNode = class _HeadNode extends ASTFunctionNode {
+  static def = {
+    name: ["head"],
+    description: "\u5DE6\u3001\u4E2D\u3001\u53F3\u4E09\u533A\u5E03\u5C40",
+    details: `\u5E38\u7528\u4E8E\u8C31\u5934\uFF1A
+~~~jpfun
+@head(left={{@key(C) @meter(4,4)}},
+      center={@text(\u6807\u9898)}, right={@text(\u4F5C\u8005)})
+~~~
+**\u7B80\u5199**\uFF1A\u76F8\u90BB\u7684 \`H.*:\` \u884C\u5408\u5E76\u4E3A\u540C\u4E00\u4E2A\u8C31\u5934\uFF0C\u6BCF\u6761\u58F0\u660E\u751F\u6210\u6240\u5728\u533A\u7684\u4E00\u884C\uFF1B\u7A7A\u884C\u6216\u666E\u901A\u5185\u5BB9\u7ED3\u675F\u7EC4\u5408
+~~~jpfun
+H.title: \u6807\u9898
+H.subtitle: \u526F\u6807\u9898
+H.author: \u4F5C\u8005
+H.signature: 1=C 4/4
+H.tempo: 94
+~~~
+\`title\` / \`subtitle\` \u5C45\u4E2D\uFF0C\u5206\u522B\u9884\u8BBE\u5927\u3001\u5C0F\u5B57\u53F7\uFF1B\`author\` \u5C0F\u5B57\u53F7\u53F3\u5BF9\u9F50\uFF1B\`signature\` \u548C \`tempo\` \u653E\u5728\u5DE6\u533A\u3002\`H.left:\`\u3001\`H.center:\`\u3001\`H.right:\` \u53EF\u76F4\u63A5\u5199\u5BF9\u5E94\u533A\u7684\u96F6\u65F6\u957F\u5185\u5BB9\u3002\u4EE5 \`@\` \u6216 \`{\` \u5F00\u5934\u7684\u503C\u6309 jpFun \u89E3\u6790\uFF0C\u5176\u4F59\u6309\u5B57\u6BB5\u7684\u6587\u672C\u89C4\u5219\u5904\u7406\u3002`,
+    args: [
+      { name: "left", description: "\u5DE6\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u8C03\u6027\u3001\u62CD\u53F7\u4E0E\u901F\u5EA6\u8BB0\u53F7", type: "content" },
+      { name: "center", description: "\u4E2D\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u6807\u9898\u4E0E\u526F\u6807\u9898", type: "content" },
+      { name: "right", description: "\u53F3\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u4F5C\u8005\u4E0E\u7F72\u540D", type: "content" },
+      { name: "gap", description: "\u6BCF\u4E2A\u533A\u5185\u76F8\u90BB\u884C\u7684\u5782\u76F4\u95F4\u8DDD", type: "length", default: { px: DEFAULT_GAP_PX, em: 0 } }
+    ]
+  };
+  slots;
+  size;
+  gap;
+  createdBySugar = false;
+  get children() {
+    return this.slots;
+  }
+  static deSugarAtom(source, start, end) {
+    if (source[start] !== "H" || source[start + 1] !== ".")
+      return null;
+    let pos = start + 2;
+    while (pos < end && source[pos] >= "a" && source[pos] <= "z")
+      pos++;
+    const field = source.slice(start + 2, pos);
+    if (!Object.hasOwn(FIELD_SLOT, field) || source[pos] !== ":")
+      return null;
+    pos++;
+    const lineEnd = findLineEnd(source, pos, end);
+    const contentStart = skipSpaces(source, pos, lineEnd);
+    const explicitContent = source[contentStart] === "@" || source[contentStart] === "{";
+    const last = skipSpacesBack(source, lineEnd - 1, contentStart);
+    const contentSpan = explicitContent ? void 0 : { start: contentStart, end: Math.max(contentStart, last + 1) };
+    return {
+      next: explicitContent ? pos : lineEnd,
+      node: {
+        kind: "sugar",
+        data: { field, contentSpan },
+        span: { start, end: pos },
+        relation: _HeadNode.deSugarRelation,
+        syntaxKind: contentSpan && field !== "signature" && field !== "tempo" && contentSpan.start < contentSpan.end ? [{ kind: "operator", span: { start, end: pos } }, { kind: "string", span: contentSpan }] : void 0
+      }
+    };
+  }
+  static deSugarRelation(ctx, nodes, at) {
+    const sugar = nodes[at++];
+    const field = sugar.data.field;
+    let breakAt = at;
+    let span = sugar.data.contentSpan;
+    const sub2 = new ParserContext(ctx);
+    if (!span) {
+      for (; breakAt < nodes.length; breakAt++) {
+        const node = nodes[breakAt];
+        if (typeof node === "number" && (ctx.source[node] === "\r" || ctx.source[node] === "\n"))
+          break;
+        if (typeof node !== "number" && node.kind === "sugar" && node.relation === _HeadNode.deSugarRelation)
+          break;
+      }
+      sub2.makeNodes(nodes.slice(at, breakAt));
+      const last = sub2.nodes.at(-1)?.sourceSpan.end ?? sugar.span.end;
+      span = { start: skipSpaces(ctx.source, sugar.span.end, last), end: last };
+    } else if (span.start < span.end) {
+      sub2.makeNodes(_HeadNode.sugarCalls(field, span, ctx.source.slice(span.start, span.end)));
+    }
+    if (span.start >= span.end) {
+      throw new ErrorDiagnostic("E_HEAD_EMPTY_DECLARATION", "H.{field}: \u540E\u5FC5\u987B\u6709\u5185\u5BB9", sugar.span, { field });
+    }
+    const previous = ctx.nodes.at(-1);
+    const head = previous instanceof _HeadNode && previous.createdBySugar ? previous : new _HeadNode(sugar.span, /* @__PURE__ */ new Map(), ctx, null);
+    head.createdBySugar = true;
+    head.slots.find((slot) => slot.name === FIELD_SLOT[field]).addRow(sugarRow(span, sub2.nodes));
+    head.sourceSpan.end = span.end;
+    if (head !== previous)
+      ctx.pushNode(head);
+    const stop = nodes[breakAt];
+    if (typeof stop !== "number")
+      return breakAt;
+    let next = breakAt + 1;
+    if (ctx.source[stop] === "\r") {
+      const lf = nodes[next];
+      if (typeof lf === "number" && ctx.source[lf] === "\n")
+        next++;
+    }
+    return next;
+  }
+  static sugarCalls(field, span, text) {
+    const call = (name, args2, sourceSpan = span) => ({ kind: "call", typed: true, name, args: args2, span: sourceSpan });
+    if (field === "signature") {
+      const match = /^(1\s*=\s*(\S+))\s+((\d+)\s*\/\s*(\d+))$/.exec(text);
+      if (!match)
+        throw new ErrorDiagnostic("E_HEAD_INVALID_SIGNATURE", "H.signature \u7684\u683C\u5F0F\u5E94\u4E3A 1=C 4/4", span);
+      const keySpan = { start: span.start, end: span.start + match[1].length };
+      const meterSpan = { start: span.end - match[3].length, end: span.end };
+      return [
+        call("key", /* @__PURE__ */ new Map([[0, match[2]]]), keySpan),
+        call("meter", /* @__PURE__ */ new Map([[0, Number(match[4])], [1, Number(match[5])]]), meterSpan)
+      ];
+    }
+    if (field === "tempo") {
+      const bpm = Number(text);
+      if (!Number.isFinite(bpm) || bpm <= 0)
+        throw new ErrorDiagnostic("E_HEAD_INVALID_TEMPO", "H.tempo \u540E\u5FC5\u987B\u662F\u6B63\u6570", span);
+      return [call("tempo", /* @__PURE__ */ new Map([[0, bpm]]))];
+    }
+    const args = /* @__PURE__ */ new Map([[0, text]]);
+    const preset = TEXT_PRESET[field];
+    if (preset) {
+      args.set("size", { px: 0, em: preset[0] });
+      args.set("align", preset[1]);
+    }
+    return [call("text", args)];
+  }
+  constructor(span, args, ctx, parent = null) {
+    super(span, parent);
+    this.size = ctx.variables.fontsize;
+    const [left, center, right, gap] = this.getArgValue(args, ctx);
+    this.gap = ctx.length2px(gap);
+    const rows = (value) => {
+      if (!value)
+        return [];
+      const nodes = value instanceof ASTBraceNode ? value.content : [value];
+      return nodes.filter((node) => !(node instanceof ASTTextNode) || /\S/.test(node.toString(ctx.source)));
+    };
+    this.slots = [
+      new HeadSlotNode(span, this, "left", rows(left)),
+      new HeadSlotNode(span, this, "center", rows(center)),
+      new HeadSlotNode(span, this, "right", rows(right))
+    ];
+  }
+  loweringExit(ctx) {
+    const head = ctx.endLoweringGroup(this);
+    head.slots = this.slots.map((ast) => {
+      const [start, end] = ctx.getTemporalNodes(ast);
+      return { start, end };
+    });
+    head.slots[2].end.onTimeState = () => {
+      for (const node of head.members) {
+        if (!node.T.isZero()) {
+          throw new ErrorDiagnostic("E_HEAD_NONZERO_DURATION", "@head \u7684\u5185\u5BB9\u5FC5\u987B\u5168\u90E8\u4E3A\u96F6\u65F6\u957F", node.ast.sourceSpan);
+        }
+      }
+    };
+    return [];
+  }
+  toString(source) {
+    const slots = this.slots.filter((slot) => slot.rows.length > 0).map((slot) => {
+      const rows = slot.rows.map((row) => `    ${row.toString(source).replaceAll("\n", "\n    ")}`).join("\n");
+      return `  ${slot.name}={
+${rows}
+  }`;
+    });
+    if (this.gap !== DEFAULT_GAP_PX)
+      slots.push(`  gap=${this.gap}px`);
+    return `@head(
+${slots.join(",\n")}
+)`;
+  }
+};
+
 // node_modules/jpfun/dist/functions/note/noteName.js
 function isLetterNote(ch) {
   return ch >= "A" && ch <= "G" || ch === "X" || ch === "Z";
@@ -9253,6 +10146,7 @@ var KeyNode = class extends ASTFunctionNode {
 var PREFIX = "1=";
 var KeyTemporalNode = class extends TemporalNodeBase {
   ast;
+  mergeKey = MERGE_KEY_TONALITY;
   constructor(ast) {
     super();
     this.ast = ast;
@@ -9283,642 +10177,6 @@ var KeyTemporalNode = class extends TemporalNodeBase {
     for (const placed of data.accidentals)
       paintAccidental(painter, placed, box, "#000");
     painter.drawText(this.ast.displayName, box.x + data.nameX, box.y + data.textBaselineY, style);
-  }
-};
-
-// node_modules/jpfun/dist/functions/tempo/glyph.js
-var GLYPH_EM = 11;
-var WIDTH = 3.864;
-var HEIGHT = 10.88;
-var STEM_LEFT = 3.304;
-var QUARTER_NOTE_COMMANDS = deepFreeze([
-  { op: "M", x: 3.864, y: 8.5 },
-  { op: "Q", cx: 3.864, cy: 9.228, x: 3.5, y: 9.76 },
-  { op: "Q", cx: 3.136, cy: 10.292, x: 2.555, y: 10.586 },
-  { op: "Q", cx: 1.974, cy: 10.88, x: 1.302, y: 10.88 },
-  { op: "Q", cx: 0.826, cy: 10.88, x: 0.413, y: 10.621 },
-  { op: "Q", cx: 0, cy: 10.362, x: 0, y: 9.844 },
-  { op: "Q", cx: 0, cy: 9.34, x: 0.364, y: 8.899 },
-  { op: "Q", cx: 0.728, cy: 8.458, x: 1.288, y: 8.185 },
-  { op: "Q", cx: 1.848, cy: 7.912, x: 2.422, y: 7.912 },
-  { op: "Q", cx: 2.968, cy: 7.912, x: 3.304, y: 8.094 },
-  { op: "L", x: 3.304, y: 0 },
-  { op: "L", x: 3.864, y: 0 },
-  { op: "Z" }
-]);
-function prepareQuarterNote(size) {
-  const scale = size / GLYPH_EM;
-  return {
-    w: WIDTH * scale,
-    h: HEIGHT * scale,
-    stemCenterX: (STEM_LEFT + WIDTH) / 2 * scale,
-    commands: QUARTER_NOTE_COMMANDS,
-    scale
-  };
-}
-
-// node_modules/jpfun/dist/functions/tempo/index.js
-var TempoNode = class extends ASTFunctionNode {
-  static def = {
-    name: ["tempo"],
-    description: "\u8BBE\u7F6E\u65F6\u95F4\u7EBF\u4E0A\u7684\u901F\u5EA6",
-    details: `~~~jpfun
-@tempo(96)
-~~~
-\u901F\u5EA6\u4ECE\u5F53\u524D\u65F6\u95F4\u4F4D\u7F6E\u8D77\u751F\u6548\uFF1B\u7528 \`1 ^ @tempo(96)\` \u53EF\u5C06\u8BB0\u53F7\u53E0\u5728\u97F3\u7B26\u4E0A\u65B9`,
-    args: [
-      {
-        name: "bpm",
-        description: "\u6BCF\u5206\u949F\u56DB\u5206\u97F3\u7B26\u6570",
-        type: "number",
-        default: null
-      },
-      {
-        name: "size",
-        description: "\u901F\u5EA6\u8BB0\u53F7\u5B57\u53F7",
-        type: "length",
-        default: { px: 0, em: 1 }
-      }
-    ]
-  };
-  bpm;
-  size;
-  font;
-  constructor(sourceSpan, args, ctx, parent = null) {
-    super(sourceSpan, parent);
-    const [bpm, size] = this.getArgValue(args, ctx);
-    if (!Number.isFinite(bpm) || bpm <= 0)
-      ctx.diagnostics.push(new WarningDiagnostic("W_TEMPO_INVALID", "@tempo \u7684 bpm \u5FC5\u987B\u662F\u6B63\u6570\uFF08\u5F53\u524D\u4E3A {bpm}\uFF09\uFF0C\u64AD\u653E\u65F6\u5C06\u4FDD\u6301\u539F\u901F\u5EA6", sourceSpan, { bpm }));
-    this.bpm = bpm;
-    this.size = this.positiveLength(ctx, size);
-    this.font = ctx.variables.font;
-  }
-  loweringEnter() {
-    return [new TempoTemporalNode(this)];
-  }
-  toString() {
-    return `@tempo(${this.bpm}, size=${this.size}px)`;
-  }
-};
-var TempoTemporalNode = class extends TemporalNodeBase {
-  ast;
-  constructor(ast) {
-    super();
-    this.ast = ast;
-  }
-  onPlaybackState(state) {
-    const { bpm } = this.ast;
-    if (Number.isFinite(bpm) && bpm > 0)
-      state.bpm = bpm;
-  }
-  prepareLayout(host, context) {
-    const { box } = host;
-    const size = sizeOf(this);
-    const glyph = prepareQuarterNote(size);
-    const text = `= ${this.ast.bpm}`;
-    const style = Object.freeze({ fontSize: size, fontFamily: this.ast.font, fill: "#000" });
-    const metrics = context.textMeasurer.measureText(text, style);
-    const textTop = Math.max(0, glyph.h - metrics.baseline);
-    const textX = glyph.w + size * 0.26;
-    host.data = { glyph, text, style, textX, textBaselineY: textTop + metrics.baseline };
-    box.w = textX + metrics.w;
-    box.h = textTop + metrics.h;
-    box.anchor = glyph.stemCenterX;
-    box.visualAxis = textTop + metrics.h / 2;
-  }
-  paint({ box, data }, painter) {
-    const { glyph } = data;
-    painter.drawPath(glyph.commands, { fill: "#000" }, {
-      x: box.x,
-      y: box.y + data.textBaselineY - glyph.h,
-      scaleX: glyph.scale,
-      scaleY: glyph.scale
-    });
-    painter.drawText(data.text, box.x + data.textX, box.y + data.textBaselineY, data.style);
-  }
-};
-
-// node_modules/jpfun/dist/functions/text/index.js
-var TextNode = class _TextNode extends ASTFunctionNode {
-  static def = {
-    name: ["text"],
-    description: "\u6587\u672C\u6807\u8BB0",
-    details: `~~~jpfun
-@text(\u8FDB\u5165\u4E3B\u9898, size=0.8em, align=center)
-~~~
-**\u7B80\u5199**\uFF1A\u76F4\u63A5\u5199\u53CC\u5F15\u53F7\u6587\u672C\uFF0C\u5982 \`"\u8FDB\u5165\u4E3B\u9898"\`\uFF1B\u53EF\u8DE8\u884C\uFF0C\u53CC\u5F15\u53F7\u987B\u914D\u5BF9\u3002
-
-\u652F\u6301 \`*\u659C\u4F53*\`\u3001\`**\u7C97\u4F53**\`\u3001\`_\u4E0B\u5212\u7EBF_\`\u3001\`^\u4E0A\u6807^\`\uFF08\u518D\u6B21\u51FA\u73B0\u5373\u5173\u95ED\uFF0C\u4E0D\u5173\u95ED\u5219\u4E00\u76F4\u751F\u6548\uFF1B\u5199 \`\\*\`\u3001\`\\_\`\u3001\`\\^\` \u663E\u793A\u539F\u5B57\u7B26\uFF09\u3002\u652F\u6301 \`\\uE050\` \u5F62\u5F0F\u7684 Unicode \u8F6C\u4E49\uFF1B\u53CD\u659C\u6760\u5199 \`\\\\\`\u3002`,
-    args: [
-      {
-        type: "string",
-        description: "\u6587\u672C\u5185\u5BB9\uFF0C\u53EF\u76F4\u63A5\u6362\u884C\uFF1B\u542B\u9017\u53F7\u7B49\u6B67\u4E49\u5B57\u7B26\u65F6\u9700\u52A0\u5F15\u53F7",
-        default: null
-      },
-      {
-        name: "size",
-        description: "\u6587\u672C\u5B57\u53F7",
-        type: "length",
-        default: { px: 0, em: 0.8 }
-        // 常用于标记，默认小一些
-      },
-      {
-        name: "lineheight",
-        description: "\u76F8\u5BF9\u81EA\u8EAB\u5B57\u53F7\u7684\u884C\u9AD8\u500D\u6570",
-        type: "number",
-        default: 1.25
-        // 相对自身字号的倍数
-      },
-      {
-        name: "align",
-        description: "\u6587\u672C\u5BF9\u9F50\u65B9\u5F0F\uFF1A`left`\u3001`center` \u6216 `right`",
-        type: "string",
-        default: "left"
-      },
-      {
-        name: "font",
-        description: "\u6587\u672C\u5B57\u4F53\uFF0C\u7A7A\u503C\u6CBF\u7528\u5F53\u524D\u5B57\u4F53\u8BBE\u7F6E",
-        type: "string",
-        default: ""
-      }
-    ]
-  };
-  static deSugarAtom(source, start, end) {
-    if (source[start] !== '"')
-      return null;
-    const close = findClosingQuote(source, start, end);
-    if (close < 0)
-      return null;
-    const node = {
-      kind: "sugar",
-      span: { start, end: close + 1 },
-      syntaxKind: "string",
-      relation: _TextNode.deSugarRelation
-    };
-    return { next: close + 1, node };
-  }
-  static deSugarRelation(ctx, nodes, at) {
-    const node = nodes[at];
-    ctx.pushNode(new _TextNode(node.span, /* @__PURE__ */ new Map([[0, ctx.parseText(node.span)]]), ctx, null));
-    return at + 1;
-  }
-  text;
-  size;
-  lineHeight;
-  align;
-  font;
-  constructor(sourceSpan, args, ctx, parent = null) {
-    super(sourceSpan, parent);
-    const [text, size, lineHeight, align, font] = this.getArgValue(args, ctx);
-    this.font = font || ctx.variables.font;
-    if (align !== "left" && align !== "center" && align !== "right") {
-      throw new ErrorDiagnostic("E_TEXT_INVALID_ALIGN", "@text \u7684 align \u53C2\u6570\u5FC5\u987B\u662F 'left'\u3001'center' \u6216 'right'", sourceSpan);
-    }
-    this.text = text.replace(/\r?\n/g, "\n");
-    this.size = this.positiveLength(ctx, size);
-    this.lineHeight = lineHeight;
-    this.align = align;
-  }
-  loweringEnter() {
-    return [new TextTemporalNode(this)];
-  }
-  toString() {
-    return `@text(${quoteSourceString(this.text)}, size=${this.size}px, lineheight=${this.lineHeight}, align=${this.align}, font=${quoteSourceString(this.font)})`;
-  }
-};
-var TextTemporalNode = class extends TemporalNodeBase {
-  ast;
-  constructor(ast) {
-    super();
-    this.ast = ast;
-    this.mergeKey = MERGE_KEY_DEFAULT;
-  }
-  prepareLayout(host, context) {
-    const { text, align, font, lineHeight } = this.ast;
-    const size = sizeOf(this);
-    const { box } = host;
-    const style = { fontSize: size, fontFamily: font, fill: "#000", textAlign: align };
-    const lines = host.data = parseRichText(text).map((runs) => prepareRichLine(runs, style, context.textMeasurer));
-    const first = lines[0];
-    const width = Math.max(...lines.map((l) => l.w));
-    box.w = width;
-    box.h = (lines.length - 1) * lineHeight * size + first.h;
-    box.visualAxis = box.h / 2;
-    if (align === "center")
-      box.anchor = width / 2;
-    else {
-      const edgeIdx = align === "right" ? -1 : 0;
-      const edgeRun = first.runs.at(edgeIdx);
-      const half = edgeRun ? context.textMeasurer.measureText([...edgeRun.text].at(edgeIdx), edgeRun.style).w / 2 : 0;
-      box.anchor = align === "right" ? width - half : half;
-    }
-  }
-  paint({ box, data: lines }, painter) {
-    const { align, lineHeight } = this.ast;
-    const step = lineHeight * lines[0].style.fontSize;
-    const x = box.x + (align === "center" ? box.w / 2 : align === "right" ? box.w : 0);
-    let y = box.y + lines[0].baseline;
-    for (const line of lines) {
-      paintRichLine(painter, line, x, y);
-      y += step;
-    }
-  }
-};
-
-// node_modules/jpfun/dist/functions/head/index.js
-var FIELD_SLOT = {
-  title: "center",
-  subtitle: "center",
-  author: "right",
-  signature: "left",
-  tempo: "left",
-  left: "left",
-  center: "center",
-  right: "right"
-};
-var TEXT_PRESET = {
-  title: [2, "center"],
-  subtitle: [1, "center"],
-  author: [0.88, "right"]
-};
-var ITEM_GAP_EM = 0.25;
-var DEFAULT_GAP_PX = 5;
-var HEAD_STRETCH = 1e4;
-function sugarRow(span, content) {
-  return content.length === 1 && content[0] instanceof ASTBraceNode ? content[0] : new ASTBraceNode(span, content);
-}
-function findLineEnd(source, start, end = source.length) {
-  while (start < end && source[start] !== "\r" && source[start] !== "\n")
-    start++;
-  return start;
-}
-function stretch({ springConfig }, side) {
-  const alpha = side === "L" ? "alpha_L" : "alpha_R";
-  const beta = side === "L" ? "beta_L" : "beta_R";
-  springConfig[alpha] = springConfig[alpha] * HEAD_STRETCH;
-  springConfig[beta] = springConfig[beta] * 3 / HEAD_STRETCH;
-}
-var HeadBoundaryTemporal = class _HeadBoundaryTemporal extends TemporalNodeBase {
-  ast;
-  members = [];
-  slots = [];
-  constructor(ast) {
-    super();
-    this.ast = ast;
-  }
-  /** 边界零尺寸 */
-  prepareLayout() {
-  }
-  onTemporal(node) {
-    this.members.push(node);
-  }
-  createTracks() {
-    const { slots, gap: rowGap } = this.ast.owner;
-    return {
-      // 首边界的序号标识这一次出现：同一处源码（如宏）的多次展开各有自己的行
-      laneKey: `head/rows/${this.order}`,
-      hostIndex: null,
-      measure(members, host, scale = 1) {
-        const gap = rowGap * scale;
-        let index = 0;
-        const columns = slots.map((slot) => {
-          let first;
-          let bottom2 = 0;
-          const rows = slot.rows.map(() => {
-            const extent = members[index++];
-            if (!extent)
-              return null;
-            const offset = first ? bottom2 + gap - extent.top : 0;
-            first ??= extent;
-            bottom2 = offset + extent.bottom;
-            return { offset, extent };
-          });
-          return { rows, first, bottom: bottom2, height: bottom2 - (first?.top ?? 0) };
-        });
-        const [left, center, right] = columns;
-        const axis = host ? host.bottom - (center.first?.top ?? 0) : 0;
-        const bottom = axis + center.bottom + Math.max(left.height, right.height);
-        return columns.flatMap((slot) => {
-          const shift = slot === center ? axis : bottom - slot.bottom;
-          for (const row of slot.rows)
-            if (row)
-              row.offset += shift;
-          return slot.rows;
-        });
-      }
-    };
-  }
-  prepareHorizontal(_host, line, { lineOf, hostOf }) {
-    if (this.slots.length === 0)
-      return;
-    const boundary = this.members.find((node) => node.addon?.breakBefore);
-    if (boundary)
-      throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u90E8\u4E0D\u80FD\u6362\u884C\u6216\u6362\u9875\uFF1B\u7B2C\u4E00\u5C42\u5185\u5BB9\u5DF2\u7ECF\u8868\u793A\u89C6\u89C9\u884C", boundary.ast.sourceSpan);
-    if (this.members.some((node) => node.visual && lineOf(node) !== line.index)) {
-      throw new ErrorDiagnostic("E_HEAD_INTERNAL_BREAK", "@head \u7684\u5185\u5BB9\u4E0D\u80FD\u8DE8\u8C31\u9762\u884C", this.ast.owner.sourceSpan);
-    }
-    const data = { cells: /* @__PURE__ */ new Map(), reach: /* @__PURE__ */ new Map() };
-    for (const node of this.members) {
-      const cell = node.visual && this.sideCellOf(node.ast);
-      if (!cell)
-        continue;
-      const hosts = data.cells.get(cell);
-      if (hosts)
-        hosts.push(hostOf(node));
-      else
-        data.cells.set(cell, [hostOf(node)]);
-    }
-    for (let c = line.columnOf(this.slots[0].start), end = line.columnOf(this.slots[2].end); c <= end; c++) {
-      const other = line.columns[c].find(({ node }) => node instanceof _HeadBoundaryTemporal && node.ast.owner !== this.ast.owner);
-      if (other)
-        throw new ErrorDiagnostic("E_HEAD_OVERLAP", "@head \u4E0D\u80FD\u5D4C\u5957\uFF0C\u4E5F\u4E0D\u80FD\u4E0E\u5E76\u5217\u7684 @head \u4EA4\u9519", other.node.ast.owner.sourceSpan);
-    }
-    const slots = this.slots.map((slot) => ({ start: hostOf(slot.start), end: hostOf(slot.end) }));
-    const [left, center, right] = slots;
-    left.start.springConfig.alpha_L = 0;
-    right.end.springConfig.alpha_R = 0;
-    stretch(center.start, "L");
-    stretch(center.end, "R");
-    this.slots.forEach((slot, index) => {
-      const side = index !== 1;
-      line.registerHorizontalLayoutHook([slot.start, slot.end], ({ start, end, edge, lock }) => {
-        lock(Infinity, void 0, (offsets) => {
-          let left2 = Infinity, right2 = -Infinity;
-          for (let c = start + 1; c < end; c++) {
-            left2 = Math.min(left2, offsets[c - start] - edge(c, "L"));
-            right2 = Math.max(right2, offsets[c - start] + edge(c, "R"));
-          }
-          return side || left2 > right2 ? [0, 0] : [left2, right2];
-        });
-        if (!side)
-          return;
-        for (let c = start; c <= end; c++) {
-          for (const { node } of line.columns[c])
-            data.reach.set(node, { WL: edge(c, "L", node), WR: edge(c, "R", node) });
-        }
-        const { start: from, end: to } = slots[index];
-        return () => this.packRows(this.ast.owner.slots[index], index === 0 ? from.box.x : to.box.x, data);
-      }, true);
-    });
-  }
-  packRows(slot, target, { cells, reach }) {
-    const gap = sizeOf(this) * ITEM_GAP_EM;
-    const fromLeft = slot.name === "left";
-    const direction = fromLeft ? 1 : -1;
-    for (const row of slot.rows) {
-      const rowCells = row instanceof ASTBraceNode ? row.content : [row];
-      let cursor = target;
-      for (let index = fromLeft ? 0 : rowCells.length - 1; index >= 0 && index < rowCells.length; index += direction) {
-        const members = cells.get(rowCells[index]);
-        if (!members)
-          continue;
-        let left = Infinity;
-        let right = -Infinity;
-        for (const member of members) {
-          const { x, w } = getLayoutBounds(member);
-          const anchor = member.box.x + member.box.anchor;
-          const { WL, WR } = reach.get(member.node) ?? { WL: -Infinity, WR: -Infinity };
-          left = Math.min(left, x, anchor - WL);
-          right = Math.max(right, x + w, anchor + WR);
-        }
-        const offset = cursor - (fromLeft ? left : right);
-        for (const member of members)
-          member.box.x += offset;
-        cursor += direction * (right - left + gap);
-      }
-    }
-  }
-  /** 找到成员所属侧栏行的顶层单元；复合节点内部成员会归回同一个直接子节点 */
-  sideCellOf(ast) {
-    let cell = ast;
-    while (cell.parent) {
-      const parent = cell.parent;
-      const slot = parent instanceof HeadSlotNode ? parent : parent instanceof ASTBraceNode && parent.parent instanceof HeadSlotNode ? parent.parent : null;
-      if (slot?.owner === this.ast.owner)
-        return slot.name === "center" ? null : cell;
-      cell = parent;
-    }
-    return null;
-  }
-};
-var HeadSlotNode = class extends ASTNodeBase {
-  owner;
-  name;
-  rows;
-  constructor(span, owner, name, rows) {
-    super(span, owner);
-    this.owner = owner;
-    this.name = name;
-    this.rows = rows;
-    for (const row of this.rows)
-      row.parent = this;
-  }
-  // 零宽边界需要字号契约，但字号由 Head 统一冻结，不在三个槽里重复保存
-  get size() {
-    return this.owner.size;
-  }
-  get children() {
-    return this.rows;
-  }
-  timeFlowModel(ctx) {
-    if (this.rows.length === 0)
-      return null;
-    const [left, center] = this.owner.slots;
-    const head = ctx.getTemporalNodes(left)[0];
-    return {
-      mode: "parallel",
-      children: this.rows,
-      tracks: head.createTracks(),
-      // 三槽分别合列，在同一纵向分组里各取连续的几条轨
-      memberOffset: this === left ? 0 : this === center ? left.rows.length : left.rows.length + center.rows.length
-    };
-  }
-  loweringEnter(ctx) {
-    const boundary = new HeadBoundaryTemporal(this);
-    if (this.name === "left")
-      ctx.beginLoweringGroup(this.owner, boundary);
-    return [boundary];
-  }
-  loweringExit() {
-    return [new HeadBoundaryTemporal(this)];
-  }
-  addRow(row) {
-    row.parent = this;
-    this.rows.push(row);
-  }
-};
-var HeadNode = class _HeadNode extends ASTFunctionNode {
-  static def = {
-    name: ["head"],
-    description: "\u5DE6\u3001\u4E2D\u3001\u53F3\u4E09\u533A\u5E03\u5C40",
-    details: `\u5E38\u7528\u4E8E\u8C31\u5934\uFF1A
-~~~jpfun
-@head(left={{@key(C) @meter(4,4)}},
-      center={@text(\u6807\u9898)}, right={@text(\u4F5C\u8005)})
-~~~
-**\u7B80\u5199**\uFF1A\u76F8\u90BB\u7684 \`H.*:\` \u884C\u5408\u5E76\u4E3A\u540C\u4E00\u4E2A\u8C31\u5934\uFF0C\u6BCF\u6761\u58F0\u660E\u751F\u6210\u6240\u5728\u533A\u7684\u4E00\u884C\uFF1B\u7A7A\u884C\u6216\u666E\u901A\u5185\u5BB9\u7ED3\u675F\u7EC4\u5408
-~~~jpfun
-H.title: \u6807\u9898
-H.subtitle: \u526F\u6807\u9898
-H.author: \u4F5C\u8005
-H.signature: 1=C 4/4
-H.tempo: 94
-~~~
-\`title\` / \`subtitle\` \u5C45\u4E2D\uFF0C\u5206\u522B\u9884\u8BBE\u5927\u3001\u5C0F\u5B57\u53F7\uFF1B\`author\` \u5C0F\u5B57\u53F7\u53F3\u5BF9\u9F50\uFF1B\`signature\` \u548C \`tempo\` \u653E\u5728\u5DE6\u533A\u3002\`H.left:\`\u3001\`H.center:\`\u3001\`H.right:\` \u53EF\u76F4\u63A5\u5199\u5BF9\u5E94\u533A\u7684\u96F6\u65F6\u957F\u5185\u5BB9\u3002\u4EE5 \`@\` \u6216 \`{\` \u5F00\u5934\u7684\u503C\u6309 jpFun \u89E3\u6790\uFF0C\u5176\u4F59\u6309\u5B57\u6BB5\u7684\u6587\u672C\u89C4\u5219\u5904\u7406\u3002`,
-    args: [
-      { name: "left", description: "\u5DE6\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u8C03\u6027\u3001\u62CD\u53F7\u4E0E\u901F\u5EA6\u8BB0\u53F7", type: "content" },
-      { name: "center", description: "\u4E2D\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u6807\u9898\u4E0E\u526F\u6807\u9898", type: "content" },
-      { name: "right", description: "\u53F3\u533A\u96F6\u65F6\u957F\u5185\u5BB9\uFF0C\u5982\u4F5C\u8005\u4E0E\u7F72\u540D", type: "content" },
-      { name: "gap", description: "\u6BCF\u4E2A\u533A\u5185\u76F8\u90BB\u884C\u7684\u5782\u76F4\u95F4\u8DDD", type: "length", default: { px: DEFAULT_GAP_PX, em: 0 } }
-    ]
-  };
-  slots;
-  size;
-  gap;
-  createdBySugar = false;
-  get children() {
-    return this.slots;
-  }
-  static deSugarAtom(source, start, end) {
-    if (source[start] !== "H" || source[start + 1] !== ".")
-      return null;
-    let pos = start + 2;
-    while (pos < end && source[pos] >= "a" && source[pos] <= "z")
-      pos++;
-    const field = source.slice(start + 2, pos);
-    if (!Object.hasOwn(FIELD_SLOT, field) || source[pos] !== ":")
-      return null;
-    pos++;
-    const lineEnd = findLineEnd(source, pos, end);
-    const contentStart = skipSpaces(source, pos, lineEnd);
-    const explicitContent = source[contentStart] === "@" || source[contentStart] === "{";
-    const last = skipSpacesBack(source, lineEnd - 1, contentStart);
-    const contentSpan = explicitContent ? void 0 : { start: contentStart, end: Math.max(contentStart, last + 1) };
-    return {
-      next: explicitContent ? pos : lineEnd,
-      node: {
-        kind: "sugar",
-        data: { field, contentSpan },
-        span: { start, end: pos },
-        relation: _HeadNode.deSugarRelation,
-        syntaxKind: contentSpan && field !== "signature" && field !== "tempo" && contentSpan.start < contentSpan.end ? [{ kind: "operator", span: { start, end: pos } }, { kind: "string", span: contentSpan }] : void 0
-      }
-    };
-  }
-  static deSugarRelation(ctx, nodes, at) {
-    const sugar = nodes[at++];
-    const field = sugar.data.field;
-    let breakAt = at;
-    let span = sugar.data.contentSpan;
-    let parsed;
-    if (!span) {
-      for (; breakAt < nodes.length; breakAt++) {
-        const node = nodes[breakAt];
-        if (typeof node === "number" && (ctx.source[node] === "\r" || ctx.source[node] === "\n"))
-          break;
-        if (typeof node !== "number" && node.kind === "sugar" && node.relation === _HeadNode.deSugarRelation)
-          break;
-      }
-      const sub2 = new ParserContext(ctx);
-      sub2.makeNodes(nodes.slice(at, breakAt));
-      parsed = sub2.nodes;
-      const last = parsed.at(-1)?.sourceSpan.end ?? sugar.span.end;
-      span = { start: skipSpaces(ctx.source, sugar.span.end, last), end: last };
-    }
-    if (span.start >= span.end) {
-      throw new ErrorDiagnostic("E_HEAD_EMPTY_DECLARATION", "H.{field}: \u540E\u5FC5\u987B\u6709\u5185\u5BB9", sugar.span, { field });
-    }
-    const text = ctx.source.slice(span.start, span.end);
-    const previous = ctx.nodes.at(-1);
-    const head = previous instanceof _HeadNode && previous.createdBySugar ? previous : new _HeadNode(sugar.span, /* @__PURE__ */ new Map(), ctx, null);
-    head.createdBySugar = true;
-    head.slots.find((slot) => slot.name === FIELD_SLOT[field]).addRow(_HeadNode.parseSugarRow(ctx, field, span, text, parsed));
-    head.sourceSpan.end = span.end;
-    if (head !== previous)
-      ctx.pushNode(head);
-    const stop = nodes[breakAt];
-    if (typeof stop !== "number")
-      return breakAt;
-    let next = breakAt + 1;
-    if (ctx.source[stop] === "\r") {
-      const lf = nodes[next];
-      if (typeof lf === "number" && ctx.source[lf] === "\n")
-        next++;
-    }
-    return next;
-  }
-  static parseSugarRow(ctx, field, span, text, parsed) {
-    if (parsed !== void 0)
-      return sugarRow(span, parsed);
-    if (field === "signature") {
-      const match = /^(1\s*=\s*(\S+))\s+((\d+)\s*\/\s*(\d+))$/.exec(text);
-      if (!match)
-        throw new ErrorDiagnostic("E_HEAD_INVALID_SIGNATURE", "H.signature \u7684\u683C\u5F0F\u5E94\u4E3A 1=C 4/4", span);
-      const keySpan = { start: span.start, end: span.start + match[1].length };
-      const meterSpan = { start: span.end - match[3].length, end: span.end };
-      return sugarRow(span, [
-        new KeyNode(keySpan, /* @__PURE__ */ new Map([["tonality", match[2]]]), ctx, null),
-        new MeterNode(meterSpan, /* @__PURE__ */ new Map([["num", Number(match[4])], ["den", Number(match[5])]]), ctx, null)
-      ]);
-    }
-    if (field === "tempo") {
-      const bpm = Number(text);
-      if (!Number.isFinite(bpm) || bpm <= 0)
-        throw new ErrorDiagnostic("E_HEAD_INVALID_TEMPO", "H.tempo \u540E\u5FC5\u987B\u662F\u6B63\u6570", span);
-      return sugarRow(span, [new TempoNode(span, /* @__PURE__ */ new Map([["bpm", bpm]]), ctx, null)]);
-    }
-    const args = /* @__PURE__ */ new Map([[0, text]]);
-    const preset = TEXT_PRESET[field];
-    if (preset) {
-      args.set("size", { px: 0, em: preset[0] });
-      args.set("align", preset[1]);
-    }
-    return sugarRow(span, [new TextNode(span, args, ctx, null)]);
-  }
-  constructor(span, args, ctx, parent = null) {
-    super(span, parent);
-    this.size = ctx.variables.fontsize;
-    const [left, center, right, gap] = this.getArgValue(args, ctx);
-    this.gap = ctx.length2px(gap);
-    const rows = (value) => {
-      if (!value)
-        return [];
-      const nodes = value instanceof ASTBraceNode ? value.content : [value];
-      return nodes.filter((node) => !(node instanceof ASTTextNode) || /\S/.test(node.toString(ctx.source)));
-    };
-    this.slots = [
-      new HeadSlotNode(span, this, "left", rows(left)),
-      new HeadSlotNode(span, this, "center", rows(center)),
-      new HeadSlotNode(span, this, "right", rows(right))
-    ];
-  }
-  loweringExit(ctx) {
-    const head = ctx.endLoweringGroup(this);
-    head.slots = this.slots.map((ast) => {
-      const [start, end] = ctx.getTemporalNodes(ast);
-      return { start, end };
-    });
-    head.slots[2].end.onTimeState = () => {
-      for (const node of head.members) {
-        if (!node.T.isZero()) {
-          throw new ErrorDiagnostic("E_HEAD_NONZERO_DURATION", "@head \u7684\u5185\u5BB9\u5FC5\u987B\u5168\u90E8\u4E3A\u96F6\u65F6\u957F", node.ast.sourceSpan);
-        }
-      }
-    };
-    return [];
-  }
-  toString(source) {
-    const slots = this.slots.filter((slot) => slot.rows.length > 0).map((slot) => {
-      const rows = slot.rows.map((row) => `    ${row.toString(source).replaceAll("\n", "\n    ")}`).join("\n");
-      return `  ${slot.name}={
-${rows}
-  }`;
-    });
-    if (this.gap !== DEFAULT_GAP_PX)
-      slots.push(`  gap=${this.gap}px`);
-    return `@head(
-${slots.join(",\n")}
-)`;
   }
 };
 
@@ -9972,7 +10230,7 @@ var BrNode = class extends ASTFunctionNode {
   lineGap;
   loweringEnter() {
     const br = new TemporalNodeBase();
-    br.mergeKey = -1;
+    br.mergeKey = MERGE_KEY_BREAK;
     br.addon = { breakBefore: this.lineGap };
     return [br];
   }
@@ -10131,6 +10389,10 @@ var NoteNode = class extends ASTFunctionNode {
 var NOTE_GLYPH = { "8": "", "9": "X" };
 var NoteTemporalNode = class extends TemporalNodeBase {
   ast;
+  mergeKey = MERGE_KEY_DEFAULT;
+  get noteRole() {
+    return this.ast.name === "0" || this.ast.name === "8" ? "silent" : "attack";
+  }
   // 时间固化后的参数
   resolvedMidi = null;
   // 按调性解析的记谱音高，不含播放偏移
@@ -10151,7 +10413,6 @@ var NoteTemporalNode = class extends TemporalNodeBase {
     super();
     this.ast = ast;
     this.T.set(1);
-    this.mergeKey = MERGE_KEY_DEFAULT;
     this.name = ast.name;
     this.acc = ast.acc;
     this.octave = ast.octave;
@@ -10228,44 +10489,35 @@ var NoteTemporalNode = class extends TemporalNodeBase {
   /** 固化记谱位置的音高，并保留基于该调性的相对移调能力 */
   onTimeState(state) {
     const keySignature = this.keySignature = state.keySignature;
-    this.resolvedMidi = resolveNoteMidi(this.name, this.acc, this.octave, keySignature);
-    if (this.name >= "0" && this.name <= "9") {
-      if (this.name === "0" || this.name >= "8") {
-        this.octave = 0;
-        this.acc = "";
-      }
-    } else {
-      const jianpuPitch = resolveLetterNameToJianpu(this.name, this.acc, this.octave, keySignature);
-      if (jianpuPitch) {
-        this.name = jianpuPitch.renderName;
-        this.acc = jianpuPitch.renderAcc;
-        this.octave = jianpuPitch.renderOctave;
-      }
+    const midi = this.resolvedMidi = resolveNoteMidi(this.name, this.acc, this.octave, keySignature);
+    if (midi === null) {
+      this.octave = 0;
+      this.acc = "";
+      return;
+    }
+    const digit = /^[1-7]$/.test(this.name);
+    if (!digit) {
+      const pitch = resolveLetterNameToJianpu(this.name, this.acc, this.octave, keySignature);
+      if (!pitch)
+        return;
+      this.name = pitch.renderName;
+      this.acc = pitch.renderAcc;
+      this.octave = pitch.renderOctave;
     }
     this.transposeDiatonic = createDiatonicTranspose(this.name, this.octave, keySignature);
-    this.applyAccidentals(state.accidentals);
-  }
-  /**
-   * 以显示出来的记号写入记忆；carry 下数字音名没写记号时沿用前文，字母音名按前文省略或补记。
-   * force 只改显示：写出实际生效的记号，没有变音时显示还原号。前文要到列末按时间先后结算
-   */
-  applyAccidentals(memory) {
-    const midi = this.resolvedMidi;
-    if (midi === null || !/^[1-7]$/.test(this.name))
+    const { carry, force } = this.ast;
+    if (!carry && !this.acc && !force)
       return;
-    if (!this.ast.carry && !this.acc && !this.ast.force)
-      return;
-    memory.read(this.track, `${this.name}:${this.octave}`, (reading) => {
+    state.accidentals.read(this.track, `${this.name}:${this.octave}`, (reading) => {
       const { prior } = this.carrySlot = reading;
-      const digit = /^[1-7]$/.test(this.ast.name);
-      const carried = this.ast.carry && digit && !this.acc;
+      const carried = carry && digit && !this.acc;
       const offset = carried ? prior : acc2Offset(this.acc);
       if (carried)
         this.resolvedMidi = midi + prior;
       const shown = offsetToAccidental(offset) || "n";
-      if (this.ast.force)
+      if (force)
         this.displayAcc = shown;
-      else if (this.ast.carry && !digit)
+      else if (carry && !digit)
         this.displayAcc = offset === prior ? "" : shown;
       return this.displayAcc ?? this.acc ? offset : void 0;
     });
@@ -10330,28 +10582,23 @@ var OttavaNode = class extends ASTFunctionNode {
   font;
   constructor(span, args, ctx, parent = null) {
     super(span, parent);
-    const [from, to, shift] = this.getArgValue(args, ctx);
-    if (!Number.isSafeInteger(shift) || shift === 0 || !Number.isSafeInteger(shift * 12)) {
+    [this.from, this.to, this.shift] = this.getArgValue(args, ctx);
+    if (!Number.isSafeInteger(this.shift) || this.shift === 0 || !Number.isSafeInteger(this.shift * 12)) {
       throw new ErrorDiagnostic("E_OTTAVA_INVALID_SHIFT", "@ottava \u7684 shift \u5FC5\u987B\u4E3A\u6709\u6548\u7684\u975E\u96F6\u6574\u6570", span);
     }
-    this.from = from;
-    this.to = to;
-    this.shift = shift;
     this.size = ctx.variables.fontsize;
     this.font = ctx.variables.numberfont;
   }
   loweringEnter(ctx, track) {
-    const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
-    const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
-    if (!from?.visual || !to?.visual) {
-      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(this.callName, this.sourceSpan));
+    const ends = resolveVisualEndpoints(ctx, this);
+    if (!ends)
       return [];
-    }
-    if (from.track !== to.track) {
+    const [from, to] = ends;
+    if (from.track !== to.track)
       throw new ErrorDiagnostic("E_OTTAVA_CROSS_TRACK", "@ottava \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
-    }
-    const reverse = (from.t.compare(to.t) || from.order - to.order) > 0;
-    ctx.addAttachment(new OttavaAttachment(this, track, reverse ? [to, from] : [from, to]));
+    if ((from.t.compare(to.t) || from.order - to.order) > 0)
+      ends.reverse();
+    ctx.addAttachment(new OttavaAttachment(this, track, ends));
     return [];
   }
   toString(source) {
@@ -10810,7 +11057,7 @@ var LoweringContext = class _LoweringContext {
       event.track = track;
       event.ast ??= owner;
       event.order = this.cnt++;
-      event.mergeKey ??= event.order;
+      event.mergeKey ??= event.order / (Number.MAX_SAFE_INTEGER + 1);
       const indexed = this.astToTemporal.get(event.ast);
       if (indexed)
         indexed.push(event);
@@ -10995,8 +11242,6 @@ var HeapSort = class extends Array {
 };
 
 // node_modules/jpfun/dist/functions/rest/index.js
-var REST_KEY = Number.MAX_VALUE;
-var REST_HOST = /* @__PURE__ */ Symbol("rest.host");
 var RestNode = class _RestNode extends ASTFunctionNode {
   static def = {
     name: ["rest"],
@@ -11055,42 +11300,55 @@ var RestNode = class _RestNode extends ASTFunctionNode {
     return [new RestTemporal(this)];
   }
   static loweringFinalize(result) {
-    if (!result.columns.some((column) => column.mergeKey === REST_KEY))
-      return;
+    const rests = /* @__PURE__ */ new Map();
     let order = 0;
-    const onsets = /* @__PURE__ */ new Map();
-    for (const nodes of result.astToTemporal.values()) {
-      for (const node of nodes) {
-        order = Math.max(order, node.order + 1);
-        if (!(node.ast instanceof ASTFunctionNode) || node.ast.callName !== "note" && node.ast.callName !== "dash")
+    for (const events of result.astToTemporal.values())
+      for (const event of events) {
+        order = Math.max(order, event.order + 1);
+        if (!(event instanceof RestTemporal) || event.measureDuration.isZero())
           continue;
-        const host = node.rootHost;
-        if (node.track !== host.track)
+        const host = event.rootHost;
+        if (host.mergeKey !== MERGE_KEY_INSERTION || host.track !== event.track)
           continue;
-        const onset = onsets.get(host);
-        if (!onset || node.order < onset.order)
-          onsets.set(host, node);
+        const first = rests.get(host);
+        if (!first || event.order < first.order)
+          rests.set(host, event);
       }
+    if (!rests.size)
+      return;
+    function firstOnTrack(host) {
+      let first;
+      for (const member of noteMembers(host)) {
+        if (!member.noteRole || member instanceof RestTemporal)
+          continue;
+        if (member.track === host.track && (!first || member.order < first.order))
+          first = member;
+      }
+      return first;
     }
     const columns = [];
-    const previous = /* @__PURE__ */ new Map();
+    const afterRest = /* @__PURE__ */ new Set();
     for (const column of result.columns) {
       columns.push(column);
+      if (!afterRest.size && column.mergeKey !== MERGE_KEY_INSERTION)
+        continue;
       let longest;
-      for (const node of column) {
-        if (node.T.compare(0) > 0) {
-          const onset = onsets.get(node);
-          const before = previous.get(node.track);
-          if (before && before[REST_HOST] && onset?.ast instanceof ASTFunctionNode && onset.ast.callName === "dash") {
-            throw new ErrorDiagnostic("E_REST_SUSTAIN", "\u589E\u65F6\u7EBF\u4E0D\u80FD\u5EF6\u7EED\u6574\u5C0F\u8282\u4F11\u6B62", onset.ast.sourceSpan);
-          }
-          previous.set(node.track, node);
+      for (let i = 0; i < column.length; i++) {
+        const node = column[i];
+        if (node.T.compare(0) <= 0)
+          continue;
+        const first = afterRest.delete(node.track) ? firstOnTrack(node) : void 0;
+        if (first?.noteRole === "sustain") {
+          throw new ErrorDiagnostic("E_REST_SUSTAIN", "\u589E\u65F6\u7EBF\u4E0D\u80FD\u5EF6\u7EED\u6574\u5C0F\u8282\u4F11\u6B62", first.ast.sourceSpan);
         }
-        const rest = node[REST_HOST];
-        if (rest && (!longest || rest.T.compare(longest.T) > 0))
+        const rest = rests.get(node);
+        if (!rest)
+          continue;
+        afterRest.add(node.track);
+        if (!longest || rest.T.compare(longest.T) > 0)
           longest = rest;
       }
-      if (!longest)
+      if (!longest || longest.ast.count === 1)
         continue;
       const time = column.t.clone();
       for (let index = 1; index < longest.ast.count; index++) {
@@ -11113,12 +11371,14 @@ var RestNode = class _RestNode extends ASTFunctionNode {
 };
 var RestTemporal = class extends TemporalNodeBase {
   ast;
+  mergeKey = MERGE_KEY_INSERTION;
   measureDuration = new Fraction();
+  get noteRole() {
+    return "silent";
+  }
   constructor(ast) {
     super();
     this.ast = ast;
-    this.mergeKey = REST_KEY;
-    this[REST_HOST] = this;
   }
   onTimeState(state) {
     const measure = state.meter;
@@ -11130,10 +11390,6 @@ var RestTemporal = class extends TemporalNodeBase {
     }
     this.measureDuration.copyFrom(measure);
     this.T.copyFrom(measure).mul(this.ast.count);
-    const host = this.rootHost;
-    if (host.mergeKey === REST_KEY && this.track === host.track && (!host[REST_HOST] || this.order < host[REST_HOST].order)) {
-      host[REST_HOST] = this;
-    }
     return this.T;
   }
   emitPlayback(emitter) {
@@ -11184,334 +11440,6 @@ var RestTemporal = class extends TemporalNodeBase {
     painter.drawRect(left, axis - capHeight / 2, stroke, capHeight, style);
     painter.drawRect(left + lineWidth - stroke, axis - capHeight / 2, stroke, capHeight, style);
     painter.drawText(String(this.ast.count), left + lineWidth / 2, box.y + metrics.baseline, textStyle);
-  }
-};
-
-// node_modules/jpfun/dist/functions/up/index.js
-var FOLD_ARGS = [{
-  name: "gap",
-  namedOnly: true,
-  type: "length",
-  default: { px: 0, em: 0.12 },
-  description: "\u76F8\u90BB\u5806\u53E0\u6210\u5458\u4E4B\u95F4\u7684\u95F4\u8DDD"
-}];
-function formatStack(fn, host, members, gaps, source) {
-  let result = host;
-  for (let start = 0; start < members.length; ) {
-    const gap = gaps[start];
-    let end = start + 1;
-    while (end < members.length && gaps[end] === gap)
-      end++;
-    const items = members.slice(start, end).map((item) => item.toString(source));
-    result = `@${fn}(${[result, ...items, `gap=${gap}px`].join(", ")})`;
-    start = end;
-  }
-  return result;
-}
-var FoldNode = class _FoldNode extends ASTFunctionNode {
-  contents = [];
-  belows = [];
-  aboveGaps = [];
-  belowGaps = [];
-  size;
-  gap;
-  /** 静态而不是实例字段：子类的字段初始化器晚于基类构造器，构造期读不到 */
-  get side() {
-    return this.constructor.side;
-  }
-  get children() {
-    return this.belows.length ? [...this.contents, ...this.belows] : this.contents;
-  }
-  timeFlowModel() {
-    return null;
-  }
-  constructor(span, args, ctx, parent = null) {
-    super(span, parent);
-    this.size = ctx.variables.fontsize;
-    const [gap] = this.getArgValue(args, ctx);
-    this.gap = ctx.length2px(gap);
-    if (!Number.isFinite(this.gap) || this.gap < 0) {
-      throw new ErrorDiagnostic("E_INVALID_FOLD_GAP", "@{fn} \u7684 gap \u5FC5\u987B\u662F\u975E\u8D1F\u6709\u9650\u957F\u5EA6", span, { fn: this.callName });
-    }
-    for (const [key, value] of args) {
-      if (typeof key === "number")
-        this.addContent(value, this.side, ctx);
-    }
-  }
-  /** 至少有一个成员能承载标签时，折叠体本身才能作为整体被标注 */
-  labelable() {
-    return this.children.some(ASTFunctionNode.findLabelable) ? this : null;
-  }
-  /** 遇到另一个折叠体就展平到自己身上；返回 this 只是为了链式写法 */
-  addContent(node, side, ctx, gap = this.gap) {
-    if (this.contents.length === 0)
-      side = "above";
-    if (node instanceof _FoldNode)
-      return this.flatten(node, side, ctx, gap, true, false);
-    if (side === "above") {
-      if (this.contents.length > 0)
-        this.aboveGaps.push(gap);
-      this.contents.push(node);
-    } else {
-      this.belowGaps.push(gap);
-      this.belows.push(node);
-    }
-    node.parent = this;
-    this.growSpan(node.sourceSpan);
-    return this;
-  }
-  growSpan(s) {
-    this.sourceSpan.start = Math.min(this.sourceSpan.start, s.start);
-    this.sourceSpan.end = Math.max(this.sourceSpan.end, s.end);
-  }
-  /** 参数复用普通 hook，并收敛为单个可见 Temporal 成员 */
-  loweringEnter(ctx, track) {
-    const members = [];
-    const expose = (attachment) => {
-      const previous = members.at(-1);
-      const ends = relationEndpoints(attachment);
-      if (!previous || ends?.some((node) => node.order <= previous.order))
-        return ends;
-    };
-    for (const content of this.children) {
-      const columns = ctx.isolateFromLoweringGroups(() => ctx.trackedEvents(content, new Fraction(), track), expose);
-      const member = columns.length === 1 && columns[0].length === 1 ? columns[0][0] : void 0;
-      if (!member?.visual) {
-        throw new ErrorDiagnostic("E_UP_INVALID_CHILD", "@{fn} \u7684\u6BCF\u4E2A\u53C2\u6570\u5FC5\u987B\u6070\u597D\u4EA7\u751F\u4E00\u4E2A\u53EF\u89C1\u5143\u7D20\uFF0C\u4E14\u4E0D\u80FD\u6362\u884C\u6216\u5305\u542B\u591A\u58F0\u90E8\u7ED3\u6784", content.sourceSpan, { fn: this.callName });
-      }
-      members.push(member);
-    }
-    return [new FoldTemporal(this, members)];
-  }
-  /** 混写方向时输出等价的嵌套形式，hover 的替换按钮才能生成合法代码 */
-  toString(source) {
-    if (this.contents.length <= 1 && this.belows.length === 0) {
-      return `@${this.callName}(${[...this.contents.map((c) => c.toString(source)), `gap=${this.gap}px`].join(", ")})`;
-    }
-    const up = formatStack("up", this.contents[0].toString(source), this.contents.slice(1), this.aboveGaps, source);
-    return formatStack("down", up, this.belows, this.belowGaps, source);
-  }
-  /**
-   * 把另一个折叠容器并进自己：**接收者存活**，参数被掏空
-   *
-   * 跨度靠前的一方提供宿主，靠后的一方交出宿主、按连接算符的方向入列，其余成员各自
-   * 保留方向。这条规则让 `1^2_3^4_5` 像 LaTeX 上下标那样全部绑到同一个宿主。
-   *
-   * 被掏空的一方必须撤销候选登记：空壳已不在 AST 里，留在表中会让 @tie() 取到孤儿端点。
-   */
-  flatten(drop, side, ctx, gap = this.gap, registered = true, dropFirst = false) {
-    const front = dropFirst ? drop : this;
-    const back = dropFirst ? this : drop;
-    const [backHost, ...backAbove] = back.contents;
-    const hasHost = front.contents.length > 0;
-    const demoted = backHost ? [backHost] : [];
-    const demotedGap = hasHost && backHost ? [gap] : [];
-    const above = !hasHost || side === "above";
-    this.contents = [...front.contents, ...above ? demoted : [], ...backAbove];
-    this.belows = [...front.belows, ...!above ? demoted : [], ...back.belows];
-    this.aboveGaps = [...front.aboveGaps, ...above ? demotedGap : [], ...back.aboveGaps];
-    this.belowGaps = [...front.belowGaps, ...!above ? demotedGap : [], ...back.belowGaps];
-    for (const c of this.children)
-      c.parent = this;
-    this.growSpan(drop.sourceSpan);
-    drop.contents.length = drop.belows.length = drop.aboveGaps.length = drop.belowGaps.length = 0;
-    if (!registered)
-      return this;
-    const stale = ctx.labelableNodes.lastIndexOf(drop);
-    if (stale >= 0)
-      ctx.labelableNodes.splice(stale, 1);
-    return this;
-  }
-  /** `^` / `_` 共用的关系去糖；sugar 的 data 是发出它的子类，方向和构造都从它取 */
-  static deSugarRelation(ctx, nodes, at) {
-    const n = nodes[at++];
-    const cls = n.data;
-    const label = cls.side === "above" ? "@up" : "@down";
-    const leftNode = ctx.takeLeftOperand();
-    if (!leftNode)
-      throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn} \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u5DE6\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
-    const wrapper = new cls({ ...n.span }, /* @__PURE__ */ new Map(), ctx);
-    const host = leftNode instanceof _FoldNode ? leftNode : wrapper.addContent(leftNode, "above", ctx);
-    ctx.deferRightOperand((right) => {
-      if (!right)
-        throw new ErrorDiagnostic("E_FOLD_NO_TARGET", "{fn} \u8BED\u6CD5\u7CD6\u9519\u8BEF\uFF1A\u53F3\u8FB9\u6CA1\u6709\u627E\u5230\u53EF\u53E0\u52A0\u7684\u76EE\u6807", n.span, { fn: label });
-      const merged = right instanceof _FoldNode ? right.flatten(host, cls.side, ctx, wrapper.gap, host !== wrapper, true) : host.addContent(right, cls.side, ctx, wrapper.gap);
-      ctx.labelableNodes.push(merged.labelable());
-      return merged;
-    });
-    return at;
-  }
-};
-var UpNode = class _UpNode extends FoldNode {
-  static side = "above";
-  static def = {
-    name: ["up"],
-    description: "\u628A\u540C\u4E00\u65F6\u95F4\u4F4D\u7F6E\u7684\u53EF\u89C1\u5BF9\u8C61\u5411\u4E0A\u5806\u53E0",
-    details: `~~~jpfun
-@up(1, 3, 5, gap=0.12em)
-~~~
-
-\u7B2C\u4E00\u4E2A\u5185\u5BB9\u53C2\u6570\u4E3A\u5BBF\u4E3B\uFF0C\u5176\u4F59\u4F9D\u6B21\u53E0\u5728\u4E0A\u65B9\uFF1B\u6240\u6709\u6210\u5458\u5171\u4EAB\u5BBF\u4E3B\u65F6\u503C\u3002\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u76F8\u90BB\u6210\u5458\u7684\u95F4\u8DDD\u3002\u5E38\u7528\u4E8E\u548C\u5F26\u3001\u901F\u5EA6\u8BB0\u53F7\u548C\u97F3\u7B26\u6CE8\u91CA\u3002
-
-**\u7B80\u5199**\uFF1A\`1 ^ 3 ^ 5\`\u3002\u590D\u6742\u5185\u5BB9\u53EF\u7528 \`{...}\` \u5305\u88F9\uFF1B\u9700\u8981\u72EC\u7ACB\u8282\u594F\u7684\u5E76\u884C\u5206\u652F\u65F6\uFF0C\u4F7F\u7528 \`&\` / \`@stack\`\u3002`,
-    extraArgs: "content",
-    args: FOLD_ARGS
-  };
-  static deSugarAtom(source, start, _end) {
-    if (source[start] !== "^")
-      return null;
-    const node = { kind: "sugar", data: _UpNode, span: { start, end: start + 1 }, relation: FoldNode.deSugarRelation };
-    return { next: start + 1, node };
-  }
-};
-var DownNode = class _DownNode extends FoldNode {
-  static side = "below";
-  static def = {
-    name: ["down"],
-    description: "\u628A\u540C\u4E00\u65F6\u95F4\u4F4D\u7F6E\u7684\u53EF\u89C1\u5BF9\u8C61\u5411\u4E0B\u5806\u53E0",
-    details: `~~~jpfun
-@down(1, $p, gap=0.12em)
-~~~
-\u7B2C\u4E00\u4E2A\u5185\u5BB9\u53C2\u6570\u4E3A\u5BBF\u4E3B\uFF0C\u5176\u4F59\u4F9D\u6B21\u53E0\u5728\u4E0B\u65B9\u5E76\u5171\u4EAB\u5176\u65F6\u503C\uFF0C\u4EC5\u547D\u540D\u53C2\u6570 \`gap\` \u6307\u5B9A\u76F8\u90BB\u6210\u5458\u7684\u95F4\u8DDD\uFF0C\u5E38\u7528\u4E8E\u529B\u5EA6\u7B49\u4E0B\u65B9\u6807\u8BB0\u3002
-
-**\u7B80\u5199**\uFF1A\`1 _ $p\`\u3002\u4E0E \`^\` \u6DF7\u5199\u65F6\u5171\u7528\u540C\u4E00\u5BBF\u4E3B\uFF1A\`1^2_3\` \u5C06 \`2\` \u653E\u5728 \`1\` \u4E0A\u65B9\u3001\`3\` \u653E\u5728\u4E0B\u65B9\u3002`,
-    extraArgs: "content",
-    args: FOLD_ARGS
-  };
-  static deSugarAtom(source, start, _end) {
-    if (source[start] !== "_")
-      return null;
-    const node = { kind: "sugar", data: _DownNode, span: { start, end: start + 1 }, relation: FoldNode.deSugarRelation };
-    return { next: start + 1, node };
-  }
-};
-var FoldTemporal = class extends TemporalNodeBase {
-  ast;
-  members;
-  constructor(ast, members) {
-    super();
-    this.ast = ast;
-    this.members = members;
-    const host = members[0];
-    this.mergeKey = host && host.mergeKey !== host.order ? host.mergeKey : MERGE_KEY_DEFAULT;
-    const fallback = this.mergeKey === MERGE_KEY_DEFAULT || this.mergeKey === MERGE_KEY_ANCHOR;
-    if (!fallback && host)
-      this.T.copyFrom(host.T);
-    const addon = host?.addon;
-    if (addon)
-      this.addon = { ...addon };
-    for (const member of members) {
-      if (fallback && this.T.isZero())
-        this.T.copyFrom(member.T);
-      if (member.mergeKey === MERGE_KEY_ANCHOR)
-        this.mergeKey = MERGE_KEY_ANCHOR;
-      member.addon = void 0;
-      member.foldedInto = this;
-    }
-  }
-  /**
-   * 固化与播放共用的成员顺序：零时长成员（记号、设置、文字）→ 有时长成员 → 宿主，组内倒序。
-   * 记号因此先写入状态、先注册效果，上下两侧的音都能读到；宿主始终最后
-   */
-  memberOrder() {
-    const marks = [];
-    const notes = [];
-    for (let i = this.members.length - 1; i > 0; i--) {
-      const member = this.members[i];
-      (member.T.isZero() ? marks : notes).push(member);
-    }
-    const host = this.members[0];
-    return host ? [...marks, ...notes, host] : [...marks, ...notes];
-  }
-  /**
-   * 成员共享全局时间状态，按 memberOrder 固化
-   */
-  onTimeState(state) {
-    const duration = this.T.clone();
-    let offset = void 0;
-    let durationChanged = false;
-    for (const member of this.memberOrder()) {
-      if (!member.T.isZero() && !this.T.isZero())
-        member.T.copyFrom(this.T);
-      member.track = this.track;
-      offset = state.visit(member);
-      durationChanged ||= !member.T.isZero() && !member.T.equals(duration);
-    }
-    const host = this.members[0];
-    if (host && !host.T.isZero()) {
-      this.T.copyFrom(host.T);
-      if (durationChanged) {
-        for (const member of this.members) {
-          if (!member.T.isZero())
-            member.T.copyFrom(this.T);
-        }
-      }
-    }
-    return offset;
-  }
-  emitPlayback(emitter) {
-    for (const member of this.memberOrder())
-      emitter.play(member);
-  }
-  prepareHorizontal({ members }, line, context) {
-    const first = members?.[0].host;
-    first?.painter.prepareHorizontal?.(first, line, context);
-  }
-  /** 在已有上下沿外叠放成员，返回其占用上沿；五线谱把符头并入谱身后仍按原下标取间距 */
-  memberTop(index, height, top, bottom) {
-    const { contents, aboveGaps, belowGaps } = this.ast;
-    if (index < contents.length) {
-      const gap = index === 0 ? 0 : aboveGaps[index - 1] * this.track.scale;
-      return top - (gap + height);
-    }
-    return bottom + belowGaps[index - contents.length] * this.track.scale;
-  }
-  /**
-   * 宿主留在轨道基线上，其余成员按书写顺序向上或向下叠放
-   *
-   * 成员不进入全局 columns，因此它们的准备、定位和绘制都由本节点负责；
-   * 每个成员独立执行局部横排，宿主继承含框约束的占位，其余成员仍沿宿主锚点悬挂。
-   */
-  prepareLayout(host, context) {
-    if (!this.members.length)
-      return;
-    const members = this.members.map((node) => ({ host: context.hostOf(node), x: 0, y: 0 }));
-    const { box, ports } = host;
-    const first = members[0].host;
-    first.addon = host.addon;
-    host.addon = void 0;
-    box.w = context.prepareHost(first);
-    const anchor = first.box.x + first.box.anchor;
-    members[0].x = first.box.x;
-    const firstBounds = getLayoutBounds(first);
-    let top = firstBounds.y, bottom = top + firstBounds.h;
-    for (let i = 1; i < members.length; i++) {
-      const member = members[i];
-      context.prepareHost(member.host);
-      const bounds = getLayoutBounds(member.host);
-      const edge = this.memberTop(i, bounds.h, top, bottom);
-      member.x = anchor - member.host.box.anchor;
-      member.y = edge - bounds.y;
-      top = Math.min(top, edge);
-      bottom = Math.max(bottom, edge + bounds.h);
-    }
-    for (const member of members)
-      member.y -= top;
-    box.h = bottom - top;
-    box.anchor = anchor;
-    box.visualAxis = first.box.visualAxis - top;
-    composeHost(host, members);
-    ports["body.left"] ??= { x: first.box.x, y: box.visualAxis };
-    ports["body.right"] ??= { x: first.box.x + first.box.w, y: box.visualAxis };
-    const { host: topMember, y } = members[this.ast.contents.length - 1];
-    ports["tie.top"] = {
-      x: anchor,
-      y: y + (topMember.ports["tie.top"]?.y ?? getLayoutBounds(topMember, true).y)
-    };
-  }
-  paint({ members }, painter) {
-    for (const { host } of members ?? [])
-      paintVisual(painter, host);
   }
 };
 
@@ -11861,7 +11789,7 @@ var PageNode = class _PageNode extends ASTFunctionNode {
     if (this.config.barNumbering)
       ctx.deferFinalize(registerBarNumbers);
     const node = new TemporalNodeBase();
-    node.mergeKey = -1;
+    node.mergeKey = MERGE_KEY_BREAK;
     node.addon = { breakBefore: this };
     return [node];
   }
@@ -11920,6 +11848,7 @@ var ProgramNode = class extends ASTFunctionNode {
   }
   loweringEnter() {
     const node = new TemporalNodeBase();
+    node.mergeKey = MERGE_KEY_PROGRAM;
     node.onPlaybackState = (state) => {
       state.program = this.program;
     };
@@ -12999,13 +12928,29 @@ var SymbolNode = class _SymbolNode extends ASTFunctionNode {
 };
 var SymbolTemporal = class extends TemporalNodeBase {
   ast;
+  onVisit;
   constructor(ast) {
     super();
     this.ast = ast;
-    this.mergeKey = MERGE_KEY_DEFAULT;
-    this.onPlaybackState = ast.definition.onPlaybackState;
-    this.emitPlayback = ast.definition.emitPlayback;
-    this.playbackMarks = ast.definition.playbackMarks;
+    const { definition } = ast;
+    this.mergeKey = definition.onVisit || definition.playbackMarks ? MERGE_KEY_FLOW : MERGE_KEY_SYMBOL;
+    this.onPlaybackState = definition.onPlaybackState;
+    this.emitPlayback = definition.emitPlayback;
+    this.playbackMarks = definition.playbackMarks;
+    this.onVisit = definition.onVisit;
+    if (definition === dcSymbol || definition === dsSymbol)
+      this.onTimeState = this.registerJump;
+  }
+  // 同键回跳由合列处理，跨轨混写时独立记号与折叠记号可能落在同拍的不同列
+  registerJump(state) {
+    const key = `@symbol.${this.ast.definition.name}`;
+    const host = this.rootHost;
+    const previous = state[key];
+    if (previous && previous.track !== host.track && previous.mergeKey !== host.mergeKey && previous.t.equals(host.t)) {
+      this.onVisit = void 0;
+      this.playbackMarks = void 0;
+    } else
+      state[key] = host;
   }
   prepareLayout(host, context) {
     const { box } = host;
@@ -13037,7 +12982,7 @@ var SymbolTemporal = class extends TemporalNodeBase {
   }
   /** 控制流在生成事件之前展开，emitPlayback 够不到，所以单独接一次 */
   playbackFlow(columnOf2) {
-    const onVisit = this.ast.definition.onVisit;
+    const { onVisit } = this;
     if (!onVisit)
       return;
     const at = columnOf2(this);
@@ -13205,6 +13150,119 @@ var IfFunction = {
   }
 };
 
+// node_modules/jpfun/dist/functions/tempo/glyph.js
+var GLYPH_EM = 11;
+var WIDTH = 3.864;
+var HEIGHT = 10.88;
+var STEM_LEFT = 3.304;
+var QUARTER_NOTE_COMMANDS = deepFreeze([
+  { op: "M", x: 3.864, y: 8.5 },
+  { op: "Q", cx: 3.864, cy: 9.228, x: 3.5, y: 9.76 },
+  { op: "Q", cx: 3.136, cy: 10.292, x: 2.555, y: 10.586 },
+  { op: "Q", cx: 1.974, cy: 10.88, x: 1.302, y: 10.88 },
+  { op: "Q", cx: 0.826, cy: 10.88, x: 0.413, y: 10.621 },
+  { op: "Q", cx: 0, cy: 10.362, x: 0, y: 9.844 },
+  { op: "Q", cx: 0, cy: 9.34, x: 0.364, y: 8.899 },
+  { op: "Q", cx: 0.728, cy: 8.458, x: 1.288, y: 8.185 },
+  { op: "Q", cx: 1.848, cy: 7.912, x: 2.422, y: 7.912 },
+  { op: "Q", cx: 2.968, cy: 7.912, x: 3.304, y: 8.094 },
+  { op: "L", x: 3.304, y: 0 },
+  { op: "L", x: 3.864, y: 0 },
+  { op: "Z" }
+]);
+function prepareQuarterNote(size) {
+  const scale = size / GLYPH_EM;
+  return {
+    w: WIDTH * scale,
+    h: HEIGHT * scale,
+    stemCenterX: (STEM_LEFT + WIDTH) / 2 * scale,
+    commands: QUARTER_NOTE_COMMANDS,
+    scale
+  };
+}
+
+// node_modules/jpfun/dist/functions/tempo/index.js
+var TempoNode = class extends ASTFunctionNode {
+  static def = {
+    name: ["tempo"],
+    description: "\u8BBE\u7F6E\u65F6\u95F4\u7EBF\u4E0A\u7684\u901F\u5EA6",
+    details: `~~~jpfun
+@tempo(96)
+~~~
+\u901F\u5EA6\u4ECE\u5F53\u524D\u65F6\u95F4\u4F4D\u7F6E\u8D77\u751F\u6548\uFF1B\u7528 \`1 ^ @tempo(96)\` \u53EF\u5C06\u8BB0\u53F7\u53E0\u5728\u97F3\u7B26\u4E0A\u65B9`,
+    args: [
+      {
+        name: "bpm",
+        description: "\u6BCF\u5206\u949F\u56DB\u5206\u97F3\u7B26\u6570",
+        type: "number",
+        default: null
+      },
+      {
+        name: "size",
+        description: "\u901F\u5EA6\u8BB0\u53F7\u5B57\u53F7",
+        type: "length",
+        default: { px: 0, em: 1 }
+      }
+    ]
+  };
+  bpm;
+  size;
+  font;
+  constructor(sourceSpan, args, ctx, parent = null) {
+    super(sourceSpan, parent);
+    const [bpm, size] = this.getArgValue(args, ctx);
+    if (!Number.isFinite(bpm) || bpm <= 0)
+      ctx.diagnostics.push(new WarningDiagnostic("W_TEMPO_INVALID", "@tempo \u7684 bpm \u5FC5\u987B\u662F\u6B63\u6570\uFF08\u5F53\u524D\u4E3A {bpm}\uFF09\uFF0C\u64AD\u653E\u65F6\u5C06\u4FDD\u6301\u539F\u901F\u5EA6", sourceSpan, { bpm }));
+    this.bpm = bpm;
+    this.size = this.positiveLength(ctx, size);
+    this.font = ctx.variables.font;
+  }
+  loweringEnter() {
+    return [new TempoTemporalNode(this)];
+  }
+  toString() {
+    return `@tempo(${this.bpm}, size=${this.size}px)`;
+  }
+};
+var TempoTemporalNode = class extends TemporalNodeBase {
+  ast;
+  mergeKey = MERGE_KEY_TEMPO;
+  constructor(ast) {
+    super();
+    this.ast = ast;
+  }
+  onPlaybackState(state) {
+    const { bpm } = this.ast;
+    if (Number.isFinite(bpm) && bpm > 0)
+      state.bpm = bpm;
+  }
+  prepareLayout(host, context) {
+    const { box } = host;
+    const size = sizeOf(this);
+    const glyph = prepareQuarterNote(size);
+    const text = `= ${this.ast.bpm}`;
+    const style = Object.freeze({ fontSize: size, fontFamily: this.ast.font, fill: "#000" });
+    const metrics = context.textMeasurer.measureText(text, style);
+    const textTop = Math.max(0, glyph.h - metrics.baseline);
+    const textX = glyph.w + size * 0.26;
+    host.data = { glyph, text, style, textX, textBaselineY: textTop + metrics.baseline };
+    box.w = textX + metrics.w;
+    box.h = textTop + metrics.h;
+    box.anchor = glyph.stemCenterX;
+    box.visualAxis = textTop + metrics.h / 2;
+  }
+  paint({ box, data }, painter) {
+    const { glyph } = data;
+    painter.drawPath(glyph.commands, { fill: "#000" }, {
+      x: box.x,
+      y: box.y + data.textBaselineY - glyph.h,
+      scaleX: glyph.scale,
+      scaleY: glyph.scale
+    });
+    painter.drawText(data.text, box.x + data.textX, box.y + data.textBaselineY, data.style);
+  }
+};
+
 // node_modules/jpfun/dist/functions/tempoCurve/index.js
 var presets = /* @__PURE__ */ new Map([
   ["rit", -20],
@@ -13263,16 +13321,12 @@ var TempoCurveNode = class extends ASTFunctionNode {
     this.font = ctx.variables.font;
   }
   loweringEnter(ctx, track) {
-    const from = ctx.getTemporalNodes(this.from).at(0)?.rootHost;
-    const to = ctx.getTemporalNodes(this.to).at(-1)?.rootHost;
-    if (!from?.visual || !to?.visual) {
-      ctx.diagnostics.push(Diagnostic.warning.UnresolvedEndpoint(this.callName, this.sourceSpan));
+    const endPoints = resolveVisualEndpoints(ctx, this);
+    if (!endPoints)
       return [];
-    }
-    if (from.track !== to.track) {
+    const [from, to] = endPoints;
+    if (from.track !== to.track)
       throw new ErrorDiagnostic("E_TEMPO_CURVE_CROSS_TRACK", "@tempoCurve \u7684\u4E24\u4E2A\u7AEF\u70B9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
-    }
-    const endPoints = [from, to];
     const playbackSetup = (_, time) => {
       const deltas = this.deltas.length ? this.deltas : [defaultDelta(this.text)];
       if (deltas.some((delta) => delta !== 0)) {
@@ -13406,52 +13460,161 @@ var TempoCurve = class {
   }
 };
 
+// node_modules/jpfun/dist/functions/text/index.js
+var TextNode = class _TextNode extends ASTFunctionNode {
+  static def = {
+    name: ["text"],
+    description: "\u6587\u672C\u6807\u8BB0",
+    details: `~~~jpfun
+@text(\u8FDB\u5165\u4E3B\u9898, size=0.8em, align=center)
+~~~
+**\u7B80\u5199**\uFF1A\u76F4\u63A5\u5199\u53CC\u5F15\u53F7\u6587\u672C\uFF0C\u5982 \`"\u8FDB\u5165\u4E3B\u9898"\`\uFF1B\u53EF\u8DE8\u884C\uFF0C\u53CC\u5F15\u53F7\u987B\u914D\u5BF9\u3002
+
+\u652F\u6301 \`*\u659C\u4F53*\`\u3001\`**\u7C97\u4F53**\`\u3001\`_\u4E0B\u5212\u7EBF_\`\u3001\`^\u4E0A\u6807^\`\uFF08\u518D\u6B21\u51FA\u73B0\u5373\u5173\u95ED\uFF0C\u4E0D\u5173\u95ED\u5219\u4E00\u76F4\u751F\u6548\uFF1B\u5199 \`\\*\`\u3001\`\\_\`\u3001\`\\^\` \u663E\u793A\u539F\u5B57\u7B26\uFF09\u3002\u652F\u6301 \`\\uE050\` \u5F62\u5F0F\u7684 Unicode \u8F6C\u4E49\uFF1B\u53CD\u659C\u6760\u5199 \`\\\\\`\u3002`,
+    args: [
+      {
+        type: "string",
+        description: "\u6587\u672C\u5185\u5BB9\uFF0C\u53EF\u76F4\u63A5\u6362\u884C\uFF1B\u542B\u9017\u53F7\u7B49\u6B67\u4E49\u5B57\u7B26\u65F6\u9700\u52A0\u5F15\u53F7",
+        default: null
+      },
+      {
+        name: "size",
+        description: "\u6587\u672C\u5B57\u53F7",
+        type: "length",
+        default: { px: 0, em: 0.8 }
+        // 常用于标记，默认小一些
+      },
+      {
+        name: "lineheight",
+        description: "\u76F8\u5BF9\u81EA\u8EAB\u5B57\u53F7\u7684\u884C\u9AD8\u500D\u6570",
+        type: "number",
+        default: 1.25
+        // 相对自身字号的倍数
+      },
+      {
+        name: "align",
+        description: "\u6587\u672C\u5BF9\u9F50\u65B9\u5F0F\uFF1A`left`\u3001`center` \u6216 `right`",
+        type: "string",
+        default: "left"
+      },
+      {
+        name: "font",
+        description: "\u6587\u672C\u5B57\u4F53\uFF0C\u7A7A\u503C\u6CBF\u7528\u5F53\u524D\u5B57\u4F53\u8BBE\u7F6E",
+        type: "string",
+        default: ""
+      }
+    ]
+  };
+  static deSugarAtom(source, start, end) {
+    if (source[start] !== '"')
+      return null;
+    const close = findClosingQuote(source, start, end);
+    if (close < 0)
+      return null;
+    const node = {
+      kind: "sugar",
+      span: { start, end: close + 1 },
+      syntaxKind: "string",
+      relation: _TextNode.deSugarRelation
+    };
+    return { next: close + 1, node };
+  }
+  static deSugarRelation(ctx, nodes, at) {
+    const node = nodes[at];
+    ctx.pushNode(new _TextNode(node.span, /* @__PURE__ */ new Map([[0, ctx.parseText(node.span)]]), ctx, null));
+    return at + 1;
+  }
+  text;
+  size;
+  lineHeight;
+  align;
+  font;
+  constructor(sourceSpan, args, ctx, parent = null) {
+    super(sourceSpan, parent);
+    const [text, size, lineHeight, align, font] = this.getArgValue(args, ctx);
+    this.font = font || ctx.variables.font;
+    if (align !== "left" && align !== "center" && align !== "right") {
+      throw new ErrorDiagnostic("E_TEXT_INVALID_ALIGN", "@text \u7684 align \u53C2\u6570\u5FC5\u987B\u662F 'left'\u3001'center' \u6216 'right'", sourceSpan);
+    }
+    this.text = text.replace(/\r?\n/g, "\n");
+    this.size = this.positiveLength(ctx, size);
+    this.lineHeight = lineHeight;
+    this.align = align;
+  }
+  loweringEnter() {
+    return [new TextTemporalNode(this)];
+  }
+  toString() {
+    return `@text(${quoteSourceString(this.text)}, size=${this.size}px, lineheight=${this.lineHeight}, align=${this.align}, font=${quoteSourceString(this.font)})`;
+  }
+};
+var TextTemporalNode = class extends TemporalNodeBase {
+  ast;
+  mergeKey = MERGE_KEY_TEXT;
+  constructor(ast) {
+    super();
+    this.ast = ast;
+  }
+  prepareLayout(host, context) {
+    const { text, align, font, lineHeight } = this.ast;
+    const size = sizeOf(this);
+    const { box } = host;
+    const style = { fontSize: size, fontFamily: font, fill: "#000", textAlign: align };
+    const lines = host.data = parseRichText(text).map((runs) => prepareRichLine(runs, style, context.textMeasurer));
+    const first = lines[0];
+    const width = Math.max(...lines.map((l) => l.w));
+    box.w = width;
+    box.h = (lines.length - 1) * lineHeight * size + first.h;
+    box.visualAxis = box.h / 2;
+    if (align === "center")
+      box.anchor = width / 2;
+    else {
+      const edgeIdx = align === "right" ? -1 : 0;
+      const edgeRun = first.runs.at(edgeIdx);
+      const half = edgeRun ? context.textMeasurer.measureText([...edgeRun.text].at(edgeIdx), edgeRun.style).w / 2 : 0;
+      box.anchor = align === "right" ? width - half : half;
+    }
+  }
+  paint({ box, data: lines }, painter) {
+    const { align, lineHeight } = this.ast;
+    const step = lineHeight * lines[0].style.fontSize;
+    const x = box.x + (align === "center" ? box.w / 2 : align === "right" ? box.w : 0);
+    let y = box.y + lines[0].baseline;
+    for (const line of lines) {
+      paintRichLine(painter, line, x, y);
+      y += step;
+    }
+  }
+};
+
 // node_modules/jpfun/dist/functions/tremolo/index.js
 var MAX_SUBNOTES2 = 256;
-function isDash(node) {
-  return node.ast instanceof ASTFunctionNode && node.ast.callName === "dash";
-}
-function isAudibleNote(item) {
-  return "midi" in item;
-}
-function collectNotes(node, notes = []) {
-  if ("host" in node && node.host.visual) {
-    return collectNotes(node.host, notes);
-  }
-  if ("members" in node && Array.isArray(node.members)) {
-    for (const member of node.members)
-      collectNotes(member, notes);
-    return notes;
-  }
-  if (typeof node.resolvedMidi === "number" || node.ast.name === "9") {
-    notes.push(node);
-  }
-  return notes;
-}
-function visualCenterY(node, { hostOf }) {
-  const axes = collectNotes(node).map((note) => hostOf(note).box).map((box) => box.y + box.visualAxis);
+function visualCenterY(notes, { hostOf }) {
+  const axes = notes.map((note) => hostOf(note).box).map((box) => box.y + box.visualAxis);
   return (Math.min(...axes) + Math.max(...axes)) / 2;
 }
-function collectVisitSpans(list, target, endAt) {
-  let targetOrigin;
-  const matched = [];
-  for (let i = list.length - 1; i >= 0; i--) {
-    const item = list[i];
-    if (item.origins.at(-1).node.track !== target.track)
-      continue;
-    const origin = item.origins.find((entry) => entry.node === target);
-    if (!targetOrigin) {
-      if (!origin)
-        continue;
-      targetOrigin = origin;
-    } else if (origin !== targetOrigin) {
-      break;
-    }
-    if (endAt && !item.end.equals(endAt))
-      return [];
-    matched.push(item);
+function tremoloTarget(node) {
+  const { members, full, owns } = noteTarget(node);
+  if (full?.noteRole === "sustain")
+    return;
+  const attacks = members.filter(({ noteRole, ast }) => {
+    if (!noteRole)
+      throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u7684\u5360\u65F6\u6210\u5458\u987B\u58F0\u660E noteRole \u6216\u63D0\u4F9B mainMembers()", ast.sourceSpan);
+    return noteRole === "attack";
+  });
+  const emit = node.emitPlayback;
+  function play(emitter) {
+    const spanStart = emitter.spans.length, noteStart = emitter.notes.length;
+    emit?.call(node, emitter);
+    const notes = emitter.notes.slice(noteStart).filter(owns);
+    const spans = emitter.spans.length - spanStart === emitter.notes.length - noteStart ? notes : emitter.spans.slice(spanStart).filter(owns);
+    return { spans, notes };
   }
-  return matched;
+  return { node, play, attacks };
+}
+function slotCount(duration, rate, stride = 1) {
+  const rounds = Math.round(duration.toNumber() * rate / stride);
+  return Math.min(MAX_SUBNOTES2 / stride, Math.max(2, rounds)) * stride;
 }
 function strokes(note, duration, slots, stride = 1) {
   const step = duration.div(slots);
@@ -13461,6 +13624,27 @@ function strokes(note, duration, slots, stride = 1) {
     result.push({ ...note, start, end: i + 1 === slots ? note.end.clone() : start.clone().add(step) });
   }
   return result;
+}
+function alternate(emitter, first, second, rate) {
+  const start = first.spans.reduce((min, span) => span.start.compare(min) < 0 ? span.start : min, first.spans[0].start);
+  const end = emitter.end;
+  const duration = end.clone().sub(start);
+  const count = slotCount(duration, rate, 2);
+  const secondStart = start.clone().add(duration.div(count));
+  for (const [i, group] of [first, second].entries()) {
+    const transform = (_, notes) => notes.flatMap((note) => {
+      if (note.start.compare(end) >= 0)
+        return note;
+      const until = note.end.compare(end) > 0 ? end : note.end;
+      return strokes(note, until.clone().sub(note.start), count - i, 2);
+    });
+    for (const span of group.spans) {
+      span.start.copyFrom(i === 0 ? start : secondStart);
+      span.end.copyFrom(end);
+    }
+    for (const note of group.notes)
+      emitter.transform(note, transform);
+  }
 }
 var TremoloNode = class _TremoloNode extends ASTFunctionNode {
   static def = {
@@ -13498,29 +13682,20 @@ var TremoloNode = class _TremoloNode extends ASTFunctionNode {
         throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u4E0D\u80FD\u5D4C\u5957 @tremolo", this.sourceSpan);
       }
     }
-    const group = {
-      nodes: [],
-      onTemporal(node) {
-        if (node.visual)
-          group.nodes.push(node);
-      }
-    };
-    ctx.beginLoweringGroup(this, group);
+    ctx.beginLoweringGroup(this, new TremoloAttachment(this));
     return [];
   }
   loweringExit(ctx) {
-    const { nodes } = ctx.endLoweringGroup(this);
-    const isSingle = nodes.length >= 1 && !isDash(nodes[0]) && nodes.slice(1).every(isDash);
-    const isPair = nodes.length === 2 && !isDash(nodes[0]) && !isDash(nodes[1]);
-    if (!isSingle && !isPair || nodes.some((node) => node.T.compare(0) <= 0)) {
+    const attachment = ctx.endLoweringGroup(this);
+    const { nodes } = attachment;
+    if (!nodes.length || nodes.some((node) => node.T.compare(0) <= 0)) {
       throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u7684\u5185\u5BB9\u5FC5\u987B\u662F\u5355\u4E2A\u97F3\u7B26\uFF08\u53EF\u5E26\u589E\u65F6\u7EBF\uFF09\u6216\u4E24\u4E2A\u7B49\u65F6\u503C\u7684\u97F3\u7B26/\u548C\u5F26", this.sourceSpan);
     }
     if (nodes.some((node) => node.track !== nodes[0].track)) {
       throw new ErrorDiagnostic("E_TREMOLO_CROSS_TRACK", "@tremolo \u7684\u5185\u5BB9\u5FC5\u987B\u4F4D\u4E8E\u540C\u4E00\u97F3\u8F68", this.sourceSpan);
     }
-    const attachment = new TremoloAttachment(nodes, this);
     ctx.addAttachment(attachment);
-    ctx.deferFinalize(() => attachment.finalize());
+    ctx.deferFinalize(() => attachment.finalize(), -1);
     return [];
   }
   toString(source) {
@@ -13528,73 +13703,61 @@ var TremoloNode = class _TremoloNode extends ASTFunctionNode {
   }
 };
 var TremoloAttachment = class {
-  nodes;
   owner;
   kind = "tremolo";
   layer = "foreground";
-  endPoints;
+  nodes = [];
+  endPoints = [];
+  attacks = [];
   get sourceSpan() {
     return this.owner.sourceSpan;
   }
-  constructor(nodes, owner) {
-    this.nodes = nodes;
+  constructor(owner) {
     this.owner = owner;
-    const isSingle = nodes.length === 1 || isDash(nodes[1]);
-    this.endPoints = isSingle ? [nodes.at(-1)] : [nodes[0], nodes[1]];
+  }
+  onTemporal(node) {
+    if (node.visual)
+      this.nodes.push(node);
   }
   finalize() {
-    const { nodes, owner, endPoints } = this;
-    const single = endPoints.length === 1;
-    if (collectNotes(nodes[0]).length === 0 || !single && collectNotes(nodes[1]).length === 0) {
+    const { nodes, owner } = this;
+    const [first, ...tail] = nodes.map(tremoloTarget);
+    const second = tail.find(Boolean);
+    if (second && nodes.length !== 2) {
+      throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u7684\u5355\u97F3\u76EE\u6807\u540E\u53EA\u80FD\u63A5\u72EC\u5360\u5B8C\u6574\u65F6\u503C\u7684\u589E\u65F6\u7EBF", owner.sourceSpan);
+    }
+    if (!first?.attacks.length || second && !second.attacks.length) {
       throw new ErrorDiagnostic("E_TREMOLO_CONTENT", "@tremolo \u7684\u76EE\u6807\u5FC5\u987B\u5305\u542B\u53D1\u58F0\u97F3\u7B26", owner.sourceSpan);
     }
-    if (single) {
-      const target = nodes[0];
-      const rate = 1 << owner.n;
+    const rate = 1 << owner.n;
+    if (!second) {
+      this.endPoints = [nodes.at(-1)];
       const transform = (_, notes) => notes.flatMap((note) => {
         const duration = note.end.clone().sub(note.start);
-        const slots = Math.min(MAX_SUBNOTES2, Math.max(2, Math.round(duration.toNumber() * rate)));
-        return strokes(note, duration, slots);
+        return strokes(note, duration, slotCount(duration, rate));
       });
-      const emit = target.emitPlayback;
-      target.emitPlayback = (emitter) => {
-        emit?.call(target, emitter);
-        for (const span of collectVisitSpans(emitter.spans, target)) {
-          if (isAudibleNote(span))
-            emitter.transform(span, transform);
-        }
+      first.node.emitPlayback = (emitter) => {
+        for (const note of first.play(emitter).notes)
+          emitter.transform(note, transform);
       };
       return;
     }
-    const [first, second] = nodes;
-    if (!first.T.equals(second.T))
+    if (!first.node.T.equals(second.node.T))
       throw new ErrorDiagnostic("E_TREMOLO_DURATION_MISMATCH", "@tremolo \u53CC\u97F3\u9707\u97F3\u7684\u4E24\u4E2A\u76EE\u6807\u65F6\u503C\u5FC5\u987B\u76F8\u7B49", owner.sourceSpan);
-    const emitSecond = second.emitPlayback;
-    second.emitPlayback = (emitter) => {
-      emitSecond?.call(second, emitter);
-      const { spans, start: secondStart, end: pairEnd } = emitter;
-      const firstSpans = collectVisitSpans(spans, first, secondStart);
-      const secondSpans = collectVisitSpans(spans, second);
-      if (firstSpans.length === 0 || secondSpans.length === 0)
-        return;
-      const pairStart = firstSpans.reduce((min, span) => span.start.compare(min) < 0 ? span.start : min, firstSpans[0].start).clone();
-      const total = pairEnd.clone().sub(pairStart);
-      const pairs = Math.min(MAX_SUBNOTES2 / 2, Math.max(2, Math.round(total.toNumber() * (1 << owner.n - 1))));
-      const step = total.div(pairs * 2);
-      function alternate(spans2, start, slots) {
-        const transform = (_, notes) => notes.flatMap((note) => {
-          const end = note.end.compare(pairEnd) > 0 ? pairEnd : note.end;
-          return strokes(note, end.clone().sub(note.start), slots, 2);
-        });
-        for (const span of spans2) {
-          span.start.copyFrom(start);
-          span.end.copyFrom(pairEnd);
-          if (isAudibleNote(span))
-            emitter.transform(span, transform);
-        }
-      }
-      alternate(firstSpans, pairStart, pairs * 2);
-      alternate(secondSpans, pairStart.clone().add(step), pairs * 2 - 1);
+    this.endPoints = nodes;
+    this.attacks = [first.attacks, second.attacks];
+    const pending = /* @__PURE__ */ new WeakMap();
+    first.node.emitPlayback = (emitter) => {
+      pending.set(emitter.spans, first.play(emitter));
+    };
+    second.node.emitPlayback = (emitter) => {
+      const { spans, start } = emitter;
+      const firstGroup = pending.get(spans);
+      pending.delete(spans);
+      const adjacent = firstGroup?.spans.length && firstGroup.spans.every((span) => span.end.equals(start));
+      const secondGroup = second.play(emitter);
+      if (adjacent && secondGroup.spans.length)
+        alternate(emitter, firstGroup, secondGroup, rate);
     };
   }
   /** 单音震音在宿主右侧留出斜线的位置；斜线越出宿主上下的部分报为墨迹，只让包住宿主的框容下它 */
@@ -13631,7 +13794,7 @@ var TremoloAttachment = class {
   /** 端点，双音震音还有决定斜线高度的各个发声音符 */
   reads() {
     const [from, to] = this.endPoints;
-    return to ? [from, to, ...collectNotes(from), ...collectNotes(to)] : this.endPoints;
+    return to ? [from, to, ...this.attacks[0], ...this.attacks[1]] : this.endPoints;
   }
   createGeometry(context) {
     const [host, to] = this.endPoints.map(context.hostOf);
@@ -13659,7 +13822,7 @@ var TremoloAttachment = class {
     }
     const spanX = Math.min(availRight - availLeft, size * 1.2);
     const midX = (availLeft + availRight) / 2;
-    const centerY = (visualCenterY(host.node, context) + visualCenterY(to.node, context)) / 2;
+    const centerY = (visualCenterY(this.attacks[0], context) + visualCenterY(this.attacks[1], context)) / 2;
     const rise = Math.min(size * 0.26, Math.max(size * 0.16, spanX * 0.32));
     return this.strokes(size, midX - spanX / 2, midX + spanX / 2, centerY, rise, size * 0.13);
   }
@@ -14078,103 +14241,6 @@ function deSugarTieAtom(source, start) {
   };
 }
 
-// node_modules/jpfun/dist/playback/event.js
-var EVENT_PRIORITY = {
-  "time-signature": 0,
-  "program-change": 1,
-  "note-off": 2,
-  "note-on": 3
-};
-function comparePlaybackEvents(left, right) {
-  return left.at.compare(right.at) || EVENT_PRIORITY[left.kind] - EVENT_PRIORITY[right.kind];
-}
-function sameTrackAndPitch(a, b) {
-  return a.track === b.track && a.midi === b.midi && a.percussion === b.percussion;
-}
-function emitNotes(trackOrder, notes, effects, context) {
-  const canAbsorb = (from, to) => sameTrackAndPitch(from, to) && effects.get(to)?.transforms?.length === 0;
-  const sounds = [];
-  const groups = /* @__PURE__ */ new Map();
-  for (const note of notes) {
-    const { previous, transforms, next: following } = effects.get(note);
-    if (previous && canAbsorb(previous, note))
-      continue;
-    let next = following;
-    let end = note.end;
-    let merged;
-    while (next && canAbsorb(note, next)) {
-      merged ??= [...note.sourceSpans];
-      merged.push(...next.sourceSpans);
-      end = next.end;
-      next = effects.get(next).next;
-    }
-    const sourceSpans = merged ? Object.freeze(merged) : note.sourceSpans;
-    if (!transforms?.length && !previous && !next) {
-      sounds.push(merged ? { ...note, end, sourceSpans } : note);
-      continue;
-    }
-    let parts = [{ ...note, start: note.start.clone(), end: end.clone(), sourceSpans }];
-    for (const transform of transforms ?? [])
-      parts = transform(context, parts) ?? parts;
-    let startsHere = false;
-    const group = [];
-    for (const part of parts) {
-      if (!Number.isFinite(part.start.toNumber()) || !Number.isFinite(part.end.toNumber()) || part.start.compare(note.start) < 0 || part.end.compare(end) > 0 || part.end.compare(part.start) <= 0) {
-        throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4F4D\u4E8E\u539F\u97F3\u6BB5\u533A\u95F4\u5185\u4E14\u65F6\u503C\u4E3A\u6B63", note.sourceSpans[0]);
-      }
-      startsHere ||= part.start.equals(note.start);
-      const sound = { ...part, start: part.start.clone(), end: part.end.clone() };
-      if (previous || next) {
-        group.push(Object.assign(sound, { id: sounds.length, sourceSpans: [...part.sourceSpans] }));
-      }
-      sounds.push(sound);
-    }
-    if (!startsHere) {
-      throw new ErrorDiagnostic("E_PLAYBACK_TRANSFORM_RANGE", "\u58F0\u97F3\u5C55\u5F00\u5FC5\u987B\u4FDD\u6301\u539F\u97F3\u6BB5\u7684\u8D77\u70B9", note.sourceSpans[0]);
-    }
-    if (group.length)
-      groups.set(note, { sounds: group, next });
-  }
-  const trackIds = /* @__PURE__ */ new Map();
-  for (const sound of sounds)
-    if (sound)
-      trackIds.set(sound.track, -1);
-  const order = /* @__PURE__ */ new Set([...trackOrder, ...trackIds.keys()]);
-  const tracks = [...order].filter((track) => trackIds.has(track));
-  tracks.forEach((track, id) => trackIds.set(track, id));
-  for (const [note, first] of groups) {
-    if (effects.get(note).previous)
-      continue;
-    let group = first;
-    while (group.next) {
-      const { start } = group.next;
-      const next = groups.get(group.next);
-      for (const tail of group.sounds) {
-        if (!tail.end.equals(start))
-          continue;
-        const index = next.sounds.findIndex((head2) => head2.start.equals(start) && sameTrackAndPitch(tail, head2));
-        if (index < 0)
-          continue;
-        const head = next.sounds[index];
-        tail.end = head.end;
-        tail.sourceSpans.push(...head.sourceSpans);
-        next.sounds[index] = tail;
-        sounds[head.id] = void 0;
-      }
-      group = next;
-    }
-  }
-  const events = [];
-  for (const [noteId, sound] of sounds.entries()) {
-    if (!sound)
-      continue;
-    const { start, end, midi, velocity, percussion, sourceSpans } = sound;
-    const track = trackIds.get(sound.track);
-    events.push({ kind: "note-on", at: start.clone(), noteId, track, midi, velocity, ...percussion && { percussion }, sourceSpans }, { kind: "note-off", at: end.clone(), noteId, track, midi });
-  }
-  return { events, tracks, trackIds };
-}
-
 // node_modules/jpfun/dist/functions/tie/index.js
 var TIE_ENDPOINT = /* @__PURE__ */ Symbol("tie.endpoint");
 var TIE_NOTES = /* @__PURE__ */ Symbol("tie.notes");
@@ -14232,21 +14298,13 @@ var TieNode = class extends ASTFunctionNode {
     }]
   };
   static deSugarAtom = deSugarTieAtom;
-  endPoints = [];
+  endPoints;
   height;
   level;
   constructor(sourceSpan, args, ctx, parent = null) {
     super(sourceSpan, parent);
     [this.height, this.level] = resolveTieOptions(args, ctx, sourceSpan);
-    for (const [key, value] of args) {
-      if (typeof key === "number")
-        this.endPoints.push(value);
-    }
-    for (let k = ctx.labelableNodes.length - 1; this.endPoints.length < 2 && k >= 0; k--) {
-      const candidate = ctx.labelableNodes[k];
-      if (candidate && !this.endPoints.includes(candidate))
-        this.endPoints.unshift(candidate);
-    }
+    this.endPoints = endpointLabels(args, ctx.labelableNodes);
     if (this.endPoints.length < 2) {
       throw new ErrorDiagnostic("E_NOT_ENOUGH_ARGS", "@{fn} \u8FDE\u97F3\u7EBF\u9700\u8981\u81F3\u5C11\u4E24\u4E2A\u7AEF\u70B9", sourceSpan, { fn: "tie" });
     }
@@ -16021,12 +16079,12 @@ L: la la la
 var VoiceNameTemporal = class extends TemporalNodeBase {
   ast;
   brace;
+  mergeKey = MERGE_KEY_VOICE;
   /** 名称右侧为大括号预留的空间，由声部组随字号计算或直接指定宽度，0 表示不需要 */
   constructor(ast, brace) {
     super();
     this.ast = ast;
     this.brace = brace;
-    this.mergeKey = -2;
     if (!ast.name && typeof brace === "number" && brace <= 0 && !ast.lyrics.some((lyric) => lyric.name)) {
       this.prepareLayout = void 0;
     }
@@ -16425,7 +16483,8 @@ function createMeasurement(query, notation, displaced, horizontalOnly) {
     return binding.painter;
   };
   function prepareDomain(spec, declared = NONE) {
-    const { lines, root, block } = spec;
+    const { lines, block } = spec;
+    const root = rowOf(spec.root);
     const owner = block?.node;
     const views = [];
     for (const view of lines) {
@@ -16441,9 +16500,10 @@ function createMeasurement(query, notation, displaced, horizontalOnly) {
     const contains = (node) => {
       if (!laneOf(node.track))
         return false;
-      for (let host = node.foldedInto; host; host = host.foldedInto)
-        if (host === owner)
-          return true;
+      for (let child = node; child.foldedInto; child = child.foldedInto) {
+        if (child.foldedInto === owner)
+          return !child.visual || lines[0].columnOf(child) >= 0;
+      }
       return false;
     };
     const viewOf = (line) => {
@@ -17624,15 +17684,11 @@ function preparePlayback(lowering, diagnostics, maxFlowSteps) {
   const runs = [];
   const resolveColumn = (node, edge) => {
     const host = node.rootHost;
-    const first = boundaryIndex(columns, (column) => column.t.compare(host.t) < 0);
-    for (let index2 = first; index2 < columns.length && columns[index2].t.equals(host.t); index2++) {
-      if (!columns[index2].includes(host))
-        continue;
-      if (edge !== "end" || host.T.isZero())
-        return index2;
-      const finish = host.t.clone().add(host.T);
-      return boundaryIndex(columns, (column) => column.t.compare(finish) < 0) - 1;
-    }
+    const index2 = hostColumnIndex(columns, host);
+    if (index2 === void 0 || edge !== "end" || host.T.isZero())
+      return index2;
+    const finish = host.t.clone().add(host.T);
+    return boundaryIndex(columns, (column) => column.t.compare(finish) < 0) - 1;
   };
   const marked = /* @__PURE__ */ new Map();
   const hooksByColumn = [];
@@ -19373,10 +19429,11 @@ function fromJp(source, warnings2 = [], keyInput) {
   for (const attachment of lowering.attachments ?? []) {
     const kind = attachment?.constructor?.name;
     if (kind === "DynAttachment") {
-      const from = eventOf(attachment.fromHost);
-      const to = eventOf(attachment.toHost);
+      const [fromHost, toHost] = attachment.endPoints ?? [];
+      const from = eventOf(fromHost);
+      const to = eventOf(toHost);
       if (!from || !to || from === to) continue;
-      const strong = Number(attachment.dv) >= 0;
+      const strong = Number(attachment.dv ?? attachment.ast?.dv) >= 0;
       from.decorations.push(strong ? "crescendo(" : "diminuendo(");
       to.postDecorations.push(strong ? "crescendo)" : "diminuendo)");
       continue;

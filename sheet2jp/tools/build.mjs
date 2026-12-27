@@ -15,6 +15,7 @@ import { resolve } from "node:path"
 const ROOT = resolve(import.meta.dirname, "..")
 const targets = {
   bundle:   { in: "src/cli.ts",         out: "dist/cli.mjs",      external: [] },
+  octave:   { in: "src/octave.ts",      out: "dist/octave.mjs",  external: ["jpfun"] },
   webstaff: { in: "src/webstaff.ts",    out: "dist/webstaff.mjs", external: ["jpfun"] },
   weblyric: { in: "src/weblyric.ts",    out: "dist/weblyric.mjs", external: ["jpfun"] },
   webchord: { in: "src/webchord.ts",    out: "dist/webchord.mjs", external: ["jpfun"] },

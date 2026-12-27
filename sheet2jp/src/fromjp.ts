@@ -722,10 +722,12 @@ export function fromJp(source: string, warnings: string[] = [], keyInput?: Staff
   for (const attachment of lowering.attachments ?? []) {
     const kind = attachment?.constructor?.name
     if (kind === "DynAttachment") {
-      const from = eventOf(attachment.fromHost)
-      const to = eventOf(attachment.toHost)
+      // jpFun 2.1 起 DynAttachment 与其它关系型附件统一用 endPoints；旧版是 fromHost / toHost
+      const [fromHost, toHost] = attachment.endPoints ?? []
+      const from = eventOf(fromHost)
+      const to = eventOf(toHost)
       if (!from || !to || from === to) continue
-      const strong = Number(attachment.dv) >= 0
+      const strong = Number(attachment.dv ?? attachment.ast?.dv) >= 0
       from.decorations.push(strong ? "crescendo(" : "diminuendo(")
       to.postDecorations.push(strong ? "crescendo)" : "diminuendo)")
       continue

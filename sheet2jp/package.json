@@ -9,6 +9,7 @@
     "verify": "node tools/verify.mjs",
     "preview": "python3 -m http.server 8899 --bind 127.0.0.1",
     "build:bundle": "node tools/build.mjs bundle",
+    "build:octave": "node tools/build.mjs octave",
     "build:webstaff": "node tools/build.mjs webstaff",
     "build:weblyric": "node tools/build.mjs weblyric",
     "build:webchord": "node tools/build.mjs webchord",
@@ -27,8 +28,8 @@
   "author": "",
   "license": "Apache-2.0",
   "dependencies": {
-    "@jpfun/staff": "file:vendor/jpfun-staff-0.1.0.tgz",
-    "jpfun": "file:vendor/jpfun-2.0.0+main-bbd15b3-jianpu.1.tgz"
+    "@jpfun/staff": "file:vendor/jpfun-staff-0.2.0.tgz",
+    "jpfun": "file:vendor/jpfun-2.1.0+main-b333c33-jianpu.1.tgz"
   },
   "type": "module",
   "bin": {

@@ -5815,6 +5815,37 @@ class Handler(BaseHTTPRequestHandler):
                     data["lyrics"] = {"ok": False, "reason": lyric_note}
                 self._json(data)
                 return
+            if u.path == "/api/octave-range":
+                # 文本选区八度：只改编辑区草稿的一段音符，不编译、不写盘。
+                try:
+                    shift = int(body.get("shift"))
+                    start = int(body.get("start"))
+                    end = int(body.get("end"))
+                except (TypeError, ValueError):
+                    self._json({"error": "shift / start / end 要是整数"}, 400)
+                    return
+                if shift not in (-2, -1, 1, 2):
+                    self._json({"error": "八度偏移只接受 ±1 / ±2"}, 400)
+                    return
+                payload = json.dumps({
+                    "source": str(body.get("source") or ""),
+                    "start": start,
+                    "end": end,
+                    "shift": shift,
+                }, ensure_ascii=False).encode("utf-8")
+                r = subprocess.run(
+                    [node_bin(), str(HERE / "octave-shift.mjs")], cwd=SHEET2JP,
+                    input=payload, capture_output=True, timeout=60,
+                )
+                out = _node_text(r.stdout).strip()
+                if out:
+                    try:
+                        self._json(json.loads(out))
+                        return
+                    except json.JSONDecodeError:
+                        pass
+                self._json({"error": (_node_text(r.stderr).strip() or "选区移八度无输出")[:500]}, 500)
+                return
             if u.path == "/api/portable":
                 # 「可粘贴脚本」：把标注短名（@chord/@sec/@mod/@ruby）逐字翻回内置 @text 写法，
                 # jpFun 在线编辑器只带内置函数表，短名会被当成 @up 的非法子节点。

@@ -875,6 +875,23 @@ export function applyScoreOctave(body: {
   return postJson<OctaveResponse>('/api/octave', body, '应用八度失败');
 }
 
+export interface OctaveRangeResponse {
+  source?: string;
+  count?: number;
+  range?: { start: number; end: number };
+  error?: string;
+}
+
+/** 只改脚本选区覆盖到的音符（不写盘、不编译）；返回改写后的全文与映射选区。 */
+export function shiftScoreOctaveRange(body: {
+  source: string;
+  start: number;
+  end: number;
+  shift: number;
+}): Promise<OctaveRangeResponse> {
+  return postJson<OctaveRangeResponse>('/api/octave-range', body, '选区移八度失败');
+}
+
 export interface KanaSkipped {
   reason?: string;
   line?: string;

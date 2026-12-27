@@ -17,7 +17,7 @@ score.mid（带真实速度变化）
 - Python 3.10+，依赖见 [`requirements.txt`](requirements.txt)（`partitura`、`mido`、`numpy`、`pretty_midi`）。
 - `quantize` 子命令还需要本机有一个 PM2S 仓库（例如 `https://github.com/cheriell/PM2S`），并安装它自己的运行依赖（torch 等）；本仓库不复制 PM2S 源码和模型权重。
 - `musicxml` 子命令需要 MuseScore 4 命令行程序（默认尝试 `musescore` / `MuseScore4`，Windows 会查 `Program Files/MuseScore 4/bin/MuseScore4.exe`，也可以用 `--musescore` 指定）。
-- 生成的 `.jp` 使用本仓库 `sheet2jp` 里 vendored jpfun 的原生 `@tempoCurve(from, to, 文本, ...相对偏移)`（`2.0.0+main-bbd15b3-jianpu.1`，对应上游 commit `bbd15b3`；本地只保留 `@head` 侧栏下沿补丁）。不再需要旧版数值锚点扩展或 `@rit/@accel`。
+- 生成的 `.jp` 使用本仓库 `sheet2jp` 里 vendored jpfun 的原生 `@tempoCurve(from, to, 文本, ...相对偏移)`（`2.1.0+main-b333c33-jianpu.1`，对应上游 2.1.0 提交 `b333c33`；速度曲线自上游 2.0 `bbd15b3` 起提供，本地只保留 `@head` 侧栏下沿补丁）。不再需要旧版数值锚点扩展或 `@rit/@accel`。
 
 ## 一条命令跑完
 
